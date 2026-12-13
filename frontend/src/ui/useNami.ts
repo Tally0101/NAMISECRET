@@ -12,6 +12,7 @@ import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
 import { ScreenShare } from "./screenShare";
+import { playBus } from "../play/bus";
 import type { Reaction } from "../games/banter";
 import type { GameSummary } from "../games/RallyGame";
 import type { RtAction } from "../voice/realtimeEvents";
@@ -78,7 +79,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const mcSince = useRef(0);
   const mcPrimed = useRef(false);
   const screenRef = useRef<ScreenShare | null>(null);   // Tally's shared screen (opt-in, RAM only)
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState<false | "game" | "watch">(false);
   /** Game overlay window while it's open: its timers keep watching/polling going while
    *  the app window sits hidden behind a game (browsers slow hidden windows' timers). */
   const [clockWin, setClockWinState] = useState<Window | null>(null);
@@ -91,8 +92,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
 
-  const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"]) =>
+  const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"]) => {
     setLines((l) => [...l.slice(-199), { id: ++lineId, role, text, channel }]);
+    playBus.emit({ type: "line", role, text });   // clip captions, "Nami, clip that!"
+  };
   const logDebug = (msg: string) =>
     setDebug((d) => ({ ...d, log: [...d.log.slice(-49), `${new Date().toLocaleTimeString()} ${msg}`] }));
   const pushError = (message: string) =>
@@ -509,6 +512,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const onGameReact = useCallback(async (r: Reaction): Promise<string | null> => {
     express({ emotion: r.emotion, intensity: r.intensity, gesture: r.gesture, source: "game" });
     if (!r.moment) return null;              // ordinary point: just her face
+    if (r.moment.important) playBus.emit({ type: "moment", game: "rally", kind: r.moment.kind, detail: r.moment.detail });
     if (callRef.current) {                   // in a call she reacts herself, out loud
       callRef.current.sendSystemNote(`[game moment] ${r.moment.kind.replace("_", " ")}: ${r.moment.detail}. React briefly.`);
       return null;
@@ -527,6 +531,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callRef.current?.sendSystemNote(`[app] game score: ${playing}`);
   }, []);
   const onGameEnd = useCallback((g: GameSummary) => {
+    playBus.emit({ type: "game", game: "rally", result: g.quit ? "finished" : g.winner === "Tally" ? "win" : "loss", seconds: g.seconds ?? 0 });
     const detail = g.quit ? `Tally closed the game at Tally ${g.score[0]} - you ${g.score[1]}`
       : `game over: ${g.winner === "Tally" ? "Tally won" : "you won"} ${Math.max(...g.score)}-${Math.min(...g.score)} (${g.difficulty})`;
     api.scene({ playing: "", event: { type: "play", target: "rally", ok: true, detail } }).catch(() => {});
@@ -636,22 +641,25 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       else { pushError(err.message); logDebug(`screen: ${err.message}`); }
     }
   }, [express, setPhase, stopScreen]);
-  const startScreen = useCallback(async () => {
+  const startScreen = useCallback(async (mode: "game" | "watch" = "game") => {
     if (screenRef.current) return;
     // the picker must open straight from the click (browsers need a fresh user gesture);
     // no frame is sent until the backend has said yes below
-    const share = new ScreenShare(onScreenFrame, () => stopScreen("screen sharing ended"));
+    const share = new ScreenShare(onScreenFrame, () => stopScreen("screen sharing ended"), {
+      mode, onBlack: () => addLine("system", "🖥 The shared picture is black. Netflix, Disney+ and other protected services block screen capture, so Nami can't see them. YouTube and most sites work.", "text"),
+    });
     try {
       await share.start();
     } catch { return; }                 // Tally closed the picker: nothing was shared
     try {
-      await api.screenStart();          // needs a vision key (NVIDIA or OpenAI)
+      await api.screenStart(mode);      // needs a vision key (NVIDIA or OpenAI)
     } catch (e) { share.stop(); addLine("system", `🖥 ${(e as Error).message}`, "text"); return; }
     screenRef.current = share;
     share.useClock(clockWinRef.current);
     share.begin();
-    setSharing(true);
-    addLine("system", "🖥 Nami is watching your screen. Press 🖥 again (or Stop sharing) to stop.", "text");
+    setSharing(mode);
+    addLine("system", mode === "watch" ? "🍿 Watch party on: Nami watches and listens along. Press 🖥 (or Stop sharing) to stop."
+      : "🖥 Nami is watching your screen. Press 🖥 again (or Stop sharing) to stop.", "text");
     callRef.current?.sendSystemNote("[app] Tally started sharing their screen with you; you'll get notes about what's on it.");
   }, [onScreenFrame, stopScreen]);
   useEffect(() => () => { screenRef.current?.stop(); }, []);
@@ -667,5 +675,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
     sharing, startScreen, stopScreen, setClockWindow, mcView, setMcView,
+    // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
+    express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),
+    screenStream: () => screenRef.current?.mediaStream ?? null, voiceStream: () => speechRef.current.tap(),
+    inCallNote: (note: string) => { if (!callRef.current) return false; callRef.current.sendSystemNote(note); return true; },
+    sessionId: () => sessionRef.current,
   };
 }

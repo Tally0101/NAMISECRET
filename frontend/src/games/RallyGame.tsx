@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Banter, type Reaction } from "./banter";
 import { FIELD, NamiAI, newRally, PADDLE, BALL, stepRally, WIN_SCORE, type Difficulty, type RallyEvent, type RallyState } from "./rally";
 
-export interface GameSummary { winner: "Tally" | "Nami" | null; score: [number, number]; difficulty: Difficulty; quit: boolean }
+export interface GameSummary { winner: "Tally" | "Nami" | null; score: [number, number]; difficulty: Difficulty; quit: boolean; seconds?: number }
 
 const DIFF_KEY = "nami.rallyDifficulty";
 const STEP = 1 / 120;
@@ -32,6 +32,7 @@ export function RallyGame(props: {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const bubbleTimer = useRef(0);
+  const startedAt = useRef(0);
 
   const show = (line: string | null | undefined) => {
     if (!line) return;
@@ -52,6 +53,7 @@ export function RallyGame(props: {
     game.current = { s: newRally(seed), ai: new NamiAI(difficulty, seed + 1), banter: new Banter(seed + 2, difficulty) };
     setScore([0, 0]);
     setPhase("playing");
+    startedAt.current = Date.now();
     cb.current.onScore([0, 0], difficulty);
     say(game.current.banter.start());
   };
@@ -59,7 +61,7 @@ export function RallyGame(props: {
   const quit = () => {
     const g = game.current;
     if (g && phaseRef.current !== "over" && phaseRef.current !== "menu")
-      cb.current.onEnd({ winner: null, score: [g.s.score[0], g.s.score[1]], difficulty, quit: true });
+      cb.current.onEnd({ winner: null, score: [g.s.score[0], g.s.score[1]], difficulty, quit: true, seconds: (Date.now() - startedAt.current) / 1000 });
     cb.current.onClose();
   };
 
@@ -106,7 +108,7 @@ export function RallyGame(props: {
       if (e.type === "point") { setScore(e.score); cb.current.onScore(e.score, g.ai.difficulty); }
       if (e.type === "game_over") {
         setPhase("over");
-        cb.current.onEnd({ winner: e.winner === 0 ? "Tally" : "Nami", score: e.score, difficulty: g.ai.difficulty, quit: false });
+        cb.current.onEnd({ winner: e.winner === 0 ? "Tally" : "Nami", score: e.score, difficulty: g.ai.difficulty, quit: false, seconds: (Date.now() - startedAt.current) / 1000 });
       }
     };
     raf = requestAnimationFrame(loop);

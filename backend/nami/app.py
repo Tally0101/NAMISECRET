@@ -151,7 +151,7 @@ class BrowseIn(BaseModel):
 
 
 class MomentIn(BaseModel):
-    game: str = Field(pattern="^(rally|console|room)$")
+    game: str = Field(pattern="^(rally|console|room|trivia|rhythm|cards|knowme|watch)$")
     kind: str = Field(max_length=40)
     detail: str = Field(max_length=300)
     important: bool = False

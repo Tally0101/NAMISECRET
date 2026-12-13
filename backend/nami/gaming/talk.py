@@ -18,7 +18,9 @@ from ..intelligence.providers import ChatMessage, ProviderError
 MIN_GAP_S = 6.0          # ordinary moments: at most one model line every few seconds
 MAX_LINE = 160
 
-GAME_NAMES = {"rally": "Neon Rally", "console": "the console game", "room": "your room"}
+GAME_NAMES = {"rally": "Neon Rally", "console": "the console game", "room": "your room", "trivia": "trivia night",
+              "rhythm": "Neon Beat (a rhythm game)", "cards": "Neon Eights (a card game)",
+              "knowme": "\"How well do you know me?\" quiz", "watch": "the watch party"}
 
 
 @dataclass
