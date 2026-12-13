@@ -8,6 +8,22 @@
   24 s with a short burst of static (`frontend/src/avatar/tvShows.ts`, drawn at 10 fps on a
   128x96 canvas as before).
 
+### Fixed (after merging all 20 features)
+- The bottom toolbar (16 buttons now) no longer runs off both sides of windows narrower than
+  about 970 px, which hid 📷/🖥 and ⚙. It shrinks the buttons a little and wraps to a second row.
+- Nami's arm no longer glows white when she stands next to the bedside lamp (the window spot).
+  Room point lights now dim as she gets close to them (avatar/lightFade.ts), so a lamp 30 cm away
+  can light her softly but never blow her out. Works in every room (lamp, CRT, campfire, café).
+- The M (mute) hotkey no longer fires while typing in a text box during a call (for example the
+  companion's "how they talk" box); before, only one-line inputs were ignored.
+- Imported VRM 0.x companions (for example a Miku model) stood with their arms raised over their
+  head, because every pose was mirrored for them. Poses now flip X/Z rotations for VRM 0.x models.
+
+### Fixed (study buddy)
+- During focus Nami now sits still and leans in over her desk: head turns and tilts are damped,
+  the music bop is down to a tiny nod, and no side-to-side sway while seated. Leaning forward
+  keeps her hair off the gaming chair's back (it was clipping through it).
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,
