@@ -141,7 +141,7 @@ def _render_example(e: Example) -> str:
 
 
 def _render_profile(u: UserProfile) -> str:
-    out = [f"## Your user\nYour user is {u.full_name or u.name}. Use the name {u.name}."]
+    out = [f"## Your user\nYour user goes by {u.name}. Always call them {u.name}."]
     if u.summary:
         out.append(u.summary)
     if u.interests:
