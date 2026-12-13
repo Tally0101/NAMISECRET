@@ -36,7 +36,19 @@ Then in NAMI: **🕹 > ⛏ minecraft**, press **Install Minecraft parts** once, 
   NAMI does too.
 - When a session lasts a few minutes she remembers a one-line summary (shown in 🧠 Memory).
 
+## What she handles on her own
+- **Following:** she keeps up when you run, picks you up again after you respawn or teleport,
+  says so if she loses you, and goes back to following/guarding after every job.
+- **Mining:** stone and ore need a pickaxe, so she gathers wood, crafts planks, sticks, a
+  crafting table and a wooden (or stone) pickaxe first. Diamonds need iron: she'll tell you.
+- **Building:** she builds in front of where she was when you asked. With too few blocks she
+  digs dirt first (a hut needs 71, so that takes a few minutes), comes back and builds, using
+  whatever building blocks she has. She steps out of the way instead of building into you.
+- **Fighting:** she never attacks players, only mobs.
+
 ## Limits
-- Building uses blocks from her inventory (in creative she gets planks).
-- She's a bot: pathfinding can get stuck in tricky terrain; say "stop" and "come here".
-- Tested here only against a small test server (flying-squid), not yet in a real Minecraft world.
+- Pathfinding can still get stuck in tricky terrain; say "stop" and "come here".
+- Tested against a small test server (flying-squid 1.16.5): following (18 blocks), digging,
+  a heart (27/27), tower (40/40) and wall (15/15) from empty pockets, beating a zombie.
+  That server can't craft, so tool crafting is untested, and newer versions (1.20+) of that
+  test server are too buggy to test on. Nothing has been tried in a real Minecraft world yet.

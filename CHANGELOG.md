@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed (Minecraft polish)
+- Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
+  loses them, keeps following through her own death.
+- Mining: crafts what stone/ore needs (logs -> planks -> sticks -> table -> wooden/stone
+  pickaxe); `craft ITEM` command; nearest blocks first; 30 s per block and 40 s per walk limits.
+- Building: builds at the spot she was asked, tops up with dirt when short, mixes building
+  blocks, checks reach from her eyes, walks on the ground (never towers up to reach), steps out of
+  the way; heart is 6 tall and tower 5 so she can reach the top; fail reasons in the result.
+- Fighting: counts hits, never targets players.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,
