@@ -23,6 +23,7 @@ export interface CompanionForm {
   interests: string[];
   speaking_style: string;
   relationship: "friend" | "partner" | "gaming_buddy" | "rival";
+  archetype: string;
   voice: string;
   realtime_voice: string;
   based_on_real_person: boolean;
@@ -38,12 +39,21 @@ export interface Companion extends CompanionForm {
   updated_at: number;
 }
 
+export interface Archetype { label: string; blurb: string; sliders: Record<string, number> }
+
+/** Picking a personality type moves the sliders to its preset (they stay editable). */
+export function applyArchetype(form: CompanionForm, key: string, types: Record<string, Archetype>): CompanionForm {
+  const preset = types[key]?.sliders ?? {};
+  return { ...form, archetype: key, sliders: { ...form.sliders, ...preset } };
+}
+
 export interface CompanionList {
   active: string;
   builtin: { id: string; name: string };
   companions: Companion[];
   sliders: Record<string, [string, string]>;
   relationships: Record<string, string>;
+  archetypes: Record<string, Archetype>;
   realtime_voices: string[];
   pronouns: string[];
 }
@@ -54,7 +64,7 @@ export function blankCompanion(sliderKeys: string[]): CompanionForm {
   return {
     name: "", pronouns: "she/her", tagline: "", interests: [], speaking_style: "",
     sliders: Object.fromEntries(sliderKeys.map((k) => [k, 50])),
-    relationship: "friend", voice: "browser", realtime_voice: "marin",
+    relationship: "friend", archetype: "none", voice: "browser", realtime_voice: "marin",
     based_on_real_person: false, real_person_consent: false,
   };
 }

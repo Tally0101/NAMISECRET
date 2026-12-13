@@ -136,3 +136,30 @@ def test_delete_active_falls_back_to_nami(client):
     client.post("/api/companions/active", json={"id": cid})
     assert client.delete(f"/api/companions/{cid}").json()["active"] == "nami"
     assert client.post("/api/companions/active", json={"id": "nope"}).status_code == 404
+
+
+def test_archetype_in_prompt_and_rules_stay(client, minter):
+    from nami.companions import ARCHETYPES
+
+    assert {"tsundere", "yandere", "dandere", "kuudere", "deredere", "himedere", "kamidere",
+            "bakadere", "oujidere", "none"} <= set(ARCHETYPES)
+    for k, a in ARCHETYPES.items():
+        assert set(a["sliders"]) <= {"boldness", "energy", "humor", "warmth", "sass", "curiosity"}, k
+    with pytest.raises(ValueError):
+        CompanionIn(**{**BASE, "archetype": "murderer"})
+
+    listing = client.get("/api/companions").json()
+    assert listing["archetypes"]["yandere"]["label"].startswith("Yandere")
+    cid = client.post("/api/companions", json={**BASE, "archetype": "yandere"}).json()["companion"]["id"]
+    client.post("/api/companions/active", json={"id": cid})
+    client.post("/api/realtime/session", json={})
+    prompt = minter.calls[-1]["session"]["instructions"]
+    assert "comedic take on a yandere" in prompt and "NEVER threaten" in prompt
+    assert "Ground rules (always on" in prompt and "never real hostility" in prompt
+    # ground rules come after the personality, so they win
+    assert prompt.index("comedic take on a yandere") < prompt.index("Ground rules (always on")
+
+
+def test_old_profiles_without_archetype_still_load(client):
+    r = client.post("/api/companions", json={k: v for k, v in BASE.items()})
+    assert r.json()["companion"]["archetype"] == "none"

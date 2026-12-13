@@ -289,3 +289,14 @@ encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-s
 - The mirror samples the mouth itself when the app window draws no frames (hidden behind the
   game); Chromium doesn't throttle timers while the page plays audio, which is when it matters.
 - Exclusive fullscreen still covers every window; borderless/windowed works.
+
+## ADR-026: Personality types ("-dere" archetypes) are fixed, safety-rewritten tone recipes (2026-12-13)
+The character creator offers a closed list of anime personality types: deredere, tsundere,
+kuudere, dandere, yandere (playful), himedere, oujidere, kamidere, bakadere. Each is a
+server-side prompt paragraph plus a slider preset the UI applies (sliders stay editable). The
+paragraphs are written by us, not players, and sit before the locked Ground rules, which gained
+a line that these types are light tropes: no real hostility, possessiveness, jealousy of real
+people, threats or talk of harm. Yandere is explicitly a comedy bit (mock-jealousy of game
+characters, dramatic gasps) that drops the act if the user is upset. Left out: types whose core
+is violence or cruelty (yandere-as-written, bodere, sadodere) or agreeing with everything
+(undere, which contradicts "don't blindly agree"). Old profiles default to "none".
