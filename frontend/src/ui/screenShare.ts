@@ -61,6 +61,9 @@ export class ScreenShare {
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
   private timer = 0;
+  /** Whose timers tick the sampler (the game overlay's while it is open: browsers slow
+   *  timers right down in a window hidden behind a game). */
+  private clock: Window = window;
   private busy = false;
   private policy = new SamplePolicy();
   private thumb = document.createElement("canvas");
@@ -94,13 +97,22 @@ export class ScreenShare {
   begin(): void {
     if (!this.stream) return;
     this.active = true;
-    this.timer = window.setInterval(() => void this.tick(), TICK_MS);
-    window.setTimeout(() => void this.tick(), 600);   // first look soon after starting
+    this.timer = this.clock.setInterval(() => void this.tick(), TICK_MS);
+    this.clock.setTimeout(() => void this.tick(), 600);   // first look soon after starting
+  }
+
+  /** Tick on another window's timers (null = the app window again). */
+  useClock(win: Window | null): void {
+    const next = win ?? window;
+    if (next === this.clock) return;
+    try { this.clock.clearInterval(this.timer); } catch { /* that window is gone */ }
+    this.clock = next;
+    if (this.active) this.timer = this.clock.setInterval(() => void this.tick(), TICK_MS);
   }
 
   stop(): void {
     this.active = false;
-    window.clearInterval(this.timer);
+    try { this.clock.clearInterval(this.timer); } catch { /* that window is gone */ }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.video) this.video.srcObject = null;
