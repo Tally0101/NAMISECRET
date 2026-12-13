@@ -32,7 +32,7 @@ CATEGORIES = (
 )
 KINDS = ("fact", "inference", "joke_or_fiction")
 STATUSES = ("approved", "pending", "rejected")
-ORIGINS = ("core", "import", "conversation", "user")
+ORIGINS = ("core", "import", "conversation", "user", "game")  # game: results the app reported
 Status = Literal["approved", "pending", "rejected"]
 
 SCHEMA = """

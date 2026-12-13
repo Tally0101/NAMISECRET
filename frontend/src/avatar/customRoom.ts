@@ -12,6 +12,7 @@
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import type { Room, RoomQuality } from "./room";
+import { NEON_SPOTS, type RoomSpots } from "./locomotion";
 
 export interface RoomLayout {
   /** Uniform scale applied to the model (FBX from Unity is often in cm). */
@@ -28,6 +29,8 @@ export interface RoomLayout {
   glass: Record<string, number>;
   /** Equirectangular sky seen through the windows (sky.jpg), if the room has one. */
   sky: boolean;
+  /** Where she can walk in this room (Nami's room frame). Without it she stays on her mark. */
+  spots?: RoomSpots;
 }
 
 export const ROOM_LAYOUTS: Record<string, RoomLayout> = {
@@ -39,7 +42,26 @@ export const ROOM_LAYOUTS: Record<string, RoomLayout> = {
     textures: { LampLight: "LampLights", HEX: "Hex", Frame: "#0a0610", RugRim: "#0a0610" },
     glass: { Window: 0.55 },
     sky: true,
+    // From a raycast floor map of the model (bed x -4..-1.1 / z -1.8..0.7, cushions z 1.5..2.3,
+    // hex wall at z -1.6). Routes go through the open floor right of the bed.
+    spots: {
+      center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] },
+      bed: { pos: [-0.8, -0.45], via: [[-0.35, -0.2]], look: [-2.4, 0.6, -0.5] },
+      window: { pos: [-0.55, -1.05], via: [[-0.2, -0.5]], look: [-1.0, 1.3, -1.6] },
+      couch: { pos: [-1.4, 1.05], via: [[-0.6, 0.9]], look: [-1.5, 0.5, 2.0] },
+    },
   },
+};
+
+/** A room's walk spots: the neon bedroom's, a custom room's map, or just its center mark. */
+export function roomSpots(name: string, builtin: string): RoomSpots {
+  if (name === builtin) return NEON_SPOTS;
+  return ROOM_LAYOUTS[name]?.spots ?? { center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] } };
+}
+
+/** Friendly names of places, for what she's told. */
+export const PLACE_NAMES: Record<string, Partial<Record<string, string>>> = {
+  "lonely-starlight": { bed: "the bed", window: "the hex-light window", couch: "the couch and cushions", center: "the middle of the room" },
 };
 const DEFAULT_LAYOUT: RoomLayout = { scale: 1, offset: [0, 0, 0], yaw: 0, glow: [], hide: ["Invis"], textures: {}, glass: {}, sky: false };
 

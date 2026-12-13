@@ -267,3 +267,140 @@ def test_openai_policy_request_shape():
     assert "Tally asked: heal" in parts[0]["text"]
     assert kw["text"]["format"]["strict"] is True and kw["reasoning"] == {"effort": "low"}
     assert d.presses[0].button == "circle" and d.cached_input_tokens == 100 and d.input_tokens == 900
+
+
+class TalkProvider:
+    """Chat provider stand-in that records what Nami was told."""
+    name = "openai"
+    model = "gpt-6.2-sol"
+
+    def __init__(self):
+        self.calls = []
+
+    async def respond(self, instructions, messages):
+        from nami.expression.events import classify_text
+        from nami.intelligence.providers import ChatResult, Usage
+        self.calls.append((instructions, messages))
+        text = "  rematch?? you got LUCKY last time, I remember  "
+        return ChatResult(text=text, expression=classify_text(text), provider=self.name, model=self.model,
+                          usage=Usage(input_tokens=500, output_tokens=20), latency_ms=10.0)
+
+
+def test_game_talk_rate_limit_and_fallbacks():
+    from nami.gaming.talk import GameTalk, clean_line
+
+    t = [100.0]
+    prov = TalkProvider()
+    talk = GameTalk(lambda: prov, lambda g, q: "SYSTEM", lambda: None, lambda r: 0.001, clock=lambda: t[0])
+    r1 = _run(talk.react("rally", "streak", "Nami scored 3 in a row, 4-1"))
+    assert r1.line == "rematch?? you got LUCKY last time, I remember" and not r1.fallback
+    assert "4-1" in prov.calls[0][1][0].content and "never invent" in prov.calls[0][1][0].content
+    r2 = _run(talk.react("rally", "streak", "5-1"))
+    assert r2.fallback and r2.reason == "too soon"
+    assert not _run(talk.react("rally", "match_end", "Nami won 7-3", important=True)).fallback
+    from nami.intelligence.providers import MockProvider
+    off = GameTalk(lambda: MockProvider(), lambda g, q: "", lambda: None, lambda r: 0)
+    assert _run(off.react("rally", "start", "x")).reason == "offline"
+
+    def broke():
+        raise RuntimeError("limit")
+    t[0] += 100
+    assert _run(GameTalk(lambda: prov, lambda g, q: "", broke, lambda r: 0).react("rally", "a", "b")).reason == "spending limit"
+    assert len(clean_line("word " * 80)) <= 161
+
+
+def test_moment_and_result_api_use_memory(settings):
+    prov = TalkProvider()
+    app = create_app(settings, provider=prov, game_desktop=FakeDesktop(), game_policy=FakePolicy())
+    with TestClient(app) as c:
+        r = c.post("/api/game/result", json={"game": "rally", "summary": "Neon Rally: Tally beat you 7-5 on hard"}).json()
+        assert r["created"] and r["memory"]["origin"] == "game" and r["memory"]["status"] == "approved"
+        m = c.post("/api/game/moment", json={"game": "rally", "kind": "match_start", "detail": "rematch on hard",
+                                             "important": True, "session_id": "s9"}).json()
+        assert m["line"] and not m["fallback"]
+        instructions = prov.calls[-1][0]
+        assert "Tally beat you 7-5 on hard" in instructions  # she remembers the last match
+        assert c.post("/api/game/moment", json={"game": "pong", "kind": "x", "detail": "y"}).status_code == 422
+
+
+def test_console_moments_use_her_voice_and_session_is_remembered(tmp_path, files):
+    from nami.gaming.talk import TalkResult
+    emu, game = files
+    lib = GameLibrary(tmp_path / "games.json")
+    lib.set_emulator("epsxe", str(emu))
+    entry = lib.add_game(str(game), "epsxe")
+
+    class MomentPolicy(FakePolicy):
+        async def decide(self, **kw):
+            d = await super().decide(**kw)
+            d.moment = "won the fight against two guards" if self.calls == 2 else ""
+            d.say = "policy backup line"
+            return d
+
+    asked, saved = [], []
+
+    async def talk(game_, kind, detail, important):
+        asked.append(detail)
+        return TalkResult("ha, those guards never stood a chance", cost=0.001)
+
+    pol = MomentPolicy()
+    agent = GamerAgent(lib, FakeDesktop(), lambda: pol, lambda: None, lambda d: 0.0,
+                       talk=talk, remember=saved.append)
+
+    async def scenario():
+        await agent.start(entry, launch=False)
+        for _ in range(200):
+            await asyncio.sleep(0.02)
+            if agent.moves >= 6:
+                break
+        await asyncio.sleep(0.05)
+        await agent.stop()
+
+    _run(scenario())
+    says = [e["text"] for e in agent.snapshot()["events"] if e["kind"] == "say"]
+    assert "ha, those guards never stood a chance" in says
+    assert any("won the fight" in a for a in asked)
+    assert saved and "Final Fantasy VII" in saved[0] and "won the fight" in saved[0]
+
+
+def test_stuck_nami_asks_tally_and_uses_the_answer(tmp_path, files):
+    emu, game = files
+    lib = GameLibrary(tmp_path / "games.json")
+    lib.set_emulator("epsxe", str(emu))
+    entry = lib.add_game(str(game), "epsxe")
+
+    class StuckPolicy(FakePolicy):
+        logs: list = []
+
+        async def decide(self, **kw):
+            d = await super().decide(**kw)
+            self.logs.append(list(kw["log"]))
+            d.help = "where's the exit from this reactor?" if self.calls == 1 else ""
+            return d
+
+    pol, desk = StuckPolicy(), FakeDesktop()
+    agent = GamerAgent(lib, desk, lambda: pol, lambda: None, lambda d: 0.0)
+
+    async def scenario():
+        await agent.start(entry, launch=False)
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            if agent.status == "asking":
+                break
+        assert agent.status == "asking" and agent.question
+        assert desk.pressed == []  # she asked instead of pressing
+        await asyncio.sleep(0.2)
+        assert pol.calls == 1      # and waits for the answer
+        desk.front = 99            # Tally typed the answer in NAMI
+        await agent.answer("go down the ladder on the left")
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            if pol.calls >= 2:
+                break
+        await agent.stop()
+
+    _run(scenario())
+    asks = [e for e in agent.snapshot()["events"] if e["kind"] == "ask"]
+    assert asks and "exit" in asks[0]["text"]
+    assert any("Tally said: go down the ladder on the left" in line for line in pol.logs[-1])
+    assert pol.seen_goal == "go down the ladder on the left"

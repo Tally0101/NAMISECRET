@@ -55,6 +55,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const [gamer, setGamer] = useState<GamerStatus | null>(null);
   const gamerSince = useRef(0);
   const gamerPrimed = useRef(false);
+  const roomReported = useRef(false);
+  const gamerRef = useRef<GamerStatus | null>(null);
+  gamerRef.current = gamer;
   const [debug, setDebug] = useState<DebugInfo>({
     provider: "", model: "", memoriesUsed: [], latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0,
     interruptions: 0, expression: null, errors: [], log: [],
@@ -132,6 +135,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const s = stage.current;
     if (!s) return;
     s.onScene = (u) => { api.scene(u).catch(() => {}); };
+    if (!roomReported.current) { roomReported.current = true; s.reportRoom(); }
   });
 
   /** Perform a validated room action, then report the real result (Nami only learns it from there). */
@@ -209,6 +213,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         break;
       case "userTranscript":
         addLine("user", a.text, "voice");
+        if (gamerRef.current?.status === "asking") void api.gamerAnswer(a.text).then(setGamer).catch(() => {});
         api.turn(sessionRef.current, "user", a.text, "voice").catch(() => {});
         break;
       case "assistantDelta": {
@@ -310,10 +315,24 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callRef.current?.setMuted(m);
   }, []);
 
+  /** An action she said she'd do didn't happen: let her say so herself (canned line offline). */
+  const ownIt = useCallback(async (what: string, why: string) => {
+    let line = "ah wait, I can't actually do that here. my bad";
+    try {
+      const m = await api.gameMoment({ game: "room", kind: "couldn't do it", detail: `${what.replace("_", " ")} didn't happen: ${why}`, important: true, session_id: sessionRef.current });
+      if (m.line) line = m.line;
+    } catch { /* offline */ }
+    addLine("assistant", line, "text");
+    speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+  }, [addLine]);
+
   const sendText = useCallback(async (text: string) => {
     const t = text.trim();
     if (!t) return;
     addLine("user", t, "text");
+    if (gamerRef.current?.status === "asking") {   // answering her question while she plays
+      try { setGamer(await api.gamerAnswer(t)); return; } catch { /* fall through to normal chat */ }
+    }
     if (callRef.current && status === "live") {
       callRef.current.sendText(t);
       setPhase("thinking");
@@ -330,7 +349,12 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       addLine("assistant", r.reply, "text");
       express(r.expression);
       setCharState(r.state);
-      if (r.action && r.action.type !== "none") void runAction(r.action, t);
+      if (r.action && r.action.type !== "none") {
+        void runAction(r.action, t).then((res) => {
+          if (!res.ok && r.action && r.action.type !== "play") void ownIt(`${r.action.type} ${r.action.target}`, res.detail);
+        });
+      }
+      if (r.refused_action) void ownIt(`${r.refused_action.type} ${r.refused_action.target}`, "this room doesn't have that, or she can't walk here yet");
       setDebug((d) => ({
         ...d, provider: r.provider, model: r.model,
         latencies: [...d.latencies.slice(-29), Math.round(performance.now() - started)],
@@ -384,11 +408,20 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, []);
 
   // ---- games: Nami reacts to what happens; the backend keeps the live score for her prompt
-  const onGameReact = useCallback((r: Reaction) => {
+  const onGameReact = useCallback(async (r: Reaction): Promise<string | null> => {
     express({ emotion: r.emotion, intensity: r.intensity, gesture: r.gesture, source: "game" });
-    if (r.line && !callRef.current) { // in a call she talks for herself
-      speechRef.current.speak(r.line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+    if (!r.moment) return null;              // ordinary point: just her face
+    if (callRef.current) {                   // in a call she reacts herself, out loud
+      callRef.current.sendSystemNote(`[game moment] ${r.moment.kind.replace("_", " ")}: ${r.moment.detail}. React briefly.`);
+      return null;
     }
+    let line = r.line ?? null;
+    try {   // her real brain, with her personality and memories of past matches
+      const m = await api.gameMoment({ game: "rally", ...r.moment, session_id: sessionRef.current });
+      if (m.line) { line = m.line; if (m.expression) express(m.expression); }
+    } catch { /* offline: canned line */ }
+    if (line) speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+    return line;
   }, [express, setPhase]);
   const onGameScore = useCallback((score: [number, number], difficulty: string) => {
     const playing = `Neon Rally, first to 7: Tally ${score[0]}, you ${score[1]} (you're on ${difficulty})`;
@@ -400,6 +433,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       : `game over: ${g.winner === "Tally" ? "Tally won" : "you won"} ${Math.max(...g.score)}-${Math.min(...g.score)} (${g.difficulty})`;
     api.scene({ playing: "", event: { type: "play", target: "rally", ok: true, detail } }).catch(() => {});
     callRef.current?.sendSystemNote(`[app] ${detail}`);
+    if (!g.quit) {   // she remembers it next time (rematches, rivalry)
+      const summary = `Neon Rally, first to 7 on ${g.difficulty}: ${g.winner === "Tally" ? `Tally beat you ${g.score[0]}-${g.score[1]}` : `you beat Tally ${g.score[1]}-${g.score[0]}`}`;
+      api.gameResult("rally", summary).catch(() => {});
+    }
     addLine("system", g.quit ? "(game closed)" : `🎮 ${g.winner === "Tally" ? "you won" : "Nami won"} ${g.score[0]}–${g.score[1]} on ${g.difficulty}`, "text");
   }, [addLine]);
   // ---- console game: poll what Nami is doing; speak her commentary, show it in chat
@@ -410,13 +447,18 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         if (callRef.current) callRef.current.sendSystemNote(`[game] you (at the controller) just said: ${e.text}`);
         else speechRef.current.speak(e.text, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
         void api.expression(e.text).then((r) => express(r.expression)).catch(() => {});
+      } else if (e.kind === "ask") {   // she's stuck and wants Tally's help
+        addLine("assistant", `🎮❓ ${e.text}`, "text");
+        express({ emotion: "confused", intensity: 0.6, gesture: "head_tilt" });
+        if (callRef.current) callRef.current.sendSystemNote(`[game] you're stuck and paused the game. Ask Tally out loud: ${e.text}`);
+        else speechRef.current.speak(e.text, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
       } else if (e.kind === "error") {
         addLine("system", `🎮 ${e.text}`, "text");
         express({ emotion: "confused", intensity: 0.5, gesture: "head_tilt" });
       }
     }
   }, [addLine, express]);
-  const active = gamer && ["launching", "running", "paused"].includes(gamer.status);
+  const active = gamer && ["launching", "running", "paused", "asking"].includes(gamer.status);
   useEffect(() => {
     if (game !== "console" && !active) return;
     let stop = false;

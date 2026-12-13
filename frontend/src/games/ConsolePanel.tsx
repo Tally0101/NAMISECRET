@@ -14,7 +14,7 @@ const BUTTON_LABELS: Record<string, string> = {
   l1: "L1", r1: "R1", l2: "L2", r2: "R2", start: "Start", select: "Select",
 };
 const STATUS_TEXT: Record<GamerStatus["status"], string> = {
-  idle: "ready", launching: "starting the game…", running: "playing", paused: "paused",
+  idle: "ready", launching: "starting the game…", running: "playing", paused: "paused", asking: "needs your help",
   stopped: "stopped", error: "stopped (problem)",
 };
 
@@ -53,7 +53,7 @@ export function ConsolePanel({ status, onStatus, onClose }: {
   const game = view?.library.games.find((g) => g.id === gameId) ?? null;
   const emu = view?.library.emulators.find((e) => e.kind === (game?.emulator ?? newEmu)) ?? null;
   const st = status ?? view?.agent ?? null;
-  const live = st && ["launching", "running", "paused"].includes(st.status);
+  const live = st && ["launching", "running", "paused", "asking"].includes(st.status);
   useEffect(() => { setEmuPath(emu?.exe ?? view?.detected[emu?.kind ?? ""] ?? ""); }, [emu?.kind, emu?.exe, view]);
 
   // what she sees, refreshed while she plays
@@ -167,13 +167,28 @@ export function ConsolePanel({ status, onStatus, onClose }: {
           </section>
         )}
 
+        {/* she's stuck: answer here or in chat / voice */}
+        {st?.status === "asking" && st.question && (
+          <section className="ask">
+            <h4>Nami needs your help</h4>
+            <p className="question">{st.question}</p>
+            <div className="row">
+              <input placeholder="Your answer (or just type it in chat / say it)" value={goal} maxLength={200}
+                onChange={(e) => setGoal(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && goal) void api.gamerAnswer(goal).then((x) => { onStatus(x); setGoal(""); }); }} />
+              <button className="pill-btn small" disabled={!goal}
+                onClick={() => api.gamerAnswer(goal).then((x) => { onStatus(x); setGoal(""); })}>Send</button>
+            </div>
+          </section>
+        )}
+
         {/* 4. play */}
         <section>
           <div className="row">
             {!live && <button className="pill-btn" disabled={busy || !ready || !view?.vision_ready || !view?.agent.supported}
               onClick={() => run(() => api.gamerStart({ game_id: game!.id, goal: goal || undefined }))}>▶ Let Nami play</button>}
             {st?.status === "running" && <button className="pill-btn" onClick={() => api.gamerPause().then(onStatus)}>⏸ Pause</button>}
-            {st?.status === "paused" && <button className="pill-btn" onClick={() => api.gamerResume().then(onStatus)}>▶ Resume</button>}
+            {(st?.status === "paused" || st?.status === "asking") && <button className="pill-btn" onClick={() => api.gamerResume().then(onStatus)}>▶ {st.status === "asking" ? "Keep going without help" : "Resume"}</button>}
             {live && <button className="pill-btn danger" onClick={() => api.gamerStop().then(onStatus)}>■ Stop</button>}
           </div>
           <div className="row">
@@ -199,8 +214,8 @@ export function ConsolePanel({ status, onStatus, onClose }: {
             </div>
             <ul className="feed">
               {events.map((e) => (
-                <li key={e.id} className={e.kind}>
-                  {e.kind === "say" ? "💬 " : e.kind === "error" ? "⚠ " : ""}{e.text}
+                <li key={e.id} className={e.kind === "ask" ? "say" : e.kind}>
+                  {e.kind === "say" ? "💬 " : e.kind === "ask" ? "❓ " : e.kind === "error" ? "⚠ " : ""}{e.text}
                   {e.buttons && e.buttons.length > 0 && <span className="presses"> {e.buttons.map((b) => BUTTON_LABELS[b] ?? b).join(" ")}</span>}
                 </li>
               ))}

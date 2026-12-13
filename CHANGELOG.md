@@ -3,6 +3,23 @@
 ## Unreleased
 
 ### Added
+- Her game reactions are now written by the chat model from her personality and her game
+  memories (Neon Rally key moments: start, long rallies, ties, match point, streaks, the end;
+  FF7 notable moments). Rate-limited, budget-checked (`game_talk`), with the old canned lines
+  as the fallback. Match results and FF7 sessions are saved as approved `game` memories.
+- FF7: when she's stuck she pauses, asks Tally in her own words ("needs your help" in the
+  panel), and continues with Tally's answer typed in chat, said by voice or in the panel.
+- Lonely Starlight has walk spots: center, the big bed, the hex-light window, the couch.
+  The lamp corner isn't reachable on the floor map, so it's left out.
+
+### Fixed
+- She no longer claims a walk that didn't happen: the prompt lists the places in the current
+  room, the backend drops actions the room can't do (`refused_action`), and if a move fails
+  she owns it in her own words.
+- A clear "restart NAMI" message when the backend is older than the app (was "Method Not
+  Allowed").
+
+### Added (earlier)
 - Nami plays console games on your PC while you watch (🕹, the "Play a game" panel). Pick the
   emulator (ePSXe, DuckStation or PCSX2) and the game once; NAMI remembers them in
   `data/games.json` (local only). The panel shows the game's one-time setup list (for FF7:

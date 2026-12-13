@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mergeWalk, PLACES, route, SPOTS, Walker, walkPose } from "./locomotion";
+import { mergeWalk, NEON_SPOTS, placesOf, route, SPOTS, Walker, walkPose, type Place } from "./locomotion";
+import { ROOM_LAYOUTS } from "./customRoom";
 import { REST } from "./body";
 
 // furniture footprints (x0, x1, z0, z1) from room.ts, padded by her body radius
@@ -17,8 +18,8 @@ const inside = (x: number, z: number) => BLOCKS.some(([a, b, c, d]) => x > a - R
 
 describe("routes", () => {
   it("never cross furniture between any two spots", () => {
-    for (const a of PLACES) for (const b of PLACES) {
-      const pts = [SPOTS[a].pos, ...route(a, b)];
+    for (const a of placesOf(NEON_SPOTS)) for (const b of placesOf(NEON_SPOTS)) {
+      const pts = [NEON_SPOTS[a]!.pos, ...route(a, b)];
       for (let i = 1; i < pts.length; i++) {
         for (let t = 0; t <= 1; t += 0.02) {
           const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t;
@@ -70,5 +71,42 @@ describe("walk cycle", () => {
     const still = mergeWalk(REST, walkPose(1.3, 0).bones);
     still.leftUpperArm!.forEach((v, i) => expect(v).toBeCloseTo(REST.leftUpperArm[i]));
     still.leftUpperLeg!.forEach((v) => expect(v).toBeCloseTo(0));
+  });
+});
+
+describe("Lonely Starlight walk map", () => {
+  // furniture footprints measured from the model (raycast floor map), metres
+  const LS_BLOCKS: [number, number, number, number][] = [
+    [-4.0, -1.12, -1.76, 0.74],  // bed
+    [-3.2, 0.25, 1.52, 2.27],    // couch cushions
+    [-0.05, 0.55, 1.5, 3.0],     // low table / cushions right of the couch
+    [-4.0, 2.1, -2.0, -1.6],     // hex-light wall
+  ];
+  const r = 0.12;
+  const hit = (x: number, z: number) => LS_BLOCKS.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r);
+  const spots = ROOM_LAYOUTS["lonely-starlight"].spots!;
+
+  it("has bed, window and couch, and routes avoid the furniture", () => {
+    expect(placesOf(spots)).toEqual(["center", "bed", "window", "couch"]);
+    const places = placesOf(spots);
+    for (const a of places) for (const b of places) {
+      const pts = [spots[a]!.pos, ...route(a, b, spots)];
+      for (let i = 1; i < pts.length; i++) for (let t = 0; t <= 1; t += 0.02) {
+        const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, z = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t;
+        expect(hit(x, z), `${a}->${b} at (${x.toFixed(2)}, ${z.toFixed(2)})`).toBe(false);
+      }
+    }
+  });
+
+  it("refuses places the room doesn't have", async () => {
+    const w = new Walker();
+    w.setSpots(spots);
+    expect(w.has("desk")).toBe(false);
+    expect(await w.walkTo("desk" as Place)).toBe(false);
+    let ok: boolean | null = null;
+    void w.walkTo("couch").then((v) => { ok = v; });
+    for (let i = 0; i < 60 * 20 && ok === null; i++) { w.update(1 / 60); await Promise.resolve(); }
+    expect(ok).toBe(true);
+    expect(w.state.x).toBeCloseTo(spots.couch!.pos[0], 2);
   });
 });

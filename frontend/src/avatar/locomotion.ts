@@ -8,8 +8,9 @@
  */
 import type { BonePose, Vec3 } from "./body";
 
-export type Place = "center" | "desk" | "bed" | "window" | "tv" | "shelves";
-export const PLACES: Place[] = ["center", "desk", "bed", "window", "tv", "shelves"];
+export type Place = "center" | "desk" | "bed" | "window" | "tv" | "shelves" | "couch";
+/** Every place name any room may have; each room has its own subset (see {@link RoomSpots}). */
+export const PLACES: Place[] = ["center", "desk", "bed", "window", "tv", "shelves", "couch"];
 
 export interface Spot {
   /** Where she stands (x, z). */
@@ -20,21 +21,31 @@ export interface Spot {
   look: Vec3;
 }
 
-export const SPOTS: Record<Place, Spot> = {
+/** The spots of one room. "center" is required: it's the hub routes go through. */
+export type RoomSpots = Partial<Record<Place, Spot>> & { center: Spot };
+
+/** The built-in neon bedroom. */
+export const SPOTS = {
   center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] },
   desk: { pos: [-0.95, -0.62], via: [[-0.5, -0.3]], look: [-1.5, 0.95, -1.35] },
   bed: { pos: [0.45, -0.1], via: [], look: [1.6, 0.55, -0.7] },
   window: { pos: [0.58, -0.78], via: [[0.42, -0.3]], look: [1.4, 1.6, -1.6] },
   tv: { pos: [-0.1, -0.88], via: [[-0.05, -0.4]], look: [-0.15, 1.15, -1.4] },
   shelves: { pos: [-0.68, -0.72], via: [[-0.45, -0.35]], look: [-1.6, 1.85, -1.45] },
-};
+} satisfies RoomSpots;
+export const NEON_SPOTS: RoomSpots = SPOTS;
+
+/** Places a room has, in a stable order. */
+export const placesOf = (spots: RoomSpots): Place[] => PLACES.filter((p) => spots[p]);
 
 /** Route from one spot to another: back out through the middle when needed. */
-export function route(from: Place, to: Place): [number, number][] {
+export function route(from: Place, to: Place, spots: RoomSpots = NEON_SPOTS): [number, number][] {
   if (from === to) return [];
-  const back = [...SPOTS[from].via].reverse();
-  const hub: [number, number][] = from === "center" || to === "center" ? [] : [SPOTS.center.pos];
-  return [...back, ...hub, ...SPOTS[to].via, SPOTS[to].pos];
+  const a = spots[from] ?? spots.center, b = spots[to];
+  if (!b) return [];
+  const back = [...a.via].reverse();
+  const hub: [number, number][] = from === "center" || to === "center" ? [] : [spots.center.pos];
+  return [...back, ...hub, ...b.via, b.pos];
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -56,13 +67,24 @@ export class Walker {
   private finalYaw: number | null = 0;
   private done: ((ok: boolean) => void) | null = null;
   private target: Place = "center";
+  /** The current room's spots (the neon bedroom by default). */
+  spots: RoomSpots = NEON_SPOTS;
+
+  has(place: string): place is Place { return !!this.spots[place as Place]; }
+
+  /** Switch rooms: new spots, and she starts on the new room's center mark. */
+  setSpots(spots: RoomSpots) {
+    this.spots = spots;
+    this.teleport("center");
+  }
 
   get busy() { return this.path.length > 0 || this.finalYaw !== null && Math.abs(wrap(this.finalYaw - this.state.yaw)) > 0.05; }
 
   /** Start walking; resolves when she has arrived and turned (false if interrupted). */
   walkTo(to: Place, faceYaw = 0): Promise<boolean> {
     this.done?.(false);
-    this.path = route(this.place, to);
+    if (!this.spots[to]) return Promise.resolve(false);
+    this.path = route(this.place, to, this.spots);
     this.target = to;
     this.finalYaw = faceYaw;
     return new Promise((res) => { this.done = res; });
@@ -75,7 +97,8 @@ export class Walker {
     this.path = [];
     this.finalYaw = null;
     this.place = this.target = to;
-    Object.assign(this.state, { x: SPOTS[to].pos[0], z: SPOTS[to].pos[1], yaw: 0, speed: 0, walking: false });
+    const spot = this.spots[to] ?? this.spots.center;
+    Object.assign(this.state, { x: spot.pos[0], z: spot.pos[1], yaw: 0, speed: 0, walking: false });
   }
 
   /** Turn on the spot (e.g. to look at something), resolves when facing it. */

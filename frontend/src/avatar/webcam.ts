@@ -4,13 +4,13 @@
  * spot. Every move is smoothed (critically damped) so it never jumps.
  */
 import * as THREE from "three";
-import { PLACES, SPOTS, type Place } from "./locomotion";
+import { NEON_SPOTS, PLACES, type Place, type RoomSpots } from "./locomotion";
 
 export type Shot = "face" | "full_body" | "room" | "follow" | Place;
 export const SHOTS: Shot[] = ["face", "full_body", "room", "follow", ...PLACES];
 
 /** Field of view per spot shot (the framing itself is computed from her and the spot). */
-const SPOT_FOV: Record<Place, number> = { center: 42, desk: 50, bed: 52, window: 50, tv: 48, shelves: 52 };
+const SPOT_FOV: Record<Place, number> = { center: 42, desk: 50, bed: 52, window: 50, tv: 48, shelves: 52, couch: 52 };
 function damp(current: THREE.Vector3, target: THREE.Vector3, vel: THREE.Vector3, smooth: number, dt: number) {
   // critically damped spring (Game Programming Gems 4, "SmoothDamp")
   const omega = 2 / smooth;
@@ -24,6 +24,8 @@ function damp(current: THREE.Vector3, target: THREE.Vector3, vel: THREE.Vector3,
 
 export class Webcam {
   shot: Shot = "face";
+  /** The current room's spots (what a spot shot points at). */
+  spots: RoomSpots = NEON_SPOTS;
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private posVel = new THREE.Vector3();
@@ -70,7 +72,8 @@ export class Webcam {
         break;
       default: {
         // Frame her and the spot's feature together, from the webcam side of the room.
-        const [ox, oy, oz] = SPOTS[this.shot].look;
+        const spot = this.spots[this.shot as Place] ?? this.spots.center;
+        const [ox, oy, oz] = spot.look;
         const mx = (body.x + ox) / 2, mz = (body.z + oz) / 2;
         this.targetLook.set(mx, (1.15 + Math.min(oy, 1.7)) / 2, mz);
         this.targetPos.set(mx * 0.75, 1.5, Math.max(body.z, oz) + 1.75);

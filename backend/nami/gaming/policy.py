@@ -24,6 +24,12 @@ DECISION_SCHEMA = {
         "thought": {"type": "string", "description": "one short sentence: what you see and plan"},
         "say": {"type": "string",
                 "description": "a short spoken comment to Tally in your own voice, or empty"},
+        "help": {"type": "string",
+                 "description": "if you're stuck (lost, a puzzle, a menu you don't understand, the same "
+                                "thing failing again, unsure how to survive), a short question for Tally; else empty"},
+        "moment": {"type": "string",
+                   "description": "if something notable just happened (battle starts or is won, a boss, "
+                                  "low HP, level up, a funny line, new area), a short factual note; else empty"},
         "buttons": {
             "type": "array", "maxItems": MAX_PRESSES,
             "items": {"type": "object", "additionalProperties": False,
@@ -32,7 +38,7 @@ DECISION_SCHEMA = {
                       "required": ["button", "hold_ms"]}},
         "wait_ms": {"type": "integer", "description": "how long to wait after pressing"},
     },
-    "required": ["scene", "thought", "say", "buttons", "wait_ms"],
+    "required": ["scene", "thought", "say", "help", "moment", "buttons", "wait_ms"],
 }
 
 POLICY_INSTRUCTIONS = """You are Nami, playing a video game in an emulator on Tally's PC while
@@ -47,9 +53,16 @@ How to play well:
 - During cutscenes or loading, press nothing and wait.
 - Follow Tally's request if there is one, as long as it is safe for the save.
 
-Commentary ("say"): you're a playful gamer friend. About every third move, or when something
-big happens (a fight starts, a win, low HP, a funny line), say one short sentence to Tally,
-under 15 words. Otherwise leave "say" empty. Never claim something happened that you can't see.
+Moments ("moment"): when something notable happens (a fight starts or is won, a boss, low HP,
+a level up, a funny line, a new area), describe it in a short factual note; the app turns it
+into Nami's spoken reaction. Otherwise leave it empty.
+Commentary ("say"): a backup line used only when the app can't write her reaction: one short
+sentence to Tally (under 15 words) on those same moments, else empty.
+Asking for help ("help"): Tally is watching and happy to help. If you're stuck (lost, a puzzle,
+a menu you don't get, the same thing failed twice, not sure how to survive a fight), ask one short
+question there and press nothing; the app pauses and brings you Tally's answer as "Tally said".
+Don't ask again about something Tally already answered.
+Never claim something happened that you can't see.
 
 {hints}"""
 
@@ -67,6 +80,8 @@ class Decision:
     say: str
     presses: list[Press]
     wait_ms: int
+    moment: str = ""
+    help: str = ""
     model: str = ""
     input_tokens: int = 0
     cached_input_tokens: int = 0
@@ -102,8 +117,10 @@ def validate_decision(raw: dict) -> Decision:
         wait = 800
     say = " ".join(str(raw.get("say") or "").split())[:160]
     thought = " ".join(str(raw.get("thought") or "").split())[:240]
+    moment = " ".join(str(raw.get("moment") or "").split())[:160]
+    help_ = " ".join(str(raw.get("help") or "").split())[:200]
     return Decision(scene=scene, thought=thought, say=say, presses=presses,
-                    wait_ms=max(150, min(wait, 4000)), problems=problems)
+                    wait_ms=max(150, min(wait, 4000)), moment=moment, help=help_, problems=problems)
 
 
 def encode_frame(img, max_side: int = 768) -> str:

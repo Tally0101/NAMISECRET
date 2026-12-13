@@ -104,3 +104,34 @@ def test_offline_mode_starts_a_game_and_voice_has_the_tool(client):
     assert r["action"] == {"type": "play", "target": "rally"}
     from nami.scene import REALTIME_TOOLS
     assert any(t["name"] == "play_game" for t in REALTIME_TOOLS)
+
+
+def test_room_places_limit_walking_and_prompt(settings):
+    from fastapi.testclient import TestClient
+
+    from nami.app import create_app
+    from nami.intelligence.providers import MockProvider
+    app = create_app(settings, provider=MockProvider(seed=3))
+    with TestClient(app) as c:
+        # Lonely Starlight before it had a map: nowhere to walk
+        c.post("/api/scene", json={"room": "lonely-starlight", "places": ["center"]})
+        r = c.post("/api/chat", json={"text": "walk to the bed", "session_id": "w1"}).json()
+        assert r["action"] is None and r["refused_action"] == {"type": "walk_to", "target": "bed"}
+        snap = c.get("/api/scene").json()
+        assert snap["events"][-1]["ok"] is False
+        # with its map: bed works, desk doesn't exist there
+        c.post("/api/scene", json={"room": "lonely-starlight", "places": ["center", "bed", "window", "couch"]})
+        assert c.post("/api/chat", json={"text": "walk to the bed", "session_id": "w1"}).json()["action"] == {
+            "type": "walk_to", "target": "bed"}
+        assert c.post("/api/chat", json={"text": "go to your desk", "session_id": "w1"}).json()["action"] is None
+        assert c.post("/api/scene", json={"room": "../etc"}).status_code == 422
+
+
+def test_describe_lists_room_places():
+    from nami.scene import Place, SceneReport, SceneStatus
+    s = SceneStatus()
+    s.report(SceneReport(room="lonely-starlight", places=[Place.center]))
+    assert "can't walk around in this room" in s.describe()
+    s.report(SceneReport(places=[Place.center, Place.bed, Place.couch]))
+    d = s.describe()
+    assert "bed (the big bed)" in d and "couch (the couch and cushions)" in d and "desk" not in d

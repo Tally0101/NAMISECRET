@@ -31,7 +31,7 @@ MAX_FAILS = 3
 class GameEvent:
     id: int
     t: float
-    kind: str          # say | thought | info | error
+    kind: str          # say | ask | thought | info | error
     text: str
     scene: str | None = None
     buttons: list[str] | None = None
@@ -46,14 +46,20 @@ class GamerAgent:
                  policy_factory: Callable[[], object | None],
                  budget_check: Callable[[], None],
                  record_cost: Callable[[Decision], float | None],
-                 on_playing: Callable[[str], None] = lambda _t: None):
+                 on_playing: Callable[[str], None] = lambda _t: None,
+                 talk=None, remember: Callable[[str], None] | None = None):
         self.library = library
         self.desktop = desktop
         self.policy_factory = policy_factory
         self.budget_check = budget_check
         self.record_cost = record_cost
         self.on_playing = on_playing
-        self.status = "idle"
+        self.talk = talk            # GameTalk.react-like: (game, kind, detail, important) -> TalkResult
+        self.remember = remember    # saves a short factual note as a memory when a session ends
+        self._talk_task: asyncio.Task | None = None
+        self._started_at = 0.0
+        self.status = "idle"          # idle | launching | running | paused | asking | stopped | error
+        self.question: str | None = None
         self.reason = ""
         self.game: GameEntry | None = None
         self.hwnd: int | None = None
@@ -67,6 +73,7 @@ class GamerAgent:
         self._task: asyncio.Task | None = None
         self._resume = asyncio.Event()
         self._last_frame_url: str | None = None
+        self._last_moment = ""
 
     # -- events ---------------------------------------------------------------
     def _emit(self, kind: str, text: str, **kw) -> None:
@@ -79,13 +86,13 @@ class GamerAgent:
             "game": {"id": self.game.id, "title": self.game.title,
                      "emulator": self.game.emulator} if self.game else None,
             "window": bool(self.hwnd), "goal": self.goal, "moves": self.moves,
-            "spent_usd": round(self.spent, 4), "scene": self.scene,
+            "spent_usd": round(self.spent, 4), "scene": self.scene, "question": self.question,
             "supported": self.desktop is not None,
             "events": [e.public() for e in self.events if e.id > since],
         }
 
     def playing_label(self) -> str:
-        if not self.game or self.status not in ("running", "paused", "launching"):
+        if not self.game or self.status not in ("running", "paused", "launching", "asking"):
             return ""
         return f"{self.game.title} in the emulator (you hold the controller, Tally watches)"[:80]
 
@@ -102,6 +109,7 @@ class GamerAgent:
             await self.stop()
         self.game, self.goal, self.moves, self.spent = entry, goal, 0, 0.0
         self.hwnd, self._log, self.scene = None, [], None
+        self._last_moment, self._started_at = "", time.time()
         self.status, self.reason = "launching", ""
         self._resume.set()
         self._emit("info", f"Getting {entry.title} ready")
@@ -117,6 +125,9 @@ class GamerAgent:
             self.on_playing(self.playing_label())
 
     async def resume(self) -> bool:
+        if self.status == "asking":
+            self.question = None
+            self.status = "paused"
         if self.status != "paused":
             return self.status == "running"
         if self.hwnd and self.desktop:
@@ -128,6 +139,7 @@ class GamerAgent:
         return True
 
     async def stop(self, reason: str = "Stopped") -> None:
+        was_playing = self.status in ("running", "paused") and self.moves > 0
         if self._task and not self._task.done():
             self._task.cancel()
             try:
@@ -139,6 +151,69 @@ class GamerAgent:
         if self.status != "error":
             self.status, self.reason = "stopped", reason
         self.on_playing("")
+        if was_playing:
+            self._remember_session()
+
+    def _remember_session(self) -> None:
+        if not (self.remember and self.game and self.moves >= 5):
+            return
+        mins = max(1, round((time.time() - self._started_at) / 60)) if self._started_at else None
+        when = time.strftime("%Y-%m-%d")
+        note = (f"On {when} you played {self.game.title} on Tally's PC while Tally watched"
+                f"{f' for about {mins} min' if mins else ''} ({self.moves} moves)")
+        if self._last_moment:
+            note += f"; last notable moment: {self._last_moment}"
+        try:
+            self.remember(note + ".")
+        except Exception:  # noqa: BLE001, S110 - memory is a nice-to-have here
+            pass
+
+    async def _ask(self, d) -> None:
+        """She's stuck: stop pressing, ask Tally (in her own words), wait for the answer."""
+        self.question = d.help
+        self.status, self.reason = "asking", "waiting for your help"
+        self._resume.clear()
+        self._log.append(f"[{d.scene}] asked Tally: {d.help}")
+        self._log = self._log[-12:]
+        line = None
+        if self.talk:
+            try:
+                r = await self.talk("console", "stuck, asking Tally for help",
+                                    f"{self.game.title}: {d.thought} Your question: {d.help}", True)
+                line = r.line
+                self.spent += r.cost or 0.0
+            except Exception:  # noqa: BLE001 - ask in the policy's words instead
+                line = None
+        self._emit("ask", line or d.help, scene=d.scene)
+        self.on_playing(self.playing_label())
+
+    async def _say_moment(self, d) -> None:
+        """Her real voice for a notable moment; the policy's line only as a fallback."""
+        line = None
+        if self.talk and d.moment:
+            try:
+                r = await self.talk("console", "moment", f"{self.game.title}: {d.moment}", False)
+                line = r.line
+                self.spent += r.cost or 0.0
+            except Exception:  # noqa: BLE001 - fall back to the policy's line
+                line = None
+        line = line or d.say
+        if line:
+            self._emit("say", line, scene=d.scene)
+
+    async def answer(self, text: str) -> bool:
+        """Tally answered her question (or just told her something) while she plays."""
+        text = " ".join((text or "").split())[:300]
+        if not text:
+            return False
+        self._log.append(f"Tally said: {text}")
+        self.goal = text[:200]
+        self._emit("info", f"Tally: {text}")
+        if self.status == "asking":
+            self.question = None
+            self.status, self.reason = "paused", "answered"
+            return await self.resume()
+        return True
 
     def set_goal(self, goal: str | None) -> None:
         self.goal = (goal or "").strip()[:200] or None
@@ -234,6 +309,9 @@ class GamerAgent:
                 if not await asyncio.to_thread(self.desktop.is_foreground, self.hwnd):
                     await self.pause("You clicked away from the game, so I paused")
                     continue
+                if d.help:
+                    await self._ask(d)
+                    continue
                 keys = self.library.keys_for(self.game.emulator)
                 for p in d.presses:
                     await asyncio.to_thread(self.desktop.press, keys[p.button], p.hold_ms / 1000)
@@ -243,8 +321,11 @@ class GamerAgent:
                 self._log.append(f"[{d.scene}] {d.thought} -> {', '.join(names) or 'waited'}")
                 self._log = self._log[-12:]
                 self._emit("thought", d.thought, scene=d.scene, buttons=names)
-                if d.say:
-                    self._emit("say", d.say, scene=d.scene)
+                if d.moment:
+                    self._last_moment = d.moment
+                if (d.moment or d.say) and (self._talk_task is None or self._talk_task.done()):
+                    # don't hold the game up while she thinks of what to say
+                    self._talk_task = asyncio.create_task(self._say_moment(d))
                 await asyncio.sleep(d.wait_ms / 1000)
         except asyncio.CancelledError:
             raise

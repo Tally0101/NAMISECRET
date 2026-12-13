@@ -14,7 +14,8 @@ const DIFF_KEY = "nami.rallyDifficulty";
 const STEP = 1 / 120;
 
 export function RallyGame(props: {
-  onReact: (r: Reaction) => void;
+  /** Shows her face at once; resolves to the line she actually says (her AI line or the fallback). */
+  onReact: (r: Reaction) => Promise<string | null> | void;
   onScore: (score: [number, number], difficulty: Difficulty) => void;
   onEnd: (s: GameSummary) => void;
   onClose: () => void;
@@ -32,20 +33,23 @@ export function RallyGame(props: {
   phaseRef.current = phase;
   const bubbleTimer = useRef(0);
 
+  const show = (line: string | null | undefined) => {
+    if (!line) return;
+    setBubble(line);
+    window.clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = window.setTimeout(() => setBubble(null), 3200);
+  };
   const say = (r: Reaction | null) => {
     if (!r) return;
-    cb.current.onReact(r);
-    if (r.line) {
-      setBubble(r.line);
-      window.clearTimeout(bubbleTimer.current);
-      bubbleTimer.current = window.setTimeout(() => setBubble(null), 2600);
-    }
+    const said = cb.current.onReact(r);
+    if (said instanceof Promise) void said.then(show);
+    else show(r.line);
   };
 
   const start = () => {
     localStorage.setItem(DIFF_KEY, difficulty);
     const seed = (Date.now() & 0xffff) | 1;
-    game.current = { s: newRally(seed), ai: new NamiAI(difficulty, seed + 1), banter: new Banter(seed + 2) };
+    game.current = { s: newRally(seed), ai: new NamiAI(difficulty, seed + 1), banter: new Banter(seed + 2, difficulty) };
     setScore([0, 0]);
     setPhase("playing");
     cb.current.onScore([0, 0], difficulty);

@@ -14,7 +14,7 @@ import type { IdleClip } from "./body";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
-import { loadCustomRoom } from "./customRoom";
+import { loadCustomRoom, roomSpots } from "./customRoom";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -33,13 +33,13 @@ export function savedQuality(): RoomQuality {
   try { return localStorage.getItem(QUALITY_KEY) === "low" ? "low" : "high"; } catch { return "high"; }
 }
 import { loadVrm, type VrmAvatar } from "./vrmAvatar";
-import { mergeWalk, PLACES, SPOTS, Walker, walkPose, yawToward, type Place } from "./locomotion";
+import { mergeWalk, PLACES, placesOf, Walker, walkPose, yawToward, type Place } from "./locomotion";
 import { SHOTS, Webcam, type Shot } from "./webcam";
 
 /** A validated room action (see backend/nami/scene.py). */
 export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "none"; target: string }
 export interface SceneResult { ok: boolean; detail: string }
-export interface SceneUpdate { location?: Place; camera?: Shot; walking?: boolean }
+export interface SceneUpdate { location?: Place; camera?: Shot; walking?: boolean; room?: string; places?: Place[] }
 
 export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean }
 
@@ -176,7 +176,7 @@ export class Stage {
 
   /** Glance toward a spot's feature (turns her body), then back to the webcam. */
   private async present(place: Place, token: number) {
-    const st = this.walker.state, look = SPOTS[place].look;
+    const st = this.walker.state, look = (this.walker.spots[place] ?? this.walker.spots.center).look;
     if (place !== "center" && await this.walker.turnTo(yawToward(st.x, st.z, look[0], look[2]) * 0.6) && token === this.actionToken) {
       this.director.playGesture("explain");
       await this.wait(1.4);
@@ -190,10 +190,13 @@ export class Stage {
   async perform(action: SceneAction): Promise<SceneResult> {
     const token = ++this.actionToken;
     const t = action.target;
-    // Extra rooms have no walking map: she stays put and only the basic webcam shots work.
-    if (this.roomName !== BUILTIN_ROOM && (action.type === "walk_to" || action.type === "tour" ||
-        (action.type === "camera" && (PLACES as string[]).includes(t))))
-      return { ok: false, detail: "can't walk around or aim at spots in this room yet (only in the neon bedroom); face, full body, room and follow shots work" };
+    // Each room has its own walk spots; anything else is refused (and she's told so).
+    const here = placesOf(this.walker.spots);
+    const unknownSpot = (action.type === "walk_to" || (action.type === "camera" && (PLACES as string[]).includes(t))) && !this.walker.has(t);
+    if (unknownSpot || (action.type === "tour" && here.length < 3))
+      return { ok: false, detail: here.length > 1
+        ? `there's no ${t} to go to in this room; places here: ${here.join(", ")}`
+        : "can't walk around in this room yet; face, full body, room and follow shots work" };
     if (action.type === "camera") {
       if (!(SHOTS as string[]).includes(t)) return { ok: false, detail: `unknown camera target ${t}` };
       this.setShot(t as Shot);
@@ -209,7 +212,8 @@ export class Stage {
     if (action.type === "tour") {
       this.setShot("room");
       await this.wait(2.2);
-      for (const place of ["desk", "shelves", "window", "bed", "tv"] as Place[]) {
+      const stops = (["desk", "shelves", "window", "bed", "tv", "couch"] as Place[]).filter((p) => this.walker.has(p));
+      for (const place of stops) {
         if (token !== this.actionToken) return { ok: false, detail: "tour interrupted" };
         if (!await this.walkTo(place)) return { ok: false, detail: "tour interrupted" };
         this.setShot(place);
@@ -219,7 +223,7 @@ export class Stage {
       if (token !== this.actionToken) return { ok: false, detail: "tour interrupted" };
       await this.walkTo("center");
       this.setShot("face");
-      return { ok: true, detail: "showed the desk, shelves, window, bed and TV, then came back" };
+      return { ok: true, detail: `showed the ${stops.join(", ")}, then came back` };
     }
     return { ok: true, detail: "" };
   }
@@ -322,6 +326,11 @@ export class Stage {
 
   get currentRoom() { return this.roomName; }
 
+  /** Tell the backend which room this is and where she can walk (so she only offers real moves). */
+  reportRoom() {
+    this.onScene({ room: this.roomName, places: placesOf(this.walker.spots), location: this.walker.place });
+  }
+
   /** Show the built-in neon bedroom or an extra room from assets/rooms. */
   async setRoom(name: string, remember = true): Promise<boolean> {
     const token = ++this.roomToken;
@@ -339,11 +348,12 @@ export class Stage {
     disposeTree(this.room.group);
     this.room = next;
     this.roomName = name;
-    if (name !== BUILTIN_ROOM) { // no walking map here: put her back on her mark
-      this.walker.teleport("center");
-      this.onScene({ location: "center", walking: false });
-      if ((PLACES as string[]).includes(this.webcam.shot)) this.setShot("face");
-    }
+    // new room, new walk map: she starts on its center mark
+    const spots = roomSpots(name, BUILTIN_ROOM);
+    this.walker.setSpots(spots);
+    this.webcam.spots = spots;
+    this.onScene({ location: "center", walking: false, room: name, places: placesOf(spots) });
+    if ((PLACES as string[]).includes(this.webcam.shot)) this.setShot("face");
     this.scene.add(next.group);
     this.applyQuality();
     return true;

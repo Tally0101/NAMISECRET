@@ -224,3 +224,5 @@ label { display: block; font-size: 13px; color: var(--muted); }
 .feed .presses { font-family: monospace; color: #7df9ff; margin-left: 4px; }
 .round-btn.playing { box-shadow: 0 0 0 2px #7df9ff, 0 0 14px rgba(125,249,255,.6); }
 @media (max-width: 760px) { .console-panel { width: auto; } }
+.console-body .ask { background: rgba(255,79,216,.12); border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+.console-body .ask .question { margin: 2px 0 6px; font-weight: 600; color: #ffc2ec; }

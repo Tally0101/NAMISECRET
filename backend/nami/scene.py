@@ -23,6 +23,7 @@ class Place(str, Enum):
     window = "window"      # night-city window with blinds and star lights
     tv = "tv"              # CRT on the shelf unit with retro consoles
     shelves = "shelves"    # game shelves, vines and the neon cat sign
+    couch = "couch"        # couch / floor cushions (only in rooms that have one, e.g. Lonely Starlight)
 
 
 class Shot(str, Enum):
@@ -57,7 +58,12 @@ PLACE_LABELS = {
     Place.window: "the window",
     Place.tv: "the CRT and consoles",
     Place.shelves: "the game shelves",
+    Place.couch: "the couch",
 }
+ROOM_LABELS = {"neon": "your neon bedroom", "lonely-starlight": "Lonely Starlight (a friend's starry room)"}
+# what a place is called in a given room, when it isn't the neon bedroom's thing
+ROOM_PLACE_LABELS = {"lonely-starlight": {Place.window: "the hex-light window", Place.bed: "the big bed",
+                                          Place.couch: "the couch and cushions"}}
 TARGETS = [p.value for p in Place] + [s.value for s in Shot] + [g.value for g in Game] + ["none"]
 
 
@@ -131,6 +137,8 @@ class SceneReport(BaseModel):
     walking: bool | None = None
     # game in progress, e.g. "rally: Tally 3, you 2 (normal)"; "" when no game is open
     playing: str | None = Field(default=None, max_length=80)
+    room: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9_. -]*$")
+    places: list[Place] | None = Field(default=None, max_length=12)  # where she can walk in this room
     event: SceneEvent | None = None
 
 
@@ -142,6 +150,8 @@ class SceneStatus:
         self.camera = Shot.face.value
         self.walking = False
         self.playing = ""
+        self.room = "neon"
+        self.places: list[Place] | None = None   # None: the app hasn't said (allow everything)
         self.events: deque[tuple[float, SceneEvent]] = deque(maxlen=4)
         self._clock = clock
 
@@ -154,20 +164,52 @@ class SceneStatus:
             self.walking = r.walking
         if r.playing is not None:
             self.playing = r.playing
+        if r.room is not None:
+            self.room = r.room
+        if r.places is not None:
+            self.places = list(dict.fromkeys(r.places))
         if r.event is not None:
             self.events.append((self._clock(), r.event))
 
     def snapshot(self) -> dict:
         return {"location": self.location.value, "camera": self.camera, "walking": self.walking,
-                "playing": self.playing,
+                "playing": self.playing, "room": self.room,
+                "places": [p.value for p in self.places] if self.places is not None else None,
                 "events": [e.model_dump() | {"at": t} for t, e in self.events]}
+
+    def place_label(self, p: Place) -> str:
+        return ROOM_PLACE_LABELS.get(self.room, {}).get(p) or PLACE_LABELS[p]
+
+    def allows(self, action) -> bool:
+        """Can this room do it? (None places = not reported yet: let the app decide.)"""
+        if action is None or self.places is None:
+            return True
+        if action.type is ActionType.walk_to:
+            return Place(action.target) in self.places
+        if action.type is ActionType.camera and action.target in {p.value for p in Place}:
+            return Place(action.target) in self.places
+        if action.type is ActionType.tour:
+            return len(self.places) >= 3
+        return True
 
     def describe(self) -> str:
         cam = {"face": "on your face, like a video call", "full_body": "showing your whole body",
                "room": "showing the whole room", "follow": "following you"}.get(
             self.camera, f"pointed at {PLACE_LABELS.get(Place(self.camera), self.camera)}"
             if self.camera in {p.value for p in Place} else self.camera)
-        lines = [f"You are standing at {PLACE_LABELS[self.location]}." +
+        lines = []
+        if self.places is not None:
+            room = ROOM_LABELS.get(self.room, f"the {self.room} room")
+            walk = [p for p in self.places if p is not Place.center]
+            if walk:
+                names = ", ".join(f"{p.value} ({self.place_label(p)})" for p in walk)
+                lines.append(f"You're in {room}. Places you can walk to here: {names}, and back to center. "
+                             "Anything else isn't in this room: say so instead of pretending to go.")
+            else:
+                lines.append(f"You're in {room}. You can't walk around in this room yet, so stay where "
+                             "you are and don't say you're going anywhere; the webcam can still do face, "
+                             "full body, room and follow.")
+        lines += [f"You are standing at {self.place_label(self.location)}." +
                  (" You are walking right now." if self.walking else ""),
                  f"Your webcam is {cam}."]
         if self.playing:

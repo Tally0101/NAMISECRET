@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from .config import Settings, load_settings
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
+from .gaming.talk import GameTalk
 from .gaming.winapi import desktop as windows_desktop
 from .intelligence.providers import (
     ChatMessage,
@@ -141,6 +143,19 @@ class SetupIn(BaseModel):
 
 class BrowseIn(BaseModel):
     what: str = Field(pattern="^(emulator|game)$")
+
+
+class MomentIn(BaseModel):
+    game: str = Field(pattern="^(rally|console|room)$")
+    kind: str = Field(max_length=40)
+    detail: str = Field(max_length=300)
+    important: bool = False
+    session_id: str | None = Field(default=None, max_length=64)
+
+
+class ResultIn(BaseModel):
+    game: str = Field(pattern="^(rally|console)$")
+    summary: str = Field(min_length=3, max_length=300)
 
 
 class SessionIn(BaseModel):
@@ -289,6 +304,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         expr = validate_expression(result.expression.model_dump(), source=result.expression.source)
         state.apply(expr)
         state.save(state_path)
+        refused = None
+        if result.action is not None and not scene.allows(result.action):
+            # the room can't do it: don't perform it, and tell the app so she can own it
+            refused = result.action
+            scene.report(SceneReport(event={"type": refused.type, "target": refused.target, "ok": False,
+                                            "detail": "not possible in this room"}))
+            result.action = None
         store.add(session_id=body.session_id, role="assistant", text=result.text,
                   channel="text", provider=result.provider, model=result.model,
                   personality_version=core.get().personality.version, expression=expr.model_dump())
@@ -303,6 +325,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {
             "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
             "action": result.action.model_dump() if result.action else None,
+            "refused_action": refused.model_dump() if refused else None,
             "provider": result.provider, "model": result.model,
             "latency_ms": round(result.latency_ms, 1),
             "usage": {"input_tokens": result.usage.input_tokens,
@@ -355,6 +378,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def check_action(body: dict):
         """Validate a voice-call tool call before the frontend performs it."""
         a = validate_action(body)
+        if a is not None and not scene.allows(a):
+            return {"action": None, "reason": f"not possible in this room ({scene.room})"}
         return {"action": a.model_dump() if a else None}
 
     # -- text-to-speech for chat replies (Piper local, ElevenLabs optional) ---
@@ -502,8 +527,29 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     def set_playing(label: str) -> None:
         scene.report(SceneReport(playing=label))
 
+    def talk_instructions(game: str, query: str) -> str:
+        # what she remembers about games with Tally first, then whatever fits the moment
+        past = sorted(memories.list(status="approved", origin="game"), key=lambda m: m.created_at)[-5:]
+        extra = [m for m in memories.retrieve(query, k=4) if m.origin != "game"]
+        return build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
+                                  memories=format_for_prompt(past + extra), situation=scene.describe())
+
+    def record_talk_cost(result) -> float | None:
+        cost = costs.estimate(UsageReport(
+            model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+            text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+        ledger.record(cost, kind="game_talk", model=result.model)
+        return cost
+
+    talk = GameTalk(lambda: holder["provider"], talk_instructions, ledger.check, record_talk_cost)
+
+    def remember_game(text: str) -> None:
+        memories.add(text, category="gaming", kind="fact", origin="game",
+                     source="reported by the app", status="approved")
+
     gamer = GamerAgent(library, game_desktop if game_desktop is not None else windows_desktop(),
-                       make_policy, ledger.check, record_game_cost, set_playing)
+                       make_policy, ledger.check, record_game_cost, set_playing,
+                       talk=lambda g, k, d, imp: talk.react(g, k, d, important=imp), remember=remember_game)
     app.state.gamer = gamer
 
     def lib_error(e: Exception) -> HTTPException:
@@ -514,6 +560,29 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         have = {e["kind"] for e in lib["emulators"] if e["exe"]}
         return {"library": lib, "detected": {k: v for k, v in library.detect().items() if k not in have},
                 "agent": gamer.snapshot(since), "vision_ready": bool(settings.openai_api_key)}
+
+    @app.post("/api/game/moment")
+    async def game_moment(body: MomentIn):
+        """A big moment in a game: Nami's own line (or fallback=true: use the canned one)."""
+        r = await talk.react(body.game, body.kind, body.detail, important=body.important)
+        if r.expression:
+            expr = validate_expression(r.expression, source="model")
+            state.apply(expr)
+            state.save(state_path)
+        if r.line and body.session_id:
+            store.add(session_id=body.session_id, role="assistant", text=r.line, channel="text",
+                      provider=holder["provider"].name, model=holder["provider"].model,
+                      personality_version=core.get().personality.version, expression=r.expression)
+        return {"line": r.line, "expression": r.expression, "fallback": r.fallback, "reason": r.reason,
+                "cost_usd": r.cost}
+
+    @app.post("/api/game/result")
+    async def game_result(body: ResultIn):
+        """Save a finished game's result (reported by the app, not the model) as a memory."""
+        text = f"On {time.strftime('%Y-%m-%d')}: {body.summary}"
+        m, created = memories.add(text, category="gaming", kind="fact", origin="game",
+                                  source="reported by the app", status="approved")
+        return {"memory": m.to_dict(), "created": created}
 
     @app.get("/api/gamer")
     async def gamer_get(since: int = 0):
@@ -604,6 +673,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.post("/api/gamer/stop")
     async def gamer_stop():
         await gamer.stop()
+        return gamer.snapshot()
+
+    @app.post("/api/gamer/answer")
+    async def gamer_answer(body: GoalIn):
+        """Tally's reply while she plays (an answer to her question, or a tip)."""
+        await gamer.answer(body.goal or "")
         return gamer.snapshot()
 
     @app.post("/api/gamer/goal")

@@ -133,3 +133,11 @@ A test fails if personal markers appear in tracked core files.
   "game view on" indicator while capturing.
 - Rejected: reading emulator memory (per-game, brittle); a virtual gamepad driver (needs an
   install with admin rights); letting the chat model drive buttons (mixes persona and policy).
+
+## ADR-013: Game talk is model-written on key moments only; actions are room-checked (2026-12-13)
+- Reactions come from the chat provider on a few key events, never every point, at most one
+  per 6 s unless important, with canned lines as fallback (offline, mock, errors, budget).
+- Results become approved memories with origin `game`: they are things that happened, not
+  inferences, so they don't need review.
+- Each room reports the places it has; the backend refuses actions outside them before she
+  can claim them. Reason: chat text is generated with the action, before it runs.

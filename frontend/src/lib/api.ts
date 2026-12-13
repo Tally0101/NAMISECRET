@@ -23,6 +23,8 @@ export class ApiError extends Error {
   }
 }
 
+export const OUTDATED = "NAMI's background server is older than this screen. Close NAMI completely (the console window too) and open it again.";
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -33,6 +35,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(0, "Can't reach the NAMI backend. Is it running?", true);
   }
+  // An old server (started before an update) doesn't know newer endpoints: its page
+  // fallback answers with HTML, or 405 for a POST. Say what fixes it.
+  const html = (res.headers.get("content-type") ?? "").includes("text/html");
+  if (path.startsWith("/api/") && (res.status === 405 || (res.ok && html)))
+    throw new ApiError(426, OUTDATED);
   if (!res.ok) {
     let msg = res.statusText;
     let retryable = res.status >= 500;
@@ -86,11 +93,13 @@ export interface ChatReply {
   memories_used?: { id: string; text: string; kind: string }[];
   /** Validated room/webcam action for the app to perform (null when just talking). */
   action?: SceneAction | null;
+  /** An action she picked that this room can't do (not performed). */
+  refused_action?: SceneAction | null;
 }
 
 export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "none"; target: string }
 export interface SceneReport {
-  location?: string; camera?: string; walking?: boolean; playing?: string;
+  location?: string; camera?: string; walking?: boolean; playing?: string; room?: string; places?: string[];
   event?: { type: SceneAction["type"]; target: string; ok: boolean; detail: string };
 }
 
@@ -106,9 +115,11 @@ export interface GamerGame {
   id: string; title: string; path: string; emulator: string; profile: string | null;
   known: boolean; setup: string[]; setup_done: boolean;
 }
-export interface GamerEvent { id: number; t: number; kind: "say" | "thought" | "info" | "error"; text: string; scene: string | null; buttons: string[] | null }
+export interface GamerEvent { id: number; t: number; kind: "say" | "ask" | "thought" | "info" | "error"; text: string; scene: string | null; buttons: string[] | null }
 export interface GamerStatus {
-  status: "idle" | "launching" | "running" | "paused" | "stopped" | "error"; reason: string;
+  status: "idle" | "launching" | "running" | "paused" | "asking" | "stopped" | "error"; reason: string;
+  /** What she asked Tally when she got stuck (status "asking"). */
+  question: string | null;
   game: { id: string; title: string; emulator: string } | null; window: boolean; goal: string | null;
   moves: number; spent_usd: number; scene: string | null; supported: boolean; events: GamerEvent[];
 }
@@ -156,6 +167,11 @@ export const api = {
   },
   avatars: () => call<{ avatars: string[]; default: string | null }>("/api/avatars"),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
+  /** A big moment in a game (or a failed room action): her own line, or fallback=true. */
+  gameMoment: (m: { game: "rally" | "console" | "room"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
+    post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),
+  /** Save a finished game's result as one of her memories. */
+  gameResult: (game: "rally" | "console", summary: string) => post<unknown>("/api/game/result", { game, summary }),
   gamer: () => call<GamerView>("/api/gamer"),
   gamerStatus: (since: number) => call<GamerStatus>(`/api/gamer/status?since=${since}`),
   gamerFrameUrl: () => `${BASE}/api/gamer/frame?t=${Date.now()}`,
@@ -170,6 +186,7 @@ export const api = {
   gamerPause: () => post<GamerStatus>("/api/gamer/pause", {}),
   gamerResume: () => post<GamerStatus>("/api/gamer/resume", {}),
   gamerStop: () => post<GamerStatus>("/api/gamer/stop", {}),
+  gamerAnswer: (text: string) => post<GamerStatus>("/api/gamer/answer", { goal: text }),
   gamerGoal: (goal: string) => post<GamerStatus>("/api/gamer/goal", { goal }),
   gamerPress: (game_id: string, button: string) => post<{ button: string; key: string }>("/api/gamer/press", { game_id, button }),
   avatarUrl: (name: string) => BASE + "/avatars/" + encodeURIComponent(name),

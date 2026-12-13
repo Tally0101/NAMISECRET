@@ -78,7 +78,7 @@ export function App() {
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
 
-  const gameView = !!nami.gamer && ["launching", "running", "paused"].includes(nami.gamer.status);
+  const gameView = !!nami.gamer && ["launching", "running", "paused", "asking"].includes(nami.gamer.status);
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const statusText =
     nami.backendError ? "backend offline"

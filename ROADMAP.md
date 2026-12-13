@@ -98,6 +98,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 
 ## Sprint 6 — Gaming companion
 - DONE (2026-12-13): Nami plays emulator games while Tally watches (Play a game panel, ADR-012).
+  DONE: AI game reactions + game memories, FF7 asks Tally for help, room-checked walking (ADR-013).
   Next: test on Tally's PC with FF7, tune the FF7 hints, an Anthropic vision option.
 - G-1 Game-window capture, game detection, spoiler-safe advice toggle,
   contextual reactions with rate limits.
