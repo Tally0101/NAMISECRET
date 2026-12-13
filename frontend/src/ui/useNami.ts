@@ -1,0 +1,266 @@
+/**
+ * The app controller: owns the call, text chat, debug stats and wires
+ * conversation events into the Animation Director.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Stage } from "../avatar/stage";
+import { api, ApiError } from "../lib/api";
+import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
+import { BrowserSpeech } from "../voice/browserSpeech";
+import { RealtimeCall } from "../voice/realtimeCall";
+import type { RtAction } from "../voice/realtimeEvents";
+
+export interface ChatLine { id: number; role: "user" | "assistant" | "system"; text: string; channel: "voice" | "text" }
+
+export interface DebugInfo {
+  provider: string;
+  model: string;
+  latencies: number[];
+  tokensIn: number;
+  tokensOut: number;
+  sessionCost: number;
+  interruptions: number;
+  expression: ExpressionEvent | null;
+  errors: { at: number; message: string }[];
+  log: string[];
+}
+
+export type CallStatus = "idle" | "connecting" | "live" | "error";
+
+const newSessionId = () => Math.random().toString(36).slice(2, 14);
+let lineId = 0;
+
+export function useNami(stage: React.RefObject<Stage | null>) {
+  const [config, setConfig] = useState<BackendConfig | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [status, setStatus] = useState<CallStatus>("idle");
+  const [phase, setPhaseState] = useState<CallPhase>("idle");
+  const [muted, setMutedState] = useState(false);
+  const [lines, setLines] = useState<ChatLine[]>([]);
+  const [caption, setCaption] = useState("");
+  const [charState, setCharState] = useState<CharacterState>({});
+  const [callStart, setCallStart] = useState<number | null>(null);
+  const [devices, setDevices] = useState<{ input?: string; output?: string }>({});
+  const [debug, setDebug] = useState<DebugInfo>({
+    provider: "", model: "", latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0,
+    interruptions: 0, expression: null, errors: [], log: [],
+  });
+
+  const callRef = useRef<RealtimeCall | null>(null);
+  const speechRef = useRef(new BrowserSpeech());
+  const sessionRef = useRef(newSessionId());
+  const expressedThisTurn = useRef(false);
+  const captionRef = useRef("");
+
+  const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"]) =>
+    setLines((l) => [...l.slice(-199), { id: ++lineId, role, text, channel }]);
+  const logDebug = (msg: string) =>
+    setDebug((d) => ({ ...d, log: [...d.log.slice(-49), `${new Date().toLocaleTimeString()} ${msg}`] }));
+  const pushError = (message: string) =>
+    setDebug((d) => ({ ...d, errors: [...d.errors.slice(-19), { at: Date.now(), message }] }));
+
+  const setPhase = useCallback((p: CallPhase) => {
+    setPhaseState(p);
+    stage.current?.director.setPhase(p);
+  }, [stage]);
+
+  const express = useCallback((e: ExpressionEvent) => {
+    const safe = toExpression(e);
+    stage.current?.director.express(safe);
+    setDebug((d) => ({ ...d, expression: safe }));
+  }, [stage]);
+
+  // initial config + state
+  const refreshConfig = useCallback(async () => {
+    try {
+      const c = await api.config();
+      setConfig(c);
+      setBackendError(null);
+      setDebug((d) => ({ ...d, provider: c.chat_provider, model: c.chat_model }));
+      const s = await api.state();
+      setCharState(s.state);
+    } catch (e) {
+      setBackendError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => { void refreshConfig(); }, [refreshConfig]);
+
+  // mouth source: realtime audio if in a call, otherwise browser TTS
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    s.mouthSource = (dt) => callRef.current?.lipSync?.sample(dt) ?? speechRef.current.lipSync.sample(dt);
+  });
+
+  const onAction = useCallback((a: RtAction) => {
+    switch (a.kind) {
+      case "connected":
+        setStatus("live");
+        setCallStart(Date.now());
+        logDebug("realtime session live");
+        break;
+      case "phase":
+        setPhase(a.phase);
+        if (a.phase === "thinking" || a.phase === "listening") {
+          if (a.phase === "thinking") { expressedThisTurn.current = false; captionRef.current = ""; }
+        }
+        break;
+      case "interrupted":
+        setDebug((d) => ({ ...d, interruptions: d.interruptions + 1 }));
+        captionRef.current = "";
+        setCaption("");
+        logDebug("user interrupted Nami");
+        break;
+      case "latency":
+        setDebug((d) => ({ ...d, latencies: [...d.latencies.slice(-29), a.ms] }));
+        break;
+      case "userTranscript":
+        addLine("user", a.text, "voice");
+        api.turn(sessionRef.current, "user", a.text, "voice").catch(() => {});
+        break;
+      case "assistantDelta": {
+        captionRef.current += a.delta;
+        setCaption(captionRef.current);
+        // React to the first sentence instead of waiting for the full reply.
+        if (!expressedThisTurn.current && /[.!?…]\s*$/.test(captionRef.current)) {
+          expressedThisTurn.current = true;
+          api.expression(captionRef.current).then((r) => express(r.expression)).catch(() => {});
+        }
+        break;
+      }
+      case "assistantDone":
+        addLine("assistant", a.text, "voice");
+        captionRef.current = "";
+        setTimeout(() => setCaption(""), 1500);
+        api.turn(sessionRef.current, "assistant", a.text, "voice").then((r) => {
+          if (!expressedThisTurn.current) express(r.expression);
+          expressedThisTurn.current = true;
+          setCharState(r.state);
+        }).catch(() => {});
+        break;
+      case "usage": {
+        const u = a.usage as { input_tokens?: number; output_tokens?: number };
+        setDebug((d) => ({ ...d, tokensIn: d.tokensIn + (u.input_tokens ?? 0), tokensOut: d.tokensOut + (u.output_tokens ?? 0) }));
+        const model = callRef.current?.model ?? "";
+        api.usage(sessionRef.current, model, a.usage).then((r) => {
+          if (r.session_cost_usd != null) setDebug((d) => ({ ...d, sessionCost: r.session_cost_usd! }));
+        }).catch(() => {});
+        break;
+      }
+      case "error":
+        pushError(a.message);
+        logDebug(`error: ${a.message}`);
+        if (/Connection (failed|disconnected)/.test(a.message)) {
+          addLine("system", "Call dropped. Hit call to reconnect.", "voice");
+          endCall();
+        }
+        break;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [express, setPhase]);
+
+  const startCall = useCallback(async () => {
+    if (callRef.current) return;
+    speechRef.current.cancel();
+    sessionRef.current = newSessionId();
+    setStatus("connecting");
+    setPhase("connecting");
+    setDebug((d) => ({ ...d, provider: "openai-realtime", latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0, interruptions: 0 }));
+    const call = new RealtimeCall({
+      sessionId: sessionRef.current,
+      inputDeviceId: devices.input,
+      outputDeviceId: devices.output,
+      onAction,
+      onLog: logDebug,
+    });
+    callRef.current = call;
+    try {
+      await call.start();
+      setDebug((d) => ({ ...d, model: call.model }));
+      call.setMuted(muted);
+    } catch (e) {
+      call.stop();
+      callRef.current = null;
+      const msg = e instanceof DOMException && e.name === "NotAllowedError"
+        ? "Microphone permission was denied."
+        : e instanceof ApiError ? e.message : (e as Error).message;
+      pushError(msg);
+      addLine("system", `Couldn't start the call: ${msg}`, "voice");
+      setStatus("error");
+      setPhase("idle");
+    }
+  }, [devices, muted, onAction, setPhase]);
+
+  const endCall = useCallback(() => {
+    callRef.current?.stop();
+    callRef.current = null;
+    speechRef.current.cancel();
+    setStatus("idle");
+    setCallStart(null);
+    setCaption("");
+    setPhase("idle");
+    stage.current?.director.express({ emotion: "happy", intensity: 0.5, gesture: "wave" });
+  }, [setPhase, stage]);
+
+  useEffect(() => () => { callRef.current?.stop(); speechRef.current.cancel(); }, []);
+
+  const interrupt = useCallback(() => {
+    callRef.current?.interrupt();
+    if (speechRef.current.speaking) { speechRef.current.cancel(); setPhase("idle"); }
+  }, [setPhase]);
+
+  const setMuted = useCallback((m: boolean) => {
+    setMutedState(m);
+    callRef.current?.setMuted(m);
+  }, []);
+
+  const sendText = useCallback(async (text: string) => {
+    const t = text.trim();
+    if (!t) return;
+    addLine("user", t, "text");
+    if (callRef.current && status === "live") {
+      callRef.current.sendText(t);
+      setPhase("thinking");
+      expressedThisTurn.current = false;
+      api.turn(sessionRef.current, "user", t, "text").catch(() => {});
+      return;
+    }
+    // Text mode: provider chat + browser voice.
+    speechRef.current.cancel();
+    setPhase("thinking");
+    const started = performance.now();
+    try {
+      const r = await api.chat(sessionRef.current, t);
+      addLine("assistant", r.reply, "text");
+      express(r.expression);
+      setCharState(r.state);
+      setDebug((d) => ({
+        ...d, provider: r.provider, model: r.model,
+        latencies: [...d.latencies.slice(-29), Math.round(performance.now() - started)],
+        tokensIn: d.tokensIn + r.usage.input_tokens, tokensOut: d.tokensOut + r.usage.output_tokens,
+        sessionCost: r.session_cost_usd ?? d.sessionCost,
+      }));
+      speechRef.current.speak(r.reply, () => setPhase("speaking"), () => setPhase("idle"));
+      if (!speechRef.current.supported) setPhase("idle");
+    } catch (e) {
+      const msg = (e as Error).message;
+      pushError(msg);
+      addLine("system", `Nami couldn't answer: ${msg}`, "text");
+      express({ emotion: "confused", intensity: 0.5, gesture: "head_tilt" });
+      setPhase("idle");
+    }
+  }, [express, setPhase, status]);
+
+  const switchProvider = useCallback(async (name: string) => {
+    try {
+      const c = await api.setProvider(name);
+      setConfig(c);
+      setDebug((d) => ({ ...d, provider: c.chat_provider, model: c.chat_model }));
+    } catch (e) { pushError((e as Error).message); }
+  }, []);
+
+  return {
+    config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
+    callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
+  };
+}

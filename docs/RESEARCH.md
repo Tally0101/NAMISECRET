@@ -1,0 +1,70 @@
+# Research notes (Sprint 0, checked 2026-12-13)
+
+Maintenance data from the GitHub API on 2026-12-13 (stars, last push,
+licence). Package versions from npm / PyPI the same day. Re-check before
+depending on anything new.
+
+## Open-source projects
+
+| Project | Licence | Activity | What it is | Verdict for NAMI |
+|---|---|---|---|---|
+| **Open-LLM-VTuber** | Backend MIT (v1.2); frontend moved to the *Open-LLM-VTuber License 1.0* (non-commercial free, commercial use needs a licence); backend expected to follow | ~15k★, last push May 2026 | Full voice-companion stack: Live2D avatar, many ASR/TTS/LLM backends, Letta memory, MCP tools | **Reference, don't fork.** Live2D-only (we want 3D/VRM), licence is moving to restrictive terms, Python WebSocket pipeline duplicates what Realtime gives us. Useful ideas: interruption handling, Letta integration, MCP tool wiring. |
+| **LiveKit Agents** | Apache-2.0 | ~15.6k★, active (Dec 2026) | Framework for realtime voice agents over LiveKit WebRTC, plugins for STT/LLM/TTS and Realtime models, turn detection | **Later.** Strong choice if we need a cascaded pipeline, multi-device, or phone. Requires a LiveKit server (self-host or cloud) — extra infra for one local user today. |
+| **Pipecat** | BSD-2-Clause | ~17.8k★, active | Python pipeline framework for voice/multimodal agents; many transports and services | **Most likely path for the cascaded (STT→LLM→TTS) adapter** (ElevenLabs voice + Claude brain), backlog V-8. |
+| **Letta** | Apache-2.0 | ~25.7k★, active (Oct 2026) | Stateful agents with self-editing memory blocks | **Evaluate in Sprint 3** against a simple SQLite + embeddings design. Adds a server and an agent loop; may conflict with our "personality file is the source of truth" rule. |
+| **three.js** | MIT | ~121k★, active; v0.187 | 3D engine | **Use.** |
+| **three-vrm** (pixiv) | MIT | ~2.3k★, active; v3.6.1 | VRM 0.x/1.0 loader, expressions, look-at, spring bones, MToon | **Use.** Core of the avatar engine. |
+| **Silero VAD** | MIT | ~10.9k★, active | Small neural VAD (ONNX) | **Not needed now** — Realtime's semantic VAD runs server-side. Needed for the cascaded pipeline or local wake/barge-in; `@ricky0123/vad-web` (v0.0.31) runs it in the browser. |
+| **whisper.cpp** | MIT | ~56k★, active | Local Whisper inference (CPU/GPU) | **Later**, for an offline/privacy mode. On modest laptops, small/base models are near-realtime but quality and latency trail cloud STT. |
+| **Tauri** | Apache-2.0/MIT | ~114k★, active; CLI 2.13 | Native shell using the OS WebView | **Use** for the desktop app (WebView2 on Windows). |
+
+Lip sync options looked at: amplitude/band-energy (chosen for Sprint 1),
+MFCC-based viseme matching (wLipSync-style, browser-capable), Rhubarb
+(offline, needs full audio — unsuitable for streaming). Viseme upgrade is
+Sprint 4.
+
+## AI APIs (verified against current docs / SDK types)
+
+- **OpenAI Realtime** — `POST /v1/realtime/client_secrets` mints `ek_…`
+  secrets (10–7200 s, session config embedded); WebRTC SDP exchange at
+  `POST /v1/realtime/calls` with `Content-Type: application/sdp`; events on
+  data channel `oai-events`. Models listed: `gpt-realtime-2.1`,
+  `gpt-realtime-2.1-mini` (also `gpt-realtime-2`, deprecated, shutdown
+  2027-06-01). Voices: alloy, ash, ballad, coral, echo, sage, shimmer, verse,
+  marin, cedar (docs recommend marin/cedar). Turn detection `server_vad` /
+  `semantic_vad` with `create_response` and `interrupt_response`. Event names
+  checked against `openai` npm 7.74 type definitions.
+- **Anthropic Messages API** — `anthropic` Python SDK 2.20. Default
+  `claude-opus-5-5` (thinking always on; depth via `output_config.effort`,
+  default `medium`; we use `low` for chat latency). Structured output via
+  `output_config.format` (JSON schema). Refusal fallback via beta
+  `server-side-fallback-2026-07-01` + `fallbacks: "default"`.
+- **OpenAI Responses API** — `openai` Python SDK 3.68, `text.format` JSON
+  schema with `strict`. Default chat model id `gpt-5.4-mini` taken from the
+  models overview; **not verified against a live account** — confirm in your
+  account and override with `NAMI_OPENAI_CHAT_MODEL`.
+- **ElevenLabs** — SDK 2.82 on PyPI. Not integrated yet (cascaded pipeline).
+
+## Hardware considerations (modest Windows PC, integrated graphics)
+
+- Rendering: cel-shaded low-poly scene, no shadows/post-processing, ~60 draw
+  calls, adaptive pixel ratio (1.5× → 0.6×). In a software-rendered
+  (SwiftShader, CPU-only) headless Chrome in CI the scene held ~33 fps at
+  0.75× — real iGPUs should do better, but this is **not yet measured on
+  Windows hardware** (backlog P-1).
+- Audio/AI: all heavy inference is in the cloud for the MVP; local CPU work
+  is WebRTC + a 1024-point FFT per frame.
+- Memory: Chromium/WebView2 + three.js typically a few hundred MB; Python
+  backend ~100 MB.
+
+## Licensing notes
+
+- Our code: choose a licence before publishing (not decided; backlog R-1).
+- VRM models carry per-model licences in their metadata (VRM Public License
+  or custom). `.vrm` files are git-ignored; `scripts/fetch_avatar.py` only
+  pulls collections the registry marks CC0 (Polygonal Mind 100Avatars).
+- Placeholder art (room posters, CRT screen, icon) is generated in code —
+  original, no third-party IP.
+- API terms: OpenAI and Anthropic usage policies apply to companion/romance
+  content; the personality file keeps romance PG-13 and includes wellbeing
+  rules.

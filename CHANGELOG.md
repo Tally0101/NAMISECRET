@@ -1,0 +1,27 @@
+# Changelog
+
+## 0.1.0 — 2026-12-13 (Sprint 0 + Sprint 1)
+
+### Added
+- Research, architecture, ADRs, privacy and testing docs; backlog in ROADMAP.md.
+- FastAPI backend (modular monolith): personality loader and prompt
+  composition; provider adapters (Anthropic `claude-opus-5-5`, OpenAI
+  Responses, offline mock); OpenAI Realtime ephemeral session minting;
+  validated `ExpressionEvent`s with a transcript classifier; simulated
+  character-state engine (bounded, gradual, decays to baseline); SQLite
+  conversation log with list/delete/export; cost estimation from usage;
+  origin guard; serves the built UI and `assets/avatars`.
+- React + Three.js UI: call screen, chat/settings/memory drawers, debug panel,
+  privacy indicators, hotkeys (M mute, Esc stop, Ctrl+Shift+D debug).
+- WebRTC voice client for OpenAI Realtime with latency measurement,
+  interruption tracking, in-call text messages, device selection.
+- Procedural cel-shaded placeholder Nami + VRM loader (three-vrm), cosy
+  bedroom scene, Animation Director, amplitude lip sync, OS-voice TTS for
+  text mode, adaptive render resolution.
+- Tauri 2 desktop shell, Windows launcher (`scripts/run.ps1`), CC0 avatar
+  fetcher.
+- Tests: 28 backend, 15 frontend, headless browser smoke test.
+
+### Not yet verified
+- Windows run, live OpenAI Realtime call, live Claude/OpenAI chat, real VRM,
+  measured latency and cost. See docs/TESTING.md.

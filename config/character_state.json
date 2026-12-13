@@ -1,0 +1,21 @@
+{
+  "$comment": "Simulated character-expression parameters (0..1). These shape delivery and animation; they are not claims of real emotion. `baseline` is where values drift back to; `caps` bound how far any value can go; `max_step` bounds change per conversational turn so shifts stay gradual; `half_life_minutes` controls drift back to baseline.",
+  "version": 1,
+  "baseline": {
+    "happiness": 0.65,
+    "energy": 0.55,
+    "curiosity": 0.6,
+    "affection": 0.55,
+    "playfulness": 0.65,
+    "excitement": 0.35,
+    "focus": 0.5,
+    "embarrassment": 0.05,
+    "frustration": 0.05
+  },
+  "caps": {
+    "embarrassment": 0.6,
+    "frustration": 0.35
+  },
+  "max_step": 0.12,
+  "half_life_minutes": 20
+}

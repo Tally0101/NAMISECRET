@@ -1,0 +1,94 @@
+# Architecture decision records
+
+Each record: context → decision → alternatives → consequences. Dates are
+when the decision was made; revisit when the context changes.
+
+## ADR-001 Modular monolith, local-first (2026-12-13)
+**Decision:** one local FastAPI process + one web UI. No hosted backend.
+**Alternatives:** microservices (premature), Node-only backend (weaker AI/ML
+ecosystem for later memory/perception work), Python-only desktop UI (poor
+3D/WebRTC story).
+**Consequences:** simple to run on one Windows PC; the user's data stays on
+their machine. Packaging needs a Python runtime (sidecar planned, Sprint 7).
+
+## ADR-002 Native speech-to-speech for voice: OpenAI Realtime over WebRTC (2026-12-13)
+**Context:** target < 2 s response latency, natural interruptions, modest
+hardware, minimal model calls.
+**Decision:** browser/WebView connects to OpenAI Realtime via WebRTC using a
+backend-minted ephemeral client secret. Default model `gpt-realtime-2.1-mini`
+(cheaper, lower latency; `gpt-realtime-2.1` selectable). Semantic VAD with
+`interrupt_response` handles barge-in.
+**Alternatives considered:**
+- *STT → LLM → TTS pipeline* (e.g. Whisper/whisper.cpp → Claude → ElevenLabs):
+  three hops, each adding latency; harder interruption handling; more
+  moving parts. Better voice choice and model choice. Kept as a future
+  pipeline adapter (backlog V-8), likely via Pipecat.
+- *LiveKit Agents / Pipecat as transport* today: both are excellent and
+  actively maintained, but add a server (LiveKit) or a Python media pipeline
+  for a single local user. Direct WebRTC is the least infrastructure.
+  Revisit when we need the cascaded pipeline or multi-device.
+- *Local models (whisper.cpp + local LLM + local TTS):* privacy and cost
+  wins, but modest Windows laptops can't hit the latency target with good
+  quality. Revisit as an offline mode.
+**Consequences:** best latency with least code; tied to one vendor for voice
+(isolated behind `voice/realtime.py` and `realtimeCall.ts`). Audio is billed
+per token and context grows per turn: we track cost per session.
+
+## ADR-003 Claude as the default text brain, provider adapters for all (2026-12-13)
+**Decision:** text chat uses a `ChatProvider` adapter. Default
+`claude-opus-5-5` at `effort: low` (low latency) with JSON-schema structured
+output and server-side refusal fallbacks (`fallbacks: "default"`). OpenAI
+Responses API and an offline mock adapter implement the same interface.
+**Consequences:** swapping models is a config change. Personality is
+provider-independent. Cheaper models (`claude-haiku-5-5`,
+`claude-sonnet-5-5`) are one env var away if cost matters more than depth.
+
+## ADR-004 Personality as an editable Markdown file (2026-12-13)
+**Decision:** `config/nami_personality.md` with front matter (name, version)
+and named sections. Fingerprint + version logged with every assistant turn.
+**Consequences:** human-editable, diffable, model-independent. Sprint 3 adds
+a small editor UI and validation of required sections.
+
+## ADR-005 Validated expression events, not model-generated animation (2026-12-13)
+**Decision:** models can only influence the avatar through `ExpressionEvent`
+(closed enums + bounded intensity), validated server- and client-side.
+Text chat gets events from structured output; voice calls get them from a
+local transcript classifier (first sentence early, full reply at the end).
+**Alternatives:** realtime function-calling for expressions (adds response
+round-trips in the voice path, more latency and cost); model-written
+animation code (unsafe, rejected outright).
+**Consequences:** safe and cheap; heuristic accuracy is limited. Backlog
+A-3 evaluates out-of-band expression tagging.
+
+## ADR-006 Amplitude-based lip sync for Sprint 1 (2026-12-13)
+**Decision:** WebAudio analyser on the remote audio: RMS → envelope (fast
+attack, slower release) → mouth open; low/high band ratio picks aa/oh/ee.
+**Alternatives:** phoneme/viseme lip sync (e.g. wLipSync-style MFCC
+matching, Rhubarb offline): better shapes, more CPU and complexity.
+**Consequences:** robust, near-zero cost, slightly generic mouth shapes.
+Upgrade in Sprint 4.
+
+## ADR-007 Placeholder avatar built in code; VRM optional (2026-12-13)
+**Decision:** ship a procedural, cel-shaded placeholder Nami; load VRM from
+`assets/avatars/` or a file picker. `.vrm` files are git-ignored.
+**Why:** no licensing risk, always renders, tiny. A CC0 VRM can be fetched
+with `scripts/fetch_avatar.py`. The real Nami should be a custom VRM (VRoid
+Studio or commissioned), Sprint 4.
+
+## ADR-008 Tauri 2 desktop shell, browser also supported (2026-12-13)
+**Decision:** the UI is a normal web app served by the backend at
+`http://127.0.0.1:8765`; Tauri 2 wraps it in a native window (WebView2 on
+Windows, already present on Windows 10/11).
+**Why:** Tauri's footprint is far smaller than Electron's, important on
+modest PCs. Browser mode makes development and debugging easy.
+**Open item:** WebView2 microphone permission flow inside Tauri must be
+verified on Windows (backlog D-2).
+
+## ADR-009 SQLite for the conversation log; memory design deferred (2026-12-13)
+**Decision:** Sprint 1 stores turns (with provider, model, personality
+version and expression) in local SQLite with list/delete/export.
+**Next:** Sprint 3 adds typed memory records (category, provenance
+user-said / inferred / roleplay, confidence, timestamps, source turn ids)
+and relevance retrieval. Start with SQLite + a small embedding index
+(sqlite-vec or in-process) before considering pgvector/Letta; Letta
+(Apache-2.0) remains an option if self-editing memory proves valuable.

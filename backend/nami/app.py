@@ -1,0 +1,267 @@
+"""FastAPI application: a modular monolith wiring all backend subsystems.
+
+Run: `uv run python -m nami` from backend/ (see README).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .config import Settings, load_settings
+from .expression import CharacterState, StateConfig, classify_text, validate_expression
+from .intelligence.providers import ChatMessage, ChatProvider, ProviderError, make_provider
+from .memory import ConversationStore
+from .personality import build_instructions, load_personality
+from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
+from .voice.realtime import RealtimeSessionFactory
+
+log = logging.getLogger("nami")
+
+ALLOWED_ORIGINS = [
+    "http://localhost:5173", "http://127.0.0.1:5173",  # Vite dev server
+    "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",  # Tauri
+]
+HISTORY_TURNS = 16  # recent turns sent to text providers (not the whole log)
+
+
+class ChatIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class TurnIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=64)
+    role: str = Field(pattern=r"^(user|assistant)$")
+    text: str = Field(min_length=1, max_length=8000)
+    channel: str = Field(default="voice", pattern=r"^(voice|text)$")
+
+
+class UsageIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=64)
+    model: str = Field(max_length=100)
+    usage: dict
+
+
+class TextIn(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class ConfigIn(BaseModel):
+    chat_provider: str
+
+
+class SessionIn(BaseModel):
+    session_id: str | None = Field(default=None, max_length=64)
+
+
+def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
+               realtime: RealtimeSessionFactory | None = None) -> FastAPI:
+    settings = settings or load_settings()
+    personality = load_personality(settings.personality_path)
+    state_cfg = StateConfig.load(settings.state_defaults_path)
+    state_path = settings.data_dir / "character_state.runtime.json"
+    state = CharacterState.load(state_cfg, state_path)
+    store = ConversationStore(settings.data_dir / "nami.sqlite3")
+    costs = CostBook.load(settings.pricing_path)
+    realtime = realtime or RealtimeSessionFactory(
+        settings.openai_api_key, settings.realtime_model, settings.realtime_voice,
+        settings.realtime_vad,
+    )
+    session_costs: dict[str, float] = {}
+    holder: dict[str, ChatProvider] = {
+        "provider": provider or make_provider(settings.chat_provider, settings)
+    }
+
+    app = FastAPI(title="NAMI backend", version="0.1.0")
+    app.state.settings = settings
+    app.state.store = store
+    app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["content-type"])
+
+    @app.middleware("http")
+    async def origin_guard(request: Request, call_next):
+        # Block other websites from driving the local API (it can mint paid sessions).
+        origin = request.headers.get("origin")
+        if request.method in ("POST", "DELETE") and origin:
+            own = f"http://{request.headers.get('host', '')}"
+            if origin != own and origin not in ALLOWED_ORIGINS:
+                return JSONResponse({"detail": "origin not allowed"}, status_code=403)
+        return await call_next(request)
+
+    def provider_error(e: ProviderError) -> HTTPException:
+        return HTTPException(status_code=503 if e.retryable else 502,
+                             detail={"provider": e.provider, "message": str(e),
+                                     "retryable": e.retryable})
+
+    # -- status / config ---------------------------------------------------
+    @app.get("/api/health")
+    async def health():
+        return {"ok": True}
+
+    @app.get("/api/config")
+    async def get_config():
+        p = holder["provider"]
+        return {
+            "chat_provider": p.name,
+            "chat_model": p.model,
+            "available_providers": settings.available_providers,
+            "realtime_available": settings.realtime_available,
+            "realtime_model": settings.realtime_model,
+            "realtime_voice": settings.realtime_voice,
+            "personality": {"name": personality.name, "version": personality.version,
+                            "fingerprint": personality.fingerprint},
+        }
+
+    @app.post("/api/config")
+    async def set_config(body: ConfigIn):
+        if body.chat_provider not in settings.available_providers:
+            raise HTTPException(400, f"provider '{body.chat_provider}' has no API key configured")
+        try:
+            holder["provider"] = make_provider(body.chat_provider, settings)
+        except ProviderError as e:
+            raise provider_error(e) from e
+        return await get_config()
+
+    # -- realtime voice ----------------------------------------------------
+    @app.post("/api/realtime/session")
+    async def realtime_session(body: SessionIn):
+        if not settings.realtime_available:
+            raise HTTPException(400, "Voice calls need OPENAI_API_KEY in .env")
+        instructions = build_instructions(personality, mode="voice", mood=state.mood_summary())
+        try:
+            s = await realtime.create(instructions)
+        except ProviderError as e:
+            raise provider_error(e) from e
+        return {"session_id": body.session_id or uuid.uuid4().hex[:12],
+                "client_secret": s.client_secret, "expires_at": s.expires_at,
+                "model": s.model, "voice": s.voice, "calls_url": s.calls_url}
+
+    # -- text conversation -------------------------------------------------
+    @app.post("/api/chat")
+    async def chat(body: ChatIn):
+        p = holder["provider"]
+        history = [ChatMessage(t.role, t.text)
+                   for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
+        history.append(ChatMessage("user", body.text))
+        store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
+        instructions = build_instructions(personality, mode="text", mood=state.mood_summary())
+        try:
+            result = await p.respond(instructions, history)
+        except ProviderError as e:
+            raise provider_error(e) from e
+        expr = validate_expression(result.expression.model_dump(), source=result.expression.source)
+        state.apply(expr)
+        state.save(state_path)
+        store.add(session_id=body.session_id, role="assistant", text=result.text,
+                  channel="text", provider=result.provider, model=result.model,
+                  personality_version=personality.version, expression=expr.model_dump())
+        cost = costs.estimate(UsageReport(
+            model=result.model,
+            text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+            text_cached_in=result.usage.cached_input_tokens,
+            text_out=result.usage.output_tokens))
+        if cost:
+            session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + cost
+        return {
+            "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
+            "provider": result.provider, "model": result.model,
+            "latency_ms": round(result.latency_ms, 1),
+            "usage": {"input_tokens": result.usage.input_tokens,
+                      "output_tokens": result.usage.output_tokens},
+            "cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
+        }
+
+    # -- voice turn logging + expression -------------------------------------
+    @app.post("/api/turns")
+    async def add_turn(body: TurnIn):
+        expr = classify_text(body.text)
+        if body.role == "assistant":
+            state.apply(expr)
+            state.save(state_path)
+        store.add(session_id=body.session_id, role=body.role, text=body.text,
+                  channel=body.channel,
+                  provider="openai-realtime" if body.channel == "voice" else None,
+                  model=settings.realtime_model if body.channel == "voice" else None,
+                  personality_version=personality.version if body.role == "assistant" else None,
+                  expression=expr.model_dump() if body.role == "assistant" else None)
+        return {"expression": expr.model_dump(), "state": state.snapshot()}
+
+    @app.post("/api/expression")
+    async def expression(body: TextIn):
+        """Classify a partial reply (first sentence) so the face reacts early."""
+        return {"expression": classify_text(body.text).model_dump()}
+
+    @app.post("/api/usage")
+    async def add_usage(body: UsageIn):
+        report = realtime_usage_from_response_done(body.model, body.usage)
+        cost = costs.estimate(report)
+        if cost:
+            session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + cost
+        return {"cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id)}
+
+    # -- character state ---------------------------------------------------
+    @app.get("/api/state")
+    async def get_state():
+        state.decay()
+        return {"state": state.snapshot(), "mood": state.mood_summary()}
+
+    @app.post("/api/state/reset")
+    async def reset_state():
+        nonlocal state
+        state = CharacterState(state_cfg)
+        state.save(state_path)
+        return {"state": state.snapshot()}
+
+    # -- memory (conversation log) controls --------------------------------
+    @app.get("/api/memory/turns")
+    async def list_turns(limit: int = 100):
+        return {"turns": [t.__dict__ for t in store.recent(limit=min(limit, 500))]}
+
+    @app.delete("/api/memory/turns/{turn_id}")
+    async def delete_turn(turn_id: int):
+        if not store.delete(turn_id):
+            raise HTTPException(404, "not found")
+        return {"deleted": turn_id}
+
+    @app.delete("/api/memory/turns")
+    async def clear_turns():
+        return {"deleted": store.clear()}
+
+    @app.get("/api/memory/export")
+    async def export_turns():
+        return JSONResponse({"personality_version": personality.version,
+                             "turns": store.export()},
+                            headers={"Content-Disposition": "attachment; filename=nami-memory.json"})
+
+    # -- avatars (user-supplied VRM files in assets/avatars) -------------------
+    avatars_dir = settings.avatars_dir
+    if avatars_dir.is_dir():
+        app.mount("/avatars", StaticFiles(directory=avatars_dir), name="avatars")
+
+    @app.get("/api/avatars")
+    async def list_avatars():
+        files = sorted(p.name for p in avatars_dir.glob("*.vrm")) if avatars_dir.is_dir() else []
+        return {"avatars": files, "default": "nami.vrm" if "nami.vrm" in files else
+                (files[0] if files else None)}
+
+    # -- frontend ------------------------------------------------------------
+    dist: Path = settings.frontend_dist
+    if dist.is_dir() and (dist / "index.html").is_file():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+        @app.get("/{path:path}")
+        async def spa(path: str):
+            target = (dist / path).resolve()
+            if path and target.is_file() and dist.resolve() in target.parents:
+                return FileResponse(target)
+            return FileResponse(dist / "index.html")
+
+    return app

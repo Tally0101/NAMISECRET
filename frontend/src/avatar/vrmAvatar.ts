@@ -1,0 +1,99 @@
+/**
+ * VRM avatar via @pixiv/three-vrm (MIT). Supports VRM 0.x and 1.0; three-vrm
+ * maps VRM 0.x preset names (joy, a, ...) to VRM 1.0 names (happy, aa, ...).
+ */
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import type { AvatarPose } from "./director";
+import type { AvatarRig } from "./rig";
+
+export async function loadVrm(url: string, onProgress?: (p: number) => void): Promise<VrmAvatar> {
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  const gltf = await loader.loadAsync(url, (e) => {
+    if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+  });
+  const vrm = gltf.userData.vrm as VRM | undefined;
+  if (!vrm) throw new Error("File is not a VRM model");
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  VRMUtils.combineSkeletons(gltf.scene);
+  VRMUtils.rotateVRM0(vrm); // VRM 0.x faces -Z; make everything face +Z
+  vrm.scene.traverse((o) => { o.frustumCulled = false; });
+  return new VrmAvatar(vrm);
+}
+
+export class VrmAvatar implements AvatarRig {
+  readonly kind = "vrm" as const;
+  readonly root: THREE.Object3D;
+  private lookTarget = new THREE.Object3D();
+  private available: Set<string>;
+  private basePos: THREE.Vector3;
+
+  constructor(private vrm: VRM) {
+    this.root = vrm.scene;
+    this.basePos = this.root.position.clone();
+    this.available = new Set(Object.keys(vrm.expressionManager?.expressionMap ?? {}));
+    if (vrm.lookAt) vrm.lookAt.target = this.lookTarget;
+    this.relaxArms();
+  }
+
+  /** Bring arms down from the T-pose. */
+  private relaxArms() {
+    const h = this.vrm.humanoid;
+    const set = (name: Parameters<typeof h.getNormalizedBoneNode>[0], z: number, x = 0) => {
+      const b = h.getNormalizedBoneNode(name);
+      if (b) { b.rotation.z = z; b.rotation.x = x; }
+    };
+    set("leftUpperArm", -1.2, 0.1);
+    set("rightUpperArm", 1.2, 0.1);
+    set("leftLowerArm", -0.25);
+    set("rightLowerArm", 0.25);
+  }
+
+  focusPoint(target: THREE.Vector3) {
+    const head = this.vrm.humanoid.getNormalizedBoneNode("head");
+    if (!head) return target.set(0, 1.4, 0);
+    return head.getWorldPosition(target).add(new THREE.Vector3(0, 0.06, 0));
+  }
+
+  private setExpr(name: string, v: number) {
+    if (this.available.has(name)) this.vrm.expressionManager?.setValue(name, v);
+  }
+
+  apply(p: AvatarPose, camera: THREE.Camera) {
+    const f = p.face;
+    this.setExpr("happy", f.happy);
+    this.setExpr("angry", f.angry);
+    this.setExpr("sad", f.sad);
+    this.setExpr("relaxed", f.relaxed);
+    this.setExpr("surprised", f.surprised);
+    if (this.available.has("blush")) this.setExpr("blush", f.blush);
+    // Many models' "happy" already closes the eyes: don't stack blink on top.
+    this.setExpr("blink", Math.min(p.blink, 1 - f.happy * 0.6));
+    this.setExpr("aa", p.mouth.aa);
+    this.setExpr("oh", p.mouth.oh);
+    this.setExpr("ee", p.mouth.ee);
+
+    const h = this.vrm.humanoid;
+    const head = h.getNormalizedBoneNode("head");
+    const neck = h.getNormalizedBoneNode("neck");
+    const spine = h.getNormalizedBoneNode("spine");
+    const chest = h.getNormalizedBoneNode("chest") ?? h.getNormalizedBoneNode("upperChest");
+    // Split head motion between neck and head for a natural look.
+    neck?.rotation.set(p.head.pitch * 0.4, p.head.yaw * 0.4, p.head.roll * 0.4);
+    head?.rotation.set(p.head.pitch * 0.6, p.head.yaw * 0.6, p.head.roll * 0.6);
+    spine?.rotation.set(p.spine.pitch + p.lean * 0.05, 0, p.spine.roll);
+    chest?.rotation.set(-(p.breath - 0.5) * 0.02, 0, 0);
+    this.root.position.set(this.basePos.x, this.basePos.y + p.bounce, this.basePos.z);
+
+    // Eye contact: look at the camera, offset by the director's gaze.
+    camera.getWorldPosition(this.lookTarget.position);
+    this.lookTarget.position.x += p.gaze.x * 0.25;
+    this.lookTarget.position.y += p.gaze.y * 0.2;
+  }
+
+  update(dt: number) { this.vrm.update(dt); }
+
+  dispose() { VRMUtils.deepDispose(this.root); }
+}

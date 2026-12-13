@@ -1,0 +1,43 @@
+# Privacy
+
+NAMI is local-first: there is no NAMI server. What leaves your computer is
+what you send to the AI providers you configure.
+
+## What is sent where
+
+| Data | Where | When |
+|---|---|---|
+| Your voice (mic audio) | OpenAI Realtime | Only during a call, only while the mic is unmuted. Ending the call stops the stream and releases the mic. |
+| Nami's instructions (personality + mood) | OpenAI (voice) / Anthropic or OpenAI (text) | Each session / message |
+| Typed messages + recent history (last 16 turns) | Selected text provider | Each text message |
+| Camera / screen | **Nowhere.** Not implemented in this build; buttons are disabled. | — |
+
+Provider data handling is governed by their policies (OpenAI and Anthropic
+API terms). Ephemeral realtime secrets expire after 120 s; your API keys stay
+in `.env` and the backend process.
+
+## What is stored locally
+
+- `data/nami.sqlite3`: conversation log (text transcripts, not audio), with
+  provider, model, personality version and avatar expression per turn.
+- `data/character_state.runtime.json`: Nami's simulated mood values.
+
+Both are git-ignored. The **memory** drawer lists, deletes (per turn or all)
+and exports everything stored. Deleting the `data/` folder resets NAMI.
+
+## Indicators and controls
+
+- Top-right pills show mic / camera / screen state at all times; the mic
+  pill turns green only when audio is being sent.
+- Mute (🎙 / `M`), stop Nami (✋ / `Esc`), and end call (red button) are
+  always on the main screen.
+
+## Rules for future features (binding for contributors)
+
+- Camera and screen capture must be opt-in per session, show a persistent
+  indicator, be stoppable in one click, and sample frames only when needed
+  (on request, on scene change, or at a slow capped interval).
+- No audio or images are written to disk unless the user turns that on.
+- Memory records must keep provenance (user-said vs inferred vs roleplay),
+  be viewable, correctable and deletable, and be exportable.
+- No dependency or guilt mechanics; no engagement-maximising notifications.

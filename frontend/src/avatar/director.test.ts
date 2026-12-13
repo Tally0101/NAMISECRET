@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { CLOSED, EnvelopeFollower, rmsOf, shapeFrom } from "../audio/lipsync";
+import { toExpression } from "../lib/types";
+import { AnimationDirector } from "./director";
+
+function seeded(seed = 42) {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+}
+
+const run = (d: AnimationDirector, seconds: number, mouth = CLOSED) => {
+  let pose = d.update(0, mouth);
+  for (let t = 0; t < seconds; t += 1 / 60) pose = d.update(1 / 60, mouth);
+  return pose;
+};
+
+describe("AnimationDirector", () => {
+  it("transitions smoothly instead of snapping", () => {
+    const d = new AnimationDirector(seeded());
+    run(d, 1);
+    d.express({ emotion: "laughing", intensity: 1, gesture: "none" });
+    const first = d.update(1 / 60, CLOSED).face.happy;
+    expect(first).toBeLessThan(0.4);
+    expect(run(d, 1).face.happy).toBeGreaterThan(0.9);
+  });
+
+  it("relaxes back toward a resting smile after an emotion", () => {
+    const d = new AnimationDirector(seeded());
+    d.express({ emotion: "sad", intensity: 1, gesture: "none" });
+    expect(run(d, 2).face.sad).toBeGreaterThan(0.4);
+    expect(run(d, 15).face.sad).toBeLessThan(0.05);
+  });
+
+  it("blinks periodically", () => {
+    const d = new AnimationDirector(seeded(7));
+    let blinks = 0, prev = 0;
+    d.update(0, CLOSED);
+    for (let i = 0; i < 60 * 20; i++) {
+      const b = d.update(1 / 60, CLOSED).blink;
+      if (b > 0.9 && prev <= 0.9) blinks++;
+      prev = b;
+    }
+    expect(blinks).toBeGreaterThanOrEqual(3);
+    expect(blinks).toBeLessThanOrEqual(15);
+  });
+
+  it("gestures finish and head motion stays bounded", () => {
+    const d = new AnimationDirector(seeded());
+    d.setPhase("speaking");
+    d.express({ emotion: "excited", intensity: 1, gesture: "head_shake" });
+    let maxYaw = 0;
+    for (let i = 0; i < 120; i++) maxYaw = Math.max(maxYaw, Math.abs(d.update(1 / 60, CLOSED).head.yaw));
+    expect(d.activeGesture).toBe("none");
+    expect(maxYaw).toBeLessThan(0.35); // ~20 degrees: visible, not exaggerated
+  });
+
+  it("thinking looks away, listening keeps eye contact", () => {
+    const d = new AnimationDirector(seeded());
+    d.setPhase("thinking");
+    const g = run(d, 1).gaze;
+    expect(Math.hypot(g.x, g.y)).toBeGreaterThan(0.25);
+    d.setPhase("listening");
+    const g2 = run(d, 1).gaze;
+    expect(Math.hypot(g2.x, g2.y)).toBeLessThan(0.15);
+  });
+
+  it("survives huge dt without NaN", () => {
+    const d = new AnimationDirector(seeded());
+    const p = d.update(1000, { open: 1, aa: 1, oh: 0, ee: 0 });
+    expect(Number.isFinite(p.head.pitch)).toBe(true);
+  });
+});
+
+describe("lip sync", () => {
+  it("opens on loud audio and closes on silence", () => {
+    const env = new EnvelopeFollower();
+    let v = 0;
+    for (let i = 0; i < 10; i++) v = env.step(0.2, 1 / 60);
+    expect(v).toBeGreaterThan(0.8);
+    for (let i = 0; i < 60; i++) v = env.step(0, 1 / 60);
+    expect(v).toBe(0);
+  });
+
+  it("attack is faster than release", () => {
+    const a = new EnvelopeFollower();
+    const up = a.step(0.2, 1 / 60);
+    const b = new EnvelopeFollower();
+    for (let i = 0; i < 30; i++) b.step(0.2, 1 / 60);
+    const before = b.step(0.2, 1 / 60);
+    const down = before - b.step(0, 1 / 60);
+    expect(up).toBeGreaterThan(down);
+  });
+
+  it("ignores the noise floor", () => {
+    const env = new EnvelopeFollower();
+    for (let i = 0; i < 30; i++) expect(env.step(0.01, 1 / 60)).toBe(0);
+  });
+
+  it("rms and vowel split", () => {
+    expect(rmsOf(new Float32Array([0.5, -0.5, 0.5, -0.5]))).toBeCloseTo(0.5);
+    const dark = shapeFrom(1, 10, 1);
+    const bright = shapeFrom(1, 1, 10);
+    expect(dark.oh).toBeGreaterThan(bright.oh);
+    expect(bright.ee).toBeGreaterThan(dark.ee);
+    expect(shapeFrom(0, 1, 1)).toEqual(CLOSED);
+  });
+});
+
+describe("toExpression", () => {
+  it("rejects anything outside the closed sets", () => {
+    const e = toExpression({ emotion: "eval(x)", gesture: "explode", intensity: 9 });
+    expect(e).toMatchObject({ emotion: "neutral", gesture: "none", intensity: 1 });
+    expect(toExpression(null).emotion).toBe("neutral");
+  });
+});

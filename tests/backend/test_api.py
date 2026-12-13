@@ -1,0 +1,131 @@
+from nami.config import REPO_ROOT
+from nami.telemetry.costs import CostBook, realtime_usage_from_response_done
+from nami.voice.realtime import build_session_config
+
+
+def test_config_never_leaks_keys(client):
+    r = client.get("/api/config")
+    assert r.status_code == 200
+    body = r.text
+    assert "sk-test-SECRET" not in body
+    data = r.json()
+    assert data["personality"]["name"] == "Nami"
+    assert data["realtime_available"] is True
+    assert "mock" in data["available_providers"]
+
+
+def test_realtime_session_mints_ephemeral_secret(client, minter):
+    r = client.post("/api/realtime/session", json={})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["client_secret"] == "ek_test_123"
+    assert "sk-test-SECRET" not in r.text
+    sent = minter.calls[0]
+    assert sent["session"]["type"] == "realtime"
+    assert "Nami" in sent["session"]["instructions"]
+    assert sent["session"]["audio"]["input"]["turn_detection"]["interrupt_response"] is True
+    assert 10 <= sent["expires_after"]["seconds"] <= 7200
+
+
+def test_realtime_requires_key(settings, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from nami.app import create_app
+    from nami.intelligence.providers import MockProvider
+
+    s = settings.model_copy(update={"openai_api_key": None})
+    c = TestClient(create_app(s, provider=MockProvider()))
+    r = c.post("/api/realtime/session", json={})
+    assert r.status_code == 400 and "OPENAI_API_KEY" in r.text
+
+
+def test_chat_roundtrip_logs_turns_and_updates_state(client):
+    r = client.post("/api/chat", json={"session_id": "s1", "text": "hey nami"})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["reply"]
+    assert data["expression"]["emotion"]
+    assert set(data["state"]) >= {"happiness", "energy"}
+    turns = client.get("/api/memory/turns").json()["turns"]
+    assert [t["role"] for t in turns] == ["user", "assistant"]
+    assert turns[1]["personality_version"]
+
+
+def test_voice_turns_and_memory_controls(client):
+    r = client.post("/api/turns", json={"session_id": "s2", "role": "assistant",
+                                        "text": "hahaha okay that's hilarious", "channel": "voice"})
+    assert r.json()["expression"]["emotion"] == "laughing"
+    client.post("/api/turns", json={"session_id": "s2", "role": "user", "text": "lol"})
+    turns = client.get("/api/memory/turns").json()["turns"]
+    assert len(turns) == 2
+    assert client.delete(f"/api/memory/turns/{turns[0]['id']}").status_code == 200
+    export = client.get("/api/memory/export").json()
+    assert len(export["turns"]) == 1
+    assert client.delete("/api/memory/turns").json()["deleted"] == 1
+
+
+def test_validation_rejects_bad_input(client):
+    assert client.post("/api/turns", json={"session_id": "x", "role": "system",
+                                           "text": "hi"}).status_code == 422
+    assert client.post("/api/chat", json={"session_id": "x", "text": ""}).status_code == 422
+
+
+def test_foreign_origin_blocked(client):
+    r = client.post("/api/realtime/session", json={}, headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = client.post("/api/realtime/session", json={}, headers={"origin": "http://localhost:5173"})
+    assert r.status_code == 200
+
+
+def test_provider_switch_requires_key(client):
+    assert client.post("/api/config", json={"chat_provider": "anthropic"}).status_code == 400
+    assert client.post("/api/config", json={"chat_provider": "mock"}).status_code == 200
+
+
+def test_realtime_cost_estimate():
+    book = CostBook.load(REPO_ROOT / "config" / "pricing.json")
+    usage = {"input_tokens": 1500, "output_tokens": 600,
+             "input_token_details": {"text_tokens": 1000, "audio_tokens": 500, "cached_tokens": 800,
+                                     "cached_tokens_details": {"text_tokens": 800,
+                                                               "audio_tokens": 0}},
+             "output_token_details": {"text_tokens": 100, "audio_tokens": 500}}
+    rep = realtime_usage_from_response_done("gpt-realtime-2.1-mini", usage)
+    assert (rep.text_in, rep.text_cached_in, rep.audio_in, rep.audio_out) == (200, 800, 500, 500)
+    cost = book.estimate(rep)
+    expected = (200 * 0.6 + 800 * 0.06 + 100 * 2.4 + 500 * 10 + 500 * 20) / 1e6
+    assert abs(cost - expected) < 1e-9
+    assert book.estimate(realtime_usage_from_response_done("unknown-model", usage)) is None
+
+
+def test_usage_endpoint(client):
+    r = client.post("/api/usage", json={"session_id": "s3", "model": "gpt-realtime-2.1-mini",
+                                        "usage": {"output_token_details": {"audio_tokens": 1000}}})
+    assert r.json()["cost_usd"] == 0.02
+
+
+def test_session_config_vad_modes():
+    c = build_session_config(model="m", voice="marin", instructions="i", vad="server_vad")
+    assert c["audio"]["input"]["turn_detection"]["type"] == "server_vad"
+    c = build_session_config(model="m", voice="marin", instructions="i", vad="semantic_vad")
+    assert c["audio"]["input"]["turn_detection"]["type"] == "semantic_vad"
+    assert c["audio"]["output"]["voice"] == "marin"
+
+
+def test_expression_endpoint(client):
+    r = client.post("/api/expression", json={"text": "omg no way!!"})
+    assert r.json()["expression"]["emotion"] == "excited"
+
+
+def test_avatar_listing(settings, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from nami.app import create_app
+    from nami.intelligence.providers import MockProvider
+
+    av = tmp_path / "avatars"
+    av.mkdir()
+    (av / "nami.vrm").write_bytes(b"glTF")
+    c = TestClient(create_app(settings.model_copy(update={"avatars_dir": av}),
+                              provider=MockProvider()))
+    assert c.get("/api/avatars").json() == {"avatars": ["nami.vrm"], "default": "nami.vrm"}
+    assert c.get("/avatars/nami.vrm").content == b"glTF"

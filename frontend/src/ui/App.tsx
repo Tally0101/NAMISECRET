@@ -1,0 +1,157 @@
+import { useEffect, useRef, useState } from "react";
+import { Stage, type StageStats } from "../avatar/stage";
+import { api } from "../lib/api";
+import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
+import { useNami } from "./useNami";
+
+type Panel = "chat" | "settings" | "memory" | null;
+
+function useClock(start: number | null) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!start) return;
+    const id = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(id);
+  }, [start]);
+  if (!start) return "";
+  const s = Math.floor((Date.now() - start) / 1000);
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export function App() {
+  const host = useRef<HTMLDivElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [showDebug, setShowDebug] = useState(false);
+  const [stats, setStats] = useState<StageStats | null>(null);
+  const [avatarStatus, setAvatarStatus] = useState("built-in placeholder");
+  const nami = useNami(stage);
+  const clock = useClock(nami.callStart);
+  const live = nami.status === "live";
+  const inCall = live || nami.status === "connecting";
+
+  useEffect(() => {
+    if (!host.current) return;
+    let s: Stage;
+    try {
+      s = new Stage(host.current);
+    } catch (e) {
+      setAvatarStatus(`3D unavailable: ${(e as Error).message}`);
+      return;
+    }
+    stage.current = s;
+    // auto-load assets/avatars/nami.vrm (or the first .vrm) if the user added one
+    api.avatars().then(async (r) => {
+      if (!r.default) return;
+      setAvatarStatus(`loading ${r.default}…`);
+      try { await s.loadVrm(api.avatarUrl(r.default)); setAvatarStatus(r.default); }
+      catch (e) { setAvatarStatus(`placeholder (${r.default} failed: ${(e as Error).message})`); }
+    }).catch(() => {});
+    const id = setInterval(() => setStats({ ...s.stats }), 1000);
+    return () => { clearInterval(id); s.dispose(); stage.current = null; };
+  }, []);
+
+  // hotkeys: M mute, Esc interrupt, Ctrl+Shift+D debug
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (e.key === "Escape") nami.interrupt();
+      else if (e.key.toLowerCase() === "m" && inCall) nami.setMuted(!nami.muted);
+      else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "d") setShowDebug((v) => !v);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [nami, inCall]);
+
+  const loadVrm = async (url: string, label: string) => {
+    if (!stage.current) return;
+    setAvatarStatus(`loading ${label}…`);
+    try { await stage.current.loadVrm(url, (p) => setAvatarStatus(`loading ${label}… ${Math.round(p * 100)}%`)); setAvatarStatus(label); }
+    catch (e) { setAvatarStatus(`load failed: ${(e as Error).message}`); }
+  };
+
+  const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
+  const statusText =
+    nami.backendError ? "backend offline"
+    : nami.status === "connecting" ? "connecting…"
+    : live ? `live ${clock}`
+    : nami.config?.chat_provider === "mock" && !nami.config.realtime_available ? "offline mode"
+    : "ready";
+  const phaseLabel: Record<string, string> = {
+    listening: "listening", thinking: "thinking…", speaking: "talking", connecting: "", idle: "",
+  };
+
+  return (
+    <div className="app">
+      <div className="viewport" ref={host} />
+
+      <header className="topbar">
+        <div className="title"><span className="logo">NAMI</span><span className="sparkle">✦</span></div>
+        <div className={`status ${live ? "live" : nami.backendError ? "bad" : ""}`}>
+          <i className="dot" />{statusText}
+        </div>
+        <div className="privacy">
+          <span className={`indicator ${live && !nami.muted ? "on" : ""}`} title="Microphone">🎙 {live ? (nami.muted ? "muted" : "on") : "off"}</span>
+          <span className="indicator" title="Camera is never used in this build">📷 off</span>
+          <span className="indicator" title="Screen is never captured in this build">🖥 off</span>
+        </div>
+      </header>
+
+      {nami.backendError && (
+        <div className="banner">
+          Can’t reach the NAMI backend ({nami.backendError}). Start it with <code>scripts\run.ps1</code> and
+          <button className="pill-btn small" onClick={() => void nami.refreshConfig()}>retry</button>
+        </div>
+      )}
+
+      {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
+      {nami.caption && <div className="caption">{nami.caption}</div>}
+
+      <nav className="controls" aria-label="Call controls">
+        {inCall && (
+          <button className={`round-btn ${nami.muted ? "off" : ""}`} onClick={() => nami.setMuted(!nami.muted)} title="Mute (M)">
+            {nami.muted ? "🔇" : "🎙"}
+          </button>
+        )}
+        <button className="round-btn" disabled title="Camera: coming in Sprint 5 (opt-in only)">📷</button>
+        <button className="round-btn" disabled title="Screen share: coming in Sprint 5 (opt-in only)">🖥</button>
+        {inCall ? (
+          <button className="round-btn end" onClick={nami.endCall} title="End call">✆</button>
+        ) : (
+          <button
+            className="round-btn call"
+            onClick={() => void nami.startCall()}
+            disabled={!nami.config?.realtime_available}
+            title={nami.config?.realtime_available ? "Start voice call" : "Voice calls need OPENAI_API_KEY in .env"}
+          >✆</button>
+        )}
+        <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>
+        <span className="sep" />
+        <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
+        <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
+        <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
+      </nav>
+
+      {panel === "chat" && <Drawer title="chat" onClose={() => setPanel(null)}><ChatPanel lines={nami.lines} onSend={(t) => void nami.sendText(t)} live={live} /></Drawer>}
+      {panel === "settings" && (
+        <Drawer title="settings" onClose={() => setPanel(null)}>
+          <SettingsPanel
+            config={nami.config} devices={nami.devices} setDevices={nami.setDevices} inCall={inCall}
+            onProvider={(p) => void nami.switchProvider(p)}
+            onVrmFile={(f) => void loadVrm(URL.createObjectURL(f), f.name)}
+            onVrmName={(n) => void loadVrm(api.avatarUrl(n), n)}
+            onProcedural={() => { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }}
+            avatarStatus={avatarStatus}
+          />
+          <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
+        </Drawer>
+      )}
+      {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
+      {showDebug && (
+        <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
+          <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} />
+        </Drawer>
+      )}
+    </div>
+  );
+}

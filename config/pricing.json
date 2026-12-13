@@ -1,0 +1,22 @@
+{
+  "$comment": "USD per 1M tokens. Used only for the debug panel's ESTIMATED cost. Verify against provider pricing pages before relying on it; prices change.",
+  "checked": "2026-12-13",
+  "sources": [
+    "https://developers.openai.com/api/docs/pricing",
+    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini",
+    "Anthropic model table (claude-api reference, cached 2026-11-03)"
+  ],
+  "models": {
+    "gpt-realtime-2.1-mini": {
+      "text_in": 0.60, "text_cached_in": 0.06, "text_out": 2.40,
+      "audio_in": 10.00, "audio_cached_in": 0.30, "audio_out": 20.00
+    },
+    "gpt-realtime-2.1": {
+      "text_in": 4.00, "text_cached_in": 0.40, "text_out": 24.00,
+      "audio_in": 32.00, "audio_cached_in": 0.40, "audio_out": 64.00
+    },
+    "claude-opus-5-5": {"text_in": 4.00, "text_cached_in": 0.20, "text_out": 20.00},
+    "claude-sonnet-5-5": {"text_in": 2.00, "text_cached_in": 0.10, "text_out": 10.00},
+    "claude-haiku-5-5": {"text_in": 0.10, "text_out": 0.50}
+  }
+}

@@ -1,0 +1,45 @@
+"""Offline provider: lets the app run (and tests pass) without any API key.
+
+It is intentionally simple and clearly labelled as offline in the UI.
+"""
+
+from __future__ import annotations
+
+import random
+import re
+
+from ...expression.events import Emotion, ExpressionEvent, Gesture
+from .base import ChatMessage, ChatResult, Usage
+
+_LINES = [
+    ("heyyy, you're back! I'm in offline mode though, so I'm kinda running on vibes. "
+     "Add an API key in .env and I'll actually be able to talk.", Emotion.happy, Gesture.wave),
+    ("okay offline-me can't really think, but I CAN tell you Fatal Frame II is the best "
+     "horror game ever made. that's just a fact.", Emotion.excited, Gesture.nod),
+    ("hmm, I'd love to answer that properly. hook me up to a provider in settings?",
+     Emotion.thinking, Gesture.head_tilt),
+    ("hah, no brain cells loaded yet. still cute though, right?", Emotion.laughing, Gesture.laugh),
+]
+
+
+class MockProvider:
+    name = "mock"
+    model = "offline"
+
+    def __init__(self, seed: int | None = None):
+        self._rng = random.Random(seed)
+
+    async def respond(self, instructions: str, messages: list[ChatMessage]) -> ChatResult:
+        last = messages[-1].content if messages else ""
+        if re.search(r"\b(hi|hey+|hello|yo)\b", last, re.I) and len(messages) <= 1:
+            text, emo, ges = _LINES[0]
+        else:
+            text, emo, ges = self._rng.choice(_LINES[1:])
+        return ChatResult(
+            text=text,
+            expression=ExpressionEvent(emotion=emo, gesture=ges, intensity=0.6, source="model"),
+            provider=self.name,
+            model=self.model,
+            usage=Usage(),
+            latency_ms=5.0,
+        )

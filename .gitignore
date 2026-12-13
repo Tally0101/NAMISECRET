@@ -1,0 +1,27 @@
+# secrets and local data — never commit
+.env
+.env.*
+!.env.example
+data/
+*.sqlite3
+
+# user-supplied avatar models (may carry their own licences)
+assets/avatars/*.vrm
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# node / build
+node_modules/
+frontend/dist/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+
+# os/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
