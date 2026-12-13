@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added (more games)
+- 🎮 Game reaction profiles for screen watching: Roblox, Minecraft, cozy farming games
+  (Stardew-style), battle royales, team shooters, horror, souls-likes and racing. She recognises
+  the game from the screen (or you pick it in the new 🎮 menu by the watching pill) and reacts the
+  way that game deserves: what to notice, how chatty to be, and what never to do (like reading
+  strangers' names or chat aloud). Profiles live in config/game_reactions.json.
+- 🌱 Moonpatch Garden (✨ → Games): an original little farming game you grow together. Real-time
+  crops, rainy days, Nami waters for you once a day, petals unlock seeds and plots, sparkly crops.
+  Dry crops wait; nothing dies. New trophy: Green Thumb.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

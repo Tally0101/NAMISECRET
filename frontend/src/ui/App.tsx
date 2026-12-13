@@ -16,6 +16,7 @@ import { PhonePanel } from "./PhonePanel";
 import { companionAvatarUrl, companionsApi, type Companion } from "../lib/companions";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
+import { GamePick } from "./GamePick";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | null;
@@ -180,6 +181,7 @@ export function App() {
           ) : (
             <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
           )}
+          {nami.sharing === "game" && <GamePick title={nami.screenGame} onTitle={nami.setScreenGame} />}
           <FocusPill ev={everyday} />
           {everyday.now && <span className="indicator on" title={`Playing: ${everyday.now.title}`}>🎵 {everyday.now.title}</span>}
           {mcPlaying && (

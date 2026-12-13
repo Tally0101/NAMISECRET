@@ -68,6 +68,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 2 | Stream co-host (OBS overlay, Twitch + YouTube chat, filter, rate limit, thanks) | 🟡 filter/parser/rate limit unit-tested, overlay checked headless; ⬜ not run against live Twitch/YouTube (hosts blocked from the cloud); ⬜ follower alerts (EventSub + OAuth); ⬜ overlay lip sync for lines spoken by the main app; ⬜ framing tune in the overlay |
 | 3 | Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?" | ✅ logic tested, played headless; ⬜ trivia/quiz with a live model |
 | 4 | Watch party (tab sound -> local Whisper, scene-change looks, 20-40 s reactions, quiet mode, black-screen warning) | 🟡 needs a live run with NVIDIA/OpenAI vision and real tab audio |
+| 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
 ## Sprint 2 — Natural conversation
@@ -120,7 +121,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - DONE (2026-12-13): Nami plays emulator games while Tally watches (Play a game panel, ADR-012).
   DONE: AI game reactions + game memories, FF7 asks Tally for help, room-checked walking (ADR-013).
   Next: test on Tally's PC with FF7, tune the FF7 hints, an Anthropic vision option.
-- G-1 Game-window capture, game detection, spoiler-safe advice toggle,
+- G-1 Game-window capture, game detection (✅ 2026-12-13: reaction profiles + auto-detect, ADR-026), spoiler-safe advice toggle,
   contextual reactions with rate limits.
 
 ## Sprint 7 — Production release

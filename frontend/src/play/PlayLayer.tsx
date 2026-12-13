@@ -1,7 +1,7 @@
 /**
  * Play together (features 1-5 of the plan): the ✨ panel and everything that runs with it.
  *  - 🎬 Clip button: a rolling 9:16 buffer (opt-in), F9 / button / "Nami, clip that!" saves the last 30 s.
- *  - 🎲 Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?".
+ *  - 🎲 Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?", Moonpatch Garden.
  *  - 🍿 Watch party: screen watching in watch mode, plus the tab's speech as text.
  *  - 📡 Stream co-host: settings for the OBS overlay page (/overlay) that reads chat.
  *  - 🏆 Trophies: stats and achievements (earned only).
@@ -14,13 +14,14 @@ import { playBus } from "./bus";
 import { isClipCommand } from "./clip";
 import { ClipRecorder } from "./clipRecorder";
 import { CardGame } from "./games/CardGame";
+import { GardenGame } from "./games/GardenGame";
 import { QuizGame } from "./games/QuizGame";
 import { RhythmGame } from "./games/RhythmGame";
 import { playApi, type AchievementView, type ClipInfo, type CoHostView, type GameName, type PlayNami, type PlayStatsView } from "./playApi";
 import { TabListener } from "./watchParty";
 
 type Tab = "games" | "clips" | "watch" | "cohost" | "trophies";
-type MiniGame = "trivia" | "knowme" | "rhythm" | "cards";
+type MiniGame = "trivia" | "knowme" | "rhythm" | "cards" | "garden";
 
 export interface PlayHost extends Omit<PlayNami, "sessionId"> {
   sessionId: string;
@@ -209,6 +210,7 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
       {game === "knowme" && <QuizGame nami={playNami} mode="knowme" onClose={() => setGame(null)} />}
       {game === "rhythm" && <RhythmGame nami={playNami} onClose={() => setGame(null)} />}
       {game === "cards" && <CardGame nami={playNami} onClose={() => setGame(null)} />}
+      {game === "garden" && <GardenGame nami={playNami} onClose={() => setGame(null)} />}
 
       {bufferOn && (
         <button className={`clip-fab ${saving ? "saving" : ""}`} onClick={() => void saveClip()}
@@ -238,6 +240,7 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
               <button className="play-card" onClick={() => openGame("trivia")}><b>🧠 Trivia Night</b><span>You vs Nami. Pick a topic; her AI writes the questions (saved, so replays are free).</span></button>
               <button className="play-card" onClick={() => openGame("rhythm")}><b>🎵 Neon Beat</b><span>4-lane rhythm game (D F J K). Beat her score on the same song.</span></button>
               <button className="play-card" onClick={() => openGame("cards")}><b>🃏 Neon Eights</b><span>Card game against her. Match colour or number; eights are wild.</span></button>
+              <button className="play-card" onClick={() => openGame("garden")}><b>🌱 Moonpatch Garden</b><span>Grow a little garden together. Crops grow in real time; she waters when you visit.</span></button>
               <button className="play-card" onClick={() => openGame("knowme")}><b>💞 How well do you know me?</b><span>She quizzes you about what she remembers, then you quiz her back.</span></button>
               <p className="hint">Neon Rally (🎮) and her console games (🕹) are in the bottom bar. Results go to 🏆 trophies.</p>
             </div>

@@ -399,3 +399,20 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .pair-box img { border-radius: 10px; background: #fff; }
 .pair-code { font-family: Consolas, monospace; font-size: 30px; letter-spacing: .3em; color: var(--mint); margin: 4px 0; }
 .phone-panel .turns li { display: flex; justify-content: space-between; align-items: center; }
+
+/* 🎮 game pick next to the watching pill (ui/GamePick.tsx) */
+.game-pick { display: inline-flex; align-items: center; gap: 4px; }
+.game-pick select { background: transparent; color: inherit; border: none; font: inherit; font-size: 12px; max-width: 170px; cursor: pointer; }
+.game-pick select option { background: #1a1030; color: #fff; }
+
+/* Moonpatch Garden (play/games/GardenGame.tsx) */
+.garden-seeds { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.garden-grid { display: grid; grid-template-columns: repeat(3, 76px); gap: 8px; justify-content: center; margin: 10px 0; }
+.garden-grid.n4 { grid-template-columns: repeat(2, 76px); }
+.garden-plot { height: 76px; border-radius: 12px; border: 1px solid #6b4a2b; background: #3a2616; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font: inherit; }
+.garden-plot .plot-icon { font-size: 28px; line-height: 1; }
+.garden-plot small { font-size: 10px; opacity: .8; }
+.garden-plot.dry { border-color: #ffb35c; }
+.garden-plot.wet { background: #2a1a10; border-color: #7df9ff; }
+.garden-plot.ripe { border-color: #b8ff5c; box-shadow: 0 0 10px rgba(184,255,92,.45); }
+.garden-plot.sparkle { border-color: #ffd36e; box-shadow: 0 0 14px rgba(255,211,110,.8); }

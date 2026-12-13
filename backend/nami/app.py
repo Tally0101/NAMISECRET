@@ -55,6 +55,7 @@ from .phone import (
 )
 from .play.routes import PlayDeps, register_play
 from .scene import SceneReport, SceneStatus, validate_action
+from .gaming.reactions import load_profiles as load_reaction_profiles
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
@@ -167,7 +168,7 @@ class BrowseIn(BaseModel):
 
 
 class MomentIn(BaseModel):
-    game: str = Field(pattern="^(rally|console|room|notice|trivia|rhythm|cards|knowme|watch)$")
+    game: str = Field(pattern="^(rally|console|room|notice|trivia|rhythm|cards|knowme|watch|garden)$")
     kind: str = Field(max_length=40)
     detail: str = Field(max_length=300)
     important: bool = False
@@ -204,6 +205,11 @@ class ScreenLookIn(BaseModel):
 
 class ScreenStartIn(BaseModel):
     mode: str = Field(default="game", pattern="^(game|watch)$")   # watch = watch party
+    game: str | None = Field(default=None, pattern="^[a-z0-9_]{2,30}$")  # reaction profile, or auto
+
+
+class ScreenGameIn(BaseModel):
+    game: str = Field(pattern="^[a-z0-9_]{2,30}$")
 
 
 class SessionIn(BaseModel):
@@ -945,9 +951,15 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     # -- screen watching: Tally shares a window/screen, Nami watches along --------
     # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once
     # and dropped. Nothing is stored: no chat turns, no memories, nothing on disk.
-    watch = ScreenWatch()
+    watch = ScreenWatch(profiles=load_reaction_profiles(settings.router_path.parent / "game_reactions.json"))
     looker_holder: dict = {"l": screen_looker}
-    scene.screen = lambda: (watch.summary() or "nothing yet") if watch.active else None
+
+    def screen_note() -> str | None:
+        if not watch.active:
+            return None
+        title = watch.game_title()
+        return (watch.summary() or "nothing yet") + (f" (Tally is playing {title})" if title else "")
+    scene.screen = screen_note
 
     def make_looker():
         if screen_looker is not None:
@@ -966,7 +978,21 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     def screen_view() -> dict:
         return {"active": watch.active, "seen": watch.summary(), "mode": watch.mode, "quiet": watch.quiet,
+                "game": watch.game, "detected": watch.detected, "game_title": watch.game_title(),
                 "vision_provider": "test" if screen_looker is not None else vision_provider()}
+
+    @app.get("/api/screen/games")
+    async def screen_games():
+        """Games she has a reaction profile for (config/game_reactions.json); 'auto' detects."""
+        return {"games": [p.view() for p in watch.profiles.values()], "game": watch.game}
+
+    @app.post("/api/screen/game")
+    async def screen_game(body: ScreenGameIn):
+        try:
+            watch.set_game(body.game)
+        except ScreenError as e:
+            raise HTTPException(400, detail={"message": str(e)}) from e
+        return screen_view()
 
     @app.get("/api/screen")
     async def screen_status():
@@ -977,7 +1003,10 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if make_looker() is None:
             raise HTTPException(400, detail={"message": "Nami needs NVIDIA_API_KEY (free) or OPENAI_API_KEY "
                                                         "in .env to see your screen"})
-        watch.start(body.mode if body else "game")
+        try:
+            watch.start(body.mode if body else "game", body.game if body else None)
+        except ScreenError as e:
+            raise HTTPException(400, detail={"message": str(e)}) from e
         return screen_view()
 
     @app.post("/api/screen/stop")
