@@ -299,3 +299,14 @@ templates per moment kind. Cooldown 60-180 s, max 8 per hour, manual clips reset
 **Why:** no extra model cost or latency, works offline and with any provider, predictable and
 testable. **Trade-off:** misses visual-only moments and quiet funny ones; an AI judge or audio
 loudness could be added later behind the same `HypeMeter.feed` interface.
+
+## ADR-027: Personality types ("-dere" archetypes) are fixed, safety-rewritten tone recipes (2026-12-13)
+The character creator offers a closed list of anime personality types: deredere, tsundere,
+kuudere, dandere, yandere (playful), himedere, oujidere, kamidere, bakadere. Each is a
+server-side prompt paragraph plus a slider preset the UI applies (sliders stay editable). The
+paragraphs are written by us, not players, and sit before the locked Ground rules, which gained
+a line that these types are light tropes: no real hostility, possessiveness, jealousy of real
+people, threats or talk of harm. Yandere is explicitly a comedy bit (mock-jealousy of game
+characters, dramatic gasps) that drops the act if the user is upset. Left out: types whose core
+is violence or cruelty (yandere-as-written, bodere, sadodere) or agreeing with everything
+(undere, which contradicts "don't blindly agree"). Old profiles default to "none".

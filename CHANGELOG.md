@@ -10,6 +10,14 @@
   on/off, how often (low/normal/high), copy caption, delete. Cooldown 1-3 min, max 8 an hour.
   `DELETE /api/clips/file/{name}`. Minecraft events and all rally moments now reach the play bus.
 
+### Added (personality types)
+- 👤 Companions can have an anime personality type: deredere, tsundere, kuudere, dandere,
+  yandere (playful), himedere, oujidere, kamidere or bakadere. Picking one sets the sliders to
+  a matching preset (you can still tweak them) and gives the companion that type's style.
+  The safety rules still apply: yandere is a comedy bit (mock-jealousy of game characters,
+  dramatic gasps) with no real threats, control, guilt or jealousy of real people, and it
+  drops the act if you're upset.
+
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
   right on top of your game, in a screen corner, and clicks go straight through her to the
