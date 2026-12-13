@@ -17,6 +17,7 @@ import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
 import { loadCustomRoom, roomSeats, roomSpots } from "./customRoom";
 import { mergeSit, NEON_SEATS, SEAT_NAMES, seatedAngles, seatsOf, Sitter, DEFAULT_LEGS, type RoomSeats, type SeatName } from "./sitting";
+import { animateDecorations, buildDecorations, disposeDecorations } from "./decorations";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -734,6 +735,7 @@ export class Stage {
         nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
     }
     this.room.update(t);
+    animateDecorations(this.holidayDecor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     if (!this.frameCap) this.adapt(dt, t);
@@ -774,6 +776,20 @@ export class Stage {
   }
 
   get currentRoom() { return this.roomName; }
+
+  /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
+  private holidayDecor: THREE.Group | null = null;
+  private decorKinds: string[] = [];
+  setDecorations(kinds: string[]) {
+    const key = kinds.join(",");
+    if (this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
+    this.decorKinds = [...kinds];
+    if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
+    if (!kinds.length) return;
+    this.holidayDecor = buildDecorations(kinds, this.roomName);
+    this.holidayDecor.userData.room = this.roomName;
+    this.scene.add(this.holidayDecor);
+  }
 
   /** Tell the backend which room this is and where she can walk (so she only offers real moves). */
   reportRoom() {
@@ -820,6 +836,7 @@ export class Stage {
     fog.color.set(next.fog?.color ?? 0x1a0f2e);
     fog.near = next.fog?.near ?? 4.5;
     fog.far = next.fog?.far ?? 9;
+    if (this.decorKinds.length) this.setDecorations(this.decorKinds);
     this.applyQuality();
     return true;
   }
