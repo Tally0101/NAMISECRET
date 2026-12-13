@@ -10,7 +10,8 @@ export type Shot = "face" | "full_body" | "room" | "follow" | Place;
 export const SHOTS: Shot[] = ["face", "full_body", "room", "follow", ...PLACES];
 
 /** Field of view per spot shot (the framing itself is computed from her and the spot). */
-const SPOT_FOV: Record<Place, number> = { center: 42, desk: 50, bed: 52, window: 50, tv: 48, shelves: 52, couch: 52 };
+const SPOT_FOV: Record<Place, number> = { center: 42, desk: 50, bed: 52, window: 50, tv: 48, shelves: 52, couch: 52,
+  shore: 58, bonfire: 52, counter: 50, table: 50, cabinets: 54, prizes: 50 };
 function damp(current: THREE.Vector3, target: THREE.Vector3, vel: THREE.Vector3, smooth: number, dt: number) {
   // critically damped spring (Game Programming Gems 4, "SmoothDamp")
   const omega = 2 / smooth;

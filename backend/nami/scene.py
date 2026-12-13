@@ -24,12 +24,44 @@ class Place(str, Enum):
     tv = "tv"              # CRT on the shelf unit with retro consoles
     shelves = "shelves"    # game shelves, vines and the neon cat sign
     couch = "couch"        # couch / floor cushions (only in rooms that have one, e.g. Lonely Starlight)
+    shore = "shore"        # beach: the water's edge
+    bonfire = "bonfire"    # beach: the bonfire
+    counter = "counter"    # café: the counter with the espresso machine and cakes
+    table = "table"        # café: the little round table
+    cabinets = "cabinets"  # arcade: the row of arcade cabinets
+    prizes = "prizes"      # arcade: the claw machine
 
 
 class Seat(str, Enum):
     bed = "bed"            # sit on the edge of the bed
     chair = "chair"        # the gaming chair at the desk (swivels round to face Tally)
-    couch = "couch"        # couch / cushions (Lonely Starlight)
+    couch = "couch"        # couch / cushions (Lonely Starlight), bench / booth / sofa in other rooms
+    beanbag = "beanbag"    # a beanbag Tally placed with room decorating
+    cushion = "cushion"    # a floor cushion Tally placed with room decorating
+
+
+class DecorKind(str, Enum):
+    """Room decorating items (same ids as frontend/src/avatar/decor.ts)."""
+    beanbag = "beanbag"
+    cushion = "cushion"
+    plant = "plant"
+    floor_lamp = "floor_lamp"
+    rug = "rug"
+    plush_bear = "plush_bear"
+    side_table = "side_table"
+    bookshelf = "bookshelf"
+    wardrobe = "wardrobe"
+    pet_bed = "pet_bed"
+    mini_arcade = "mini_arcade"
+    holiday_tree = "holiday_tree"
+
+
+DECOR_LABELS = {DecorKind.beanbag: "a beanbag (you can sit on it)", DecorKind.cushion: "a floor cushion (you can sit on it)",
+                DecorKind.plant: "a potted plant", DecorKind.floor_lamp: "a floor lamp", DecorKind.rug: "a star rug",
+                DecorKind.plush_bear: "a big plush bear", DecorKind.side_table: "a side table",
+                DecorKind.bookshelf: "a bookshelf", DecorKind.wardrobe: "a wardrobe for your outfits",
+                DecorKind.pet_bed: "a pet bed", DecorKind.mini_arcade: "a mini arcade cabinet",
+                DecorKind.holiday_tree: "a holiday tree with lights"}
 
 
 class Shot(str, Enum):
@@ -52,6 +84,15 @@ GAME_LABELS = {Game.rally: "Neon Rally (a paddle-and-ball versus game on screen)
                                "Minecraft panel; Tally presses Join if you're not in yet)"}
 
 
+class Move(str, Enum):
+    dance = "dance"        # upbeat idol dance (~8 s)
+    groove = "groove"      # laid-back groove (~7 s)
+    victory = "victory"    # jump and fist pump
+    sulk = "sulk"          # crossed arms, dramatic pout (playful, never guilt)
+    spin = "spin"          # a twirl
+    bow = "bow"            # a little bow
+
+
 class ActionType(str, Enum):
     none = "none"
     walk_to = "walk_to"    # target: a Place
@@ -60,6 +101,8 @@ class ActionType(str, Enum):
     play = "play"          # target: a Game; opens it with Tally as player 1, you as player 2
     sit = "sit"            # target: a Seat; walks there and sits down
     stand = "stand"        # target: none; stands up from wherever she's sitting
+    move = "move"          # target: a Move (dance, victory...)
+    pet = "pet"            # target: none; call your pet over and pet it
 
 
 PLACE_LABELS = {
@@ -70,15 +113,32 @@ PLACE_LABELS = {
     Place.tv: "the CRT and consoles",
     Place.shelves: "the game shelves",
     Place.couch: "the couch",
+    Place.shore: "the water's edge",
+    Place.bonfire: "the bonfire",
+    Place.counter: "the café counter",
+    Place.table: "the little round table",
+    Place.cabinets: "the arcade cabinets",
+    Place.prizes: "the claw machine",
 }
-ROOM_LABELS = {"neon": "your neon bedroom", "lonely-starlight": "Lonely Starlight (a friend's starry room)"}
+ROOM_LABELS = {"neon": "your neon bedroom", "lonely-starlight": "Lonely Starlight (a friend's starry room)",
+               "beach": "a beach at sunset", "cafe": "a cosy café on a rainy evening",
+               "arcade": "a retro arcade"}
 # what a place is called in a given room, when it isn't the neon bedroom's thing
 ROOM_PLACE_LABELS = {"lonely-starlight": {Place.window: "the hex-light window", Place.bed: "the big bed",
-                                          Place.couch: "the couch and cushions"}}
-SEAT_LABELS = {Seat.bed: "your bed", Seat.chair: "your gaming chair", Seat.couch: "the couch"}
-ROOM_SEAT_LABELS = {"lonely-starlight": {Seat.bed: "the big bed", Seat.couch: "the couch and cushions"}}
+                                          Place.couch: "the couch and cushions"},
+                     "beach": {Place.couch: "the driftwood bench"},
+                     "cafe": {Place.window: "the rainy window by the booth"},
+                     "arcade": {Place.couch: "the lounge sofa"}}
+SEAT_LABELS = {Seat.bed: "your bed", Seat.chair: "your gaming chair", Seat.couch: "the couch",
+               Seat.beanbag: "the beanbag", Seat.cushion: "the floor cushion"}
+ROOM_SEAT_LABELS = {"lonely-starlight": {Seat.bed: "the big bed", Seat.couch: "the couch and cushions"},
+                    "beach": {Seat.couch: "the driftwood bench by the fire"},
+                    "cafe": {Seat.chair: "a chair at the round table", Seat.couch: "the window booth"},
+                    "arcade": {Seat.chair: "the racing-game seat", Seat.couch: "the lounge sofa"}}
+MOVE_LABELS = {Move.dance: "an idol dance", Move.groove: "a chill groove", Move.victory: "a victory jump",
+               Move.sulk: "a dramatic (playful) sulk", Move.spin: "a twirl", Move.bow: "a little bow"}
 TARGETS = list(dict.fromkeys([p.value for p in Place] + [s.value for s in Shot] + [g.value for g in Game]
-                             + [s.value for s in Seat] + ["none"]))
+                             + [s.value for s in Seat] + [m.value for m in Move] + ["none"]))
 
 
 class SceneAction(BaseModel):
@@ -108,6 +168,10 @@ def validate_action(raw: object) -> SceneAction | None:
     if t is ActionType.sit and target in {s.value for s in Seat}:
         return SceneAction(type=t, target=target)
     if t is ActionType.stand:
+        return SceneAction(type=t, target="none")
+    if t is ActionType.move and target in {m.value for m in Move}:
+        return SceneAction(type=t, target=target)
+    if t is ActionType.pet:
         return SceneAction(type=t, target="none")
     return None
 
@@ -146,6 +210,13 @@ REALTIME_TOOLS: list[dict] = [
     {"type": "function", "name": "minecraft",
      "description": "While you're in Tally's Minecraft world: do something there (follow, guard, mine, fight, build, dance...). Pass what Tally asked in plain words; your in-game self picks the move and types your line in game chat. Only say it worked after a result says so.",
      "parameters": {"type": "object", "properties": {"request": {"type": "string"}}, "required": ["request"]}},
+    {"type": "function", "name": "move",
+     "description": "Do a move with your whole body: dance, groove, victory (jump and fist pump), sulk (playful pout), spin (twirl) or bow.",
+     "parameters": {"type": "object", "properties": {"move": {"type": "string", "enum": [m.value for m in Move]}},
+                    "required": ["move"]}},
+    {"type": "function", "name": "pet_pet",
+     "description": "Call your pet over and pet it (only if you have one; see your room). Only say you did after the result says ok.",
+     "parameters": {"type": "object", "properties": {}}},
     {"type": "function", "name": "tour",
      "description": "Walk around the room showing each spot on your webcam, then come back.",
      "parameters": {"type": "object", "properties": {}}},
@@ -159,6 +230,17 @@ class SceneEvent(BaseModel):
     detail: str = Field(default="", max_length=200)
 
 
+class PetKind(str, Enum):
+    cat = "cat"
+    robot = "robot"
+
+
+class PetReport(BaseModel):
+    kind: PetKind
+    name: str = Field(max_length=20, pattern=r"^[\w '\-]+$")
+    doing: str = Field(default="", max_length=60, pattern=r"^[\w ,'\-]*$")
+
+
 class SceneReport(BaseModel):
     location: Place | None = None
     camera: str | None = Field(default=None, max_length=20)
@@ -170,6 +252,9 @@ class SceneReport(BaseModel):
     seats: list[Seat] | None = Field(default=None, max_length=6)     # where she can sit in this room
     sitting: Seat | None = None   # where she's sitting now
     standing: bool | None = None  # true: she stood up (clears `sitting`)
+    outfit: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9 '_.-]*$")
+    pet: PetReport | None = None  # explicit null = no pet
+    decor: list[DecorKind] | None = Field(default=None, max_length=40)  # items placed in this room
     event: SceneEvent | None = None
 
 
@@ -186,6 +271,9 @@ class SceneStatus:
         self.seats: list[Seat] | None = None
         self.sitting: Seat | None = None
         self.events: deque[tuple[float, SceneEvent]] = deque(maxlen=4)
+        self.outfit = "Original"
+        self.pet: PetReport | None = None
+        self.decor: list[DecorKind] = []
         self._clock = clock
         self.screen = lambda: None   # app.py: what she last saw on Tally's shared screen (or None)
 
@@ -208,6 +296,12 @@ class SceneStatus:
             self.sitting = None
         if r.sitting is not None:
             self.sitting = r.sitting
+        if r.outfit is not None:
+            self.outfit = r.outfit or "Original"
+        if "pet" in r.model_fields_set:
+            self.pet = r.pet
+        if r.decor is not None:
+            self.decor = list(r.decor)
         if r.event is not None:
             self.events.append((self._clock(), r.event))
 
@@ -217,6 +311,8 @@ class SceneStatus:
                 "places": [p.value for p in self.places] if self.places is not None else None,
                 "seats": [x.value for x in self.seats] if self.seats is not None else None,
                 "sitting": self.sitting.value if self.sitting else None,
+                "outfit": self.outfit, "pet": self.pet.model_dump() if self.pet else None,
+                "decor": [d.value for d in self.decor],
                 "events": [e.model_dump() | {"at": t} for t, e in self.events]}
 
     def place_label(self, p: Place) -> str:
@@ -231,6 +327,8 @@ class SceneStatus:
             return Seat(action.target) in self.seats
         if action is not None and action.type is ActionType.stand:
             return self.sitting is not None
+        if action is not None and action.type is ActionType.pet:
+            return self.pet is not None
         if action is None or self.places is None:
             return True
         if action.type is ActionType.walk_to:
@@ -269,6 +367,17 @@ class SceneStatus:
                  else f"You are standing at {self.place_label(self.location)}.")
         lines += [where + (" You are walking right now." if self.walking else ""),
                  f"Your webcam is {cam}."]
+        lines.append(f"You're wearing: {self.outfit} (Tally picks your outfits in the wardrobe; "
+                     "you can say what you think of it).")
+        if self.pet is not None:
+            kind = "cat" if self.pet.kind is PetKind.cat else "little robot"
+            lines.append(f"Your pet {kind} {self.pet.name} lives with you and is {self.pet.doing or 'around'}. "
+                         "Use the pet action to call it over and pet it. It never needs feeding or care.")
+        if self.decor:
+            names = ", ".join(DECOR_LABELS[d] for d in dict.fromkeys(self.decor))
+            lines.append(f"Things Tally placed in this room with decorating: {names}.")
+        lines.append("Moves you can do with the move action: " + ", ".join(
+            f"{m.value} ({MOVE_LABELS[m]})" for m in Move) + ".")
         if self.playing:
             lines.append(f"You are playing a game with Tally right now: {self.playing}. "
                          "The app plays your side; you just react and chat.")

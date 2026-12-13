@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 import uuid
 from pathlib import Path
@@ -19,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import REPO_ROOT, Settings, load_settings
+from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN, DecorLayout, DecorStore
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
@@ -150,7 +152,7 @@ class BrowseIn(BaseModel):
 
 
 class MomentIn(BaseModel):
-    game: str = Field(pattern="^(rally|console|room)$")
+    game: str = Field(pattern="^(rally|console|room|notice)$")
     kind: str = Field(max_length=40)
     detail: str = Field(max_length=300)
     important: bool = False
@@ -919,8 +921,23 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.get("/api/avatars")
     async def list_avatars():
         files = sorted(p.name for p in avatars_dir.glob("*.vrm")) if avatars_dir.is_dir() else []
+        # whole-model outfits for the wardrobe: assets/avatars/outfits/*.vrm
+        outfits = sorted(p.name for p in (avatars_dir / "outfits").glob("*.vrm")) if avatars_dir.is_dir() else []
         return {"avatars": files, "default": "nami.vrm" if "nami.vrm" in files else
-                (files[0] if files else None)}
+                (files[0] if files else None), "outfits": outfits}
+
+    # -- room decorating layouts (data/decor.json) -----------------------------
+    decor_store = DecorStore(settings.data_dir / "decor.json")
+
+    @app.get("/api/decor")
+    async def decor_all():
+        return {"rooms": decor_store.all()}
+
+    @app.put("/api/decor/{room}")
+    async def decor_put(room: str, body: DecorLayout):
+        if not re.match(DECOR_ROOM_PATTERN, room):
+            raise HTTPException(400, "bad room name")
+        return {"room": room, "items": decor_store.put(room, body)}
 
     # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
     anims_dir = settings.animations_dir

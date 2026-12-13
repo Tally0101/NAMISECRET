@@ -8,9 +8,11 @@
  */
 import type { BonePose, Vec3 } from "./body";
 
-export type Place = "center" | "desk" | "bed" | "window" | "tv" | "shelves" | "couch";
+export type Place = "center" | "desk" | "bed" | "window" | "tv" | "shelves" | "couch"
+  | "shore" | "bonfire" | "counter" | "table" | "cabinets" | "prizes";
 /** Every place name any room may have; each room has its own subset (see {@link RoomSpots}). */
-export const PLACES: Place[] = ["center", "desk", "bed", "window", "tv", "shelves", "couch"];
+export const PLACES: Place[] = ["center", "desk", "bed", "window", "tv", "shelves", "couch",
+  "shore", "bonfire", "counter", "table", "cabinets", "prizes"];
 
 export interface Spot {
   /** Where she stands (x, z). */
