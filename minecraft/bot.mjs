@@ -31,10 +31,12 @@ let mode = null;        // {type:"follow"|"guard", player}
 let busy = false;
 let gen = 0;            // bumps on every stop/new action, so long jobs notice they were cancelled
 let lowHealthSaid = false;
+let lostSaid = false;
 let lastDanger = 0;
 let wasDay = null;
 let lastHurtBy = null;
 
+const REACH = 4.4;   // blocks; vanilla survival allows a bit more
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dist = (e) => (e && bot?.entity ? Math.round(e.position.distanceTo(bot.entity.position) * 10) / 10 : null);
 const playerEntity = (name) => {
@@ -64,6 +66,7 @@ function status() {
   const players = Object.values(bot.players).filter((x) => x.username !== bot.username)
     .map((x) => ({ name: x.username, distance: x.entity ? dist(x.entity) : null }));
   const mobs = Object.values(bot.entities).filter((e) => e !== bot.entity && e.type !== "player" && e.name &&
+    !["item", "experience_orb", "arrow", "falling_block"].includes(e.name) &&
     e.position.distanceTo(p) < 20 && (e.type === "hostile" || e.type === "mob" || e.type === "animal" || HOSTILE.has(e.name)))
     .map((e) => ({ name: e.name, distance: dist(e), hostile: HOSTILE.has(e.name) }))
     .sort((a, b) => a.distance - b.distance).slice(0, 6);
@@ -102,6 +105,9 @@ async function equipBest(kind) {
 async function fight(target, maxMs = 25000) {
   await equipBest("weapon").catch(() => {});
   const t0 = Date.now();
+  let hits = 0;
+  const onHurt = (e) => { if (e === target) hits++; };
+  bot.on("entityHurt", onHurt);
   bot.pathfinder.setGoal(new goals.GoalFollow(target, 1.5), true);
   while (target.isValid !== false && bot.entities[target.id] && Date.now() - t0 < maxMs) {
     if (target.position.distanceTo(bot.entity.position) < 3.3) {
@@ -111,19 +117,21 @@ async function fight(target, maxMs = 25000) {
     await sleep(450);
   }
   bot.pathfinder.setGoal(null);
+  bot.removeListener("entityHurt", onHurt);
+  fightHits = hits;
   return !bot.entities[target.id] || target.isValid === false;
 }
+let fightHits = 0;
 
-async function gotoNear(pos, range = 2) {
-  await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, range));
+function withTimeout(p, ms, what) {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => {
+    bot.pathfinder.setGoal(null); rej(new Error(`${what} took too long`)); }, ms); })]).finally(() => clearTimeout(t));
+}
+async function gotoNear(pos, range = 2, ms = 40000) {
+  await withTimeout(bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, range)), ms, "getting there");
 }
 
-function findBuildItem(name) {
-  const items = bot.inventory.items();
-  if (name) return items.find((i) => i.name === name || i.name.includes(name)) ?? null;
-  return items.filter((i) => BUILD_BLOCKS.some((b) => i.name === b || i.name.endsWith(b)))
-    .sort((a, b) => b.count - a.count)[0] ?? null;
-}
 
 async function placeAt(pos, itemName) {
   const here = bot.blockAt(pos);
@@ -132,7 +140,11 @@ async function placeAt(pos, itemName) {
   for (const [dx, dy, dz] of dirs) {
     const ref = bot.blockAt(pos.offset(dx, dy, dz));
     if (!ref || ref.boundingBox !== "block") continue;
-    if (bot.entity.position.distanceTo(pos.offset(0.5, 0.5, 0.5)) > 4.2) await gotoNear(pos, 3);
+    const reach = () => bot.entity.position.offset(0, 1.62, 0).distanceTo(pos.offset(0.5, 0.5, 0.5));
+    if (reach() > REACH) {   // walk on the ground next to the spot (an XZ goal never makes her tower up)
+      try { await withTimeout(bot.pathfinder.goto(new goals.GoalNearXZ(pos.x + 0.5, pos.z + 0.5, 2)), 15000, "walking over"); } catch { /* see below */ }
+      if (reach() > REACH) throw new Error("out of reach");
+    }
     const it = bot.inventory.items().find((i) => i.name === itemName);
     if (!it) return false;
     if (bot.heldItem?.name !== itemName) await bot.equip(it, "hand");
@@ -142,46 +154,174 @@ async function placeAt(pos, itemName) {
   return false;
 }
 
+/** Is a player (her or Tally) standing in this block? */
+function occupied(pos) {
+  return Object.values(bot.entities).some((e) => e.type === "player" &&
+    Math.floor(e.position.x) === pos.x && Math.floor(e.position.z) === pos.z &&
+    pos.y >= Math.floor(e.position.y) && pos.y <= Math.floor(e.position.y) + 1);
+}
+async function stepOff(pos) {
+  const away = bot.entity.position.minus(pos.offset(0.5, 0, 0.5));
+  const dir = away.norm() > 0.1 ? away.normalize() : new Vec3(1, 0, 0);
+  const to = bot.entity.position.plus(dir.scaled(2.5));
+  try { await withTimeout(bot.pathfinder.goto(new goals.GoalNearXZ(to.x, to.z, 1)), 8000, "stepping aside"); } catch { /* try anyway */ }
+}
+
 async function build(shape, blockName) {
-  let item = findBuildItem(blockName);
-  if (!item && bot.game?.gameMode === "creative") {
-    const mcData = bot.registry;
-    const want = mcData.itemsByName[blockName] ?? mcData.itemsByName.oak_planks;
-    const Item = (await import("prismarine-item")).default(bot.registry);
-    await bot.creative.setInventorySlot(36, new Item(want.id, 64));
-    item = findBuildItem(want.name);
-  }
-  if (!item) return { ok: false, detail: `no blocks to build with${blockName ? ` (${blockName})` : ""}` };
-  const yaw = bot.entity.yaw;
-  // build in front of her: forward vector from yaw (Minecraft: yaw 0 = -z)
+  const myGen = gen;
+  // where she was asked: build in front of that spot, even if she has to go gather blocks first
+  const yaw = bot.entity.yaw;   // Minecraft: yaw 0 = facing -z
   const fx = Math.round(-Math.sin(yaw)), fz = Math.round(-Math.cos(yaw));
   const fwd = fx || fz ? [fx, fz] : [0, -1];
   const base = bot.entity.position.floored();
   const cells = shapeCells(shape, fwd);
-  const myGen = gen;
+  const usable = (n) => (blockName ? n === blockName || n.includes(blockName)
+    : BUILD_BLOCKS.some((b) => n === b || n.endsWith(b)));
+  const have = () => countItems(usable);
+  if (!have() && bot.game?.gameMode === "creative") {
+    const want = bot.registry.itemsByName[blockName] ?? bot.registry.itemsByName.oak_planks;
+    const Item = (await import("prismarine-item")).default(bot.registry);
+    await bot.creative.setInventorySlot(36, new Item(want.id, 64));
+  }
+  if (!blockName && have() < cells.length && bot.game?.gameMode !== "creative") {
+    // survival: top up with dirt (grass blocks drop dirt too). A hut needs 71: a few minutes.
+    event("gathering", `getting ${cells.length - have()} dirt to build a ${shape}`, false);
+    for (let round = 0; round < 3 && have() < cells.length && gen === myGen; round++) {
+      const r = await collect("dirt", cells.length - have(), myGen);
+      if (!r.ok && round === 0 && !have()) return { ok: false, detail: `no blocks to build with, and ${r.detail}` };
+    }
+    if (gen !== myGen) return { ok: false, detail: "stopped" };
+    if (bot.entity.position.distanceTo(base) > 3) { try { await gotoNear(base, 1, 30000); } catch { /* build from here */ } }
+  }
+  if (!have()) return { ok: false, detail: `no blocks to build with${blockName ? ` (${blockName})` : ""}` };
   let placed = 0, failed = 0;
+  const why = new Set();
+  const used = new Set();
   for (const [x, y, z] of cells) {
     if (gen !== myGen) break;   // stopped or given something else
     const pos = base.offset(x, y, z);
-    const left = bot.inventory.items().find((i) => i.name === item.name);
-    if (!left) break;
-    try { if (await placeAt(pos, item.name)) placed++; else failed++; } catch { failed++; }
+    const pick = bot.inventory.items().filter((i) => usable(i.name)).sort((a, b) =>
+      (b.name === bot.heldItem?.name) - (a.name === bot.heldItem?.name) || b.count - a.count)[0];
+    if (!pick) break;
+    used.add(pick.name);
+    if (occupied(pos)) await stepOff(pos);
+    try { if (await placeAt(pos, pick.name)) placed++; else { failed++; why.add("nothing to stick it to"); } }
+    catch (e) { failed++; why.add(String(e?.message ?? e).slice(0, 40)); }
   }
+  const item = { name: [...used].join("+") || "blocks" };
   const ok = placed >= Math.ceil(cells.length * 0.6);
-  return { ok, detail: `${shape}: placed ${placed}/${cells.length} ${item.name}${failed ? `, ${failed} spots failed` : ""}` };
+  const ranOut = placed + failed < cells.length && gen === myGen;
+  return { ok, detail: `${shape}: placed ${placed}/${cells.length} ${item.name}${failed ? `, ${failed} spots failed (${[...why].join("; ")})` : ""}${ranOut ? ", ran out of blocks" : ""}` };
 }
 
-async function collect(block, count) {
+const countItems = (pred) => bot.inventory.items().filter((i) => pred(i.name)).reduce((n, i) => n + i.count, 0);
+
+/** Can she get drops from this block with what she has? (stone needs a pickaxe, iron a stone one...) */
+function canHarvest(block) {
+  if (!block.harvestTools) return true;
+  return bot.inventory.items().some((i) => block.harvestTools[i.type]);
+}
+
+async function collect(block, count, gen0 = gen) {
   const names = blockAliases(block, bot.registry);
   const ids = names.map((n) => bot.registry.blocksByName[n]?.id).filter((x) => x !== undefined);
   if (!ids.length) return { ok: false, detail: `don't know a block called ${block}` };
-  const before = inventorySummary().join();
-  const positions = bot.findBlocks({ matching: ids, maxDistance: 48, count: Math.max(count, 1) * 2 });
-  if (!positions.length) return { ok: false, detail: `no ${block} within 48 blocks` };
-  const targets = positions.slice(0, count).map((p) => bot.blockAt(p)).filter(Boolean);
-  await bot.collectBlock.collect(targets, { ignoreNoPath: true });
-  const got = inventorySummary().join() !== before;
-  return { ok: got, detail: got ? `collected ${targets.length} ${block}` : `couldn't pick up the ${block}` };
+  const positions = bot.findBlocks({ matching: ids, maxDistance: 64, count: Math.max(count, 1) * 3 });
+  if (!positions.length) return { ok: false, detail: `no ${block} within 64 blocks` };
+  const sample = bot.blockAt(positions[0]);
+  if (sample && !canHarvest(sample) && bot.game?.gameMode !== "creative") {
+    const ok = ["wooden_pickaxe", "stone_pickaxe"].find((n) => sample.harvestTools[bot.registry.itemsByName[n]?.id]);
+    if (!ok) return { ok: false, detail: `${sample.name} needs an iron pickaxe or better; she can't make that yet` };
+    const tool = await ensurePickaxe(ok, gen0);
+    if (!tool.ok) return tool;
+  }
+  // nearest first, and skip blocks right under Tally's feet
+  const me = bot.entity.position;
+  const targets = positions.map((p) => bot.blockAt(p)).filter(Boolean)
+    .sort((a, b) => a.position.distanceTo(me) - b.position.distanceTo(me)).slice(0, count);
+  let got = 0;
+  for (const t of targets) {
+    if (gen !== gen0) break;
+    const before = countItems(() => true);
+    try { await withTimeout(bot.collectBlock.collect(t, { ignoreNoPath: true }), 30000, "that block"); } catch { continue; }
+    if (countItems(() => true) > before) got++;
+  }
+  return { ok: got > 0, detail: got ? `collected ${got}/${targets.length} ${block}` : `couldn't get any ${block}` };
+}
+
+// ---- crafting: planks -> sticks -> table -> pickaxe, so "go mine stone" just works ----------
+async function craft(name, count = 1, needTable = false) {
+  const item = bot.registry.itemsByName[name];
+  if (!item) return { ok: false, detail: `no item called ${name}` };
+  let table = null;
+  if (needTable || !bot.recipesFor(item.id, null, 1, null).length) {
+    table = bot.findBlock({ matching: bot.registry.blocksByName.crafting_table.id, maxDistance: 24 });
+    if (!table) {
+      const have = bot.inventory.items().find((i) => i.name === "crafting_table");
+      if (!have) {
+        const r = await craft("crafting_table", 1);
+        if (!r.ok) return { ok: false, detail: `need a crafting table (${r.detail})` };
+      }
+      table = await placeNear("crafting_table");
+      if (!table) return { ok: false, detail: "couldn't place a crafting table" };
+    }
+    if (table.position.distanceTo(bot.entity.position) > 4) await gotoNear(table.position, 2);
+  }
+  const recipe = bot.recipesFor(item.id, null, 1, table)[0];
+  if (!recipe) return { ok: false, detail: `missing materials for ${name}` };
+  const times = Math.max(1, Math.ceil(count / (recipe.result?.count ?? 1)));
+  await bot.craft(recipe, times, table);
+  return { ok: true, detail: `crafted ${name}` };
+}
+
+/** Put a block from her inventory on the ground next to her; returns the placed block. */
+async function placeNear(itemName) {
+  const it = bot.inventory.items().find((i) => i.name === itemName);
+  if (!it) return null;
+  const base = bot.entity.position.floored();
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+    const ground = bot.blockAt(base.offset(dx, -1, dz));
+    const spot = bot.blockAt(base.offset(dx, 0, dz));
+    if (ground?.boundingBox === "block" && spot && spot.boundingBox === "empty") {
+      await bot.equip(it, "hand");
+      try { await bot.placeBlock(ground, new Vec3(0, 1, 0)); } catch { continue; }
+      const placed = bot.blockAt(base.offset(dx, 0, dz));
+      if (placed?.name === itemName) return placed;
+    }
+  }
+  return null;
+}
+
+const LOGS = (n) => n.endsWith("_log") && !n.startsWith("stripped_");
+const PLANKS = (n) => n.endsWith("_planks");
+
+/** Makes sure she has this pickaxe (wooden_pickaxe or stone_pickaxe), gathering and crafting what's missing. */
+async function ensurePickaxe(target, gen0) {
+  if (countItems((n) => n === target || (target === "wooden_pickaxe" && n.endsWith("_pickaxe")))) return { ok: true, detail: `has a ${target}` };
+  // wooden: 3 planks + 2 sticks at a table (+4 planks for the table) -> 3 logs is plenty
+  const needsStone = target === "stone_pickaxe";
+  if (countItems(PLANKS) < 9 && countItems(LOGS) < 3) {
+    const r = await collect("wood", 3, gen0);
+    if (!r.ok) return { ok: false, detail: `needed wood for a pickaxe: ${r.detail}` };
+  }
+  const logs = bot.inventory.items().find((i) => LOGS(i.name));
+  if (countItems(PLANKS) < 9 && logs) {
+    const plank = bot.registry.itemsByName[logs.name.replace("_log", "_planks")] ?? bot.registry.itemsByName.oak_planks;
+    const r = bot.recipesFor(plank.id, null, 1, null)[0];
+    if (r) await bot.craft(r, Math.min(countItems(LOGS), 3), null);
+  }
+  if (countItems((n) => n === "stick") < 2) { const r = await craft("stick", 4); if (!r.ok) return r; }
+  if (needsStone && countItems((n) => n === "cobblestone") < 3) {
+    if (!bot.inventory.items().some((i) => i.name.endsWith("_pickaxe"))) {
+      const r = await craft("wooden_pickaxe", 1, true); if (!r.ok) return r;
+    }
+    const c = await collect("stone", 3, gen0);
+    if (!c.ok) return { ok: false, detail: `needed cobblestone: ${c.detail}` };
+  }
+  const r = await craft(target, 1, true);
+  if (!r.ok) return r;
+  event("crafted", `made a ${target.replace("_", " ")}`, false);
+  return { ok: true, detail: `made a ${target}` };
 }
 
 async function emote(kind) {
@@ -218,12 +358,16 @@ async function act(a) {
     case "collect": return await collect(a.block, a.count ?? 4);
     case "attack": {
       const t = a.target === "nearest" || !a.target ? nearestHostile(bot.entity.position, 24)
-        : bot.nearestEntity((e) => e.name === a.target && e.position.distanceTo(bot.entity.position) < 24);
+        : bot.nearestEntity((e) => e.type !== "player" && e.name === a.target && e.position.distanceTo(bot.entity.position) < 24);
       if (!t) return { ok: false, detail: `no ${a.target || "monster"} nearby` };
       const won = await fight(t);
-      return { ok: won, detail: won ? `beat the ${t.name}` : `the ${t.name} got away` };
+      return { ok: won, detail: won ? `beat the ${t.name} (${fightHits} hits)` : `the ${t.name} got away after ${fightHits} hits` };
     }
     case "build": return await build(a.shape, a.block);
+    case "craft": {
+      if (a.item === "wooden_pickaxe" || a.item === "stone_pickaxe") return await ensurePickaxe(a.item, gen);
+      return await craft(a.item, a.count ?? 1);
+    }
     case "look": {
       const ent = playerEntity(a.player);
       if (!ent) return { ok: false, detail: "nobody to look at" };
@@ -256,7 +400,7 @@ async function act(a) {
     case "explore": {
       const r = 18 + Math.random() * 14, ang = Math.random() * Math.PI * 2;
       const p = bot.entity.position;
-      await bot.pathfinder.goto(new goals.GoalNearXZ(p.x + Math.cos(ang) * r, p.z + Math.sin(ang) * r, 3));
+      await withTimeout(bot.pathfinder.goto(new goals.GoalNearXZ(p.x + Math.cos(ang) * r, p.z + Math.sin(ang) * r, 3)), 40000, "exploring");
       return { ok: true, detail: "explored a bit" };
     }
     default: return { ok: false, detail: `unknown action ${a.type}` };
@@ -264,6 +408,8 @@ async function act(a) {
 }
 
 async function runAction(id, a) {
+  // a job pauses following/guarding; she goes back to it afterwards (unless told to stop)
+  const resume = ["follow", "guard", "stop"].includes(a.type) ? null : mode;
   if (a.type !== "stop" && a.type !== "follow" && a.type !== "guard" && a.type !== "look") stopAll();
   else if (a.type === "follow" || a.type === "guard") { try { bot.collectBlock.cancelTask(); } catch { /* */ } }
   busy = true;
@@ -275,12 +421,16 @@ async function runAction(id, a) {
     res = { ok: false, detail: String(e?.message ?? e).slice(0, 160) };
   } finally {
     busy = false;
+    if (resume && !mode && a.type !== "goto" && a.type !== "sleep") {
+      const ent = playerEntity(resume.player);
+      if (ent) { mode = resume; bot.pathfinder.setGoal(new goals.GoalFollow(ent, 2), true); }
+    }
     if (!mode) task = ""; else task = `${mode.type === "guard" ? "guarding" : "following"} ${mode.player}`;
   }
   send({ ev: "done", id, ok: res.ok, detail: res.detail, action: a });
   status();
 }
-const describe = (a) => [a.type, a.block, a.count, a.shape, a.target, a.player, a.kind, a.item].filter((x) => x !== undefined && x !== null && x !== "").join(" ");
+const describe = (a) => [a.type, a.block, a.item, a.count, a.shape, a.target, a.player, a.kind].filter((x) => x !== undefined && x !== null && x !== "").join(" ");
 
 // ---- connection ---------------------------------------------------------------------------
 function connect(o) {
@@ -297,7 +447,7 @@ function connect(o) {
     wasDay = isDay();
   });
   bot.on("spawn", () => { send({ ev: "spawn", first, version: bot.version }); if (!first) event("respawn", "back after dying", true); first = false; status(); });
-  bot.on("death", () => { stopAll(); event("death", lastHurtBy ? `killed, probably by a ${lastHurtBy}` : "died", true); });
+  bot.on("death", () => { const m = mode; stopAll(); mode = m; event("death", lastHurtBy ? `killed, probably by a ${lastHurtBy}` : "died", true); });
   bot.on("chat", (from, text) => { if (from !== bot.username) send({ ev: "chat", from, text }); });
   bot.on("whisper", (from, text) => { if (from !== bot.username) send({ ev: "chat", from, text, whisper: true }); });
   bot.on("playerJoined", (p) => { if (!first && p.username !== bot.username) event("joined", `${p.username} joined`, false); });
@@ -331,6 +481,13 @@ function connect(o) {
     const day = isDay();
     if (wasDay !== null && day !== wasDay) event(day ? "morning" : "night", day ? "the sun came up" : "it's getting dark, monsters will spawn", !day);
     wasDay = day;
+    if (mode && !busy && tick % 40 === 0) {   // re-aim at Tally (new entity after respawn or teleport)
+      const ent = playerEntity(mode.player);
+      const goal = bot.pathfinder.goal;
+      if (ent && (!goal || goal.entity !== ent)) bot.pathfinder.setGoal(new goals.GoalFollow(ent, 2), true);
+      if (!ent && !lostSaid) { lostSaid = true; event("lost", `can't see ${mode.player} anymore`, true); }
+      if (ent) lostSaid = false;
+    }
     if (mode?.type === "guard" && !busy) {
       const owner = bot.players[mode.player]?.entity;
       const threat = owner && nearestHostile(owner.position, 8);

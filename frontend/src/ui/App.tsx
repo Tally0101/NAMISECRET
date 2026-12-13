@@ -20,6 +20,8 @@ import { GameOverlay } from "./GameOverlay";
 import { GamePick } from "./GamePick";
 import { DeskButton } from "../desk/DeskButton";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
+import { Onboarding } from "../onboarding/Onboarding";
+import { ONBOARDED_KEY, ONBOARDING_VERSION, shouldAutoOpen } from "../onboarding/steps";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
 const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
@@ -46,6 +48,18 @@ export function App() {
   const [quality, setQuality] = useState<"high" | "low">(savedQuality());
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
+  // first-launch welcome (src/onboarding): opens by itself once for a new player, again from Settings
+  const [welcome, setWelcome] = useState(false);
+  const welcomeChecked = useRef(false);
+  useEffect(() => {
+    if (welcomeChecked.current || !nami.config) return;
+    welcomeChecked.current = true;
+    if (shouldAutoOpen(nami.config, localStorage)) setWelcome(true);
+  }, [nami.config]);
+  const closeWelcome = useCallback(() => {
+    localStorage.setItem(ONBOARDED_KEY, String(ONBOARDING_VERSION));   // finished or skipped: don't nag
+    setWelcome(false);
+  }, []);
   // game overlay: Nami in a small always-on-top window while Tally plays
   const [overlay, setOverlay] = useState<OverlayWindow | null>(null);
   const [overlaySize, setOverlaySize] = useState(savedOverlaySize());
@@ -283,6 +297,7 @@ export function App() {
             room={room}
             onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
+          <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>welcome tour</button>
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
       )}
@@ -298,6 +313,7 @@ export function App() {
           <StylePanel stage={stage.current} notice={(k, d, f) => void nami.notice(k, d, f)} onDecorating={() => {}} />
         </Drawer>
       )}
+      {welcome && <Onboarding nami={nami} onFace={() => stage.current?.setShot("face")} onClose={closeWelcome} />}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
           <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} />

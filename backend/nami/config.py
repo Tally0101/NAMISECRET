@@ -8,6 +8,7 @@ provider adapters; they are never returned by any API endpoint.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -76,6 +77,10 @@ class Settings(BaseModel):
     daily_limit_usd: float | None = 5.0
     monthly_limit_usd: float | None = 40.0
 
+    # The .env file keys are read from (and that the welcome screen saves keys to).
+    # None = next to data_dir (the repo root in a checkout).
+    env_path: Path | None = None
+
     host: str = "127.0.0.1"
     port: int = 8765
     # Phone companion server (off until switched on in the app; home network only)
@@ -102,14 +107,60 @@ def _env(name: str, default: str | None = None) -> str | None:
     return value if value not in (None, "") else default
 
 
+# Keys the player can paste in the app (welcome screen): provider -> .env name
+KEY_ENV = {"nvidia": "NVIDIA_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+_KEY_CHARS = re.compile(r"^[A-Za-z0-9_\-.]{16,256}$")
+
+
+class BadKeyError(ValueError):
+    """A pasted key that can't be right (wrong characters, too short): message is for the player."""
+
+
+def env_file_of(settings: Settings) -> Path:
+    return Path(settings.env_path) if settings.env_path else Path(settings.data_dir).parent / ".env"
+
+
+def _set_env_lines(path: Path, values: dict[str, str]) -> None:
+    """Replace or append KEY=VALUE lines, keeping every other line (comments too)."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    left = dict(values)
+    out = []
+    for raw in lines:
+        name = raw.split("=", 1)[0].strip() if "=" in raw and not raw.lstrip().startswith("#") else None
+        if name in left:
+            out.append(f"{name}={left.pop(name)}")
+        else:
+            out.append(raw)
+    out += [f"{k}={v}" for k, v in left.items()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def save_api_key(settings: Settings, provider: str, key: str) -> None:
+    """Store a key the player pasted in the app: in .env (git-ignored, read only by this module)
+    and in the running settings, and make that provider the chat brain. Never echoed back."""
+    if provider not in KEY_ENV:
+        raise BadKeyError(f"NAMI can't use a key for '{provider}'.")
+    key = key.strip()
+    if not _KEY_CHARS.match(key):
+        raise BadKeyError("That doesn't look like an API key. Copy the whole key and paste it again.")
+    _set_env_lines(env_file_of(settings), {KEY_ENV[provider]: key, "NAMI_CHAT_PROVIDER": provider})
+    setattr(settings, f"{provider}_api_key", key)
+    settings.chat_provider = provider
+
+
 def load_settings(env_file: Path | None = None) -> Settings:
-    load_dotenv(env_file or REPO_ROOT / ".env")
+    env_file = env_file or REPO_ROOT / ".env"
+    load_dotenv(env_file)
     s = Settings(
         openai_api_key=_env("OPENAI_API_KEY"),
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
         nvidia_api_key=_env("NVIDIA_API_KEY"),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         youtube_api_key=_env("YOUTUBE_API_KEY"),
+        env_path=env_file,
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
     )
     overrides = {

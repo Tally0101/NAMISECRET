@@ -9,8 +9,7 @@ export const HOSTILE = new Set(["zombie", "husk", "drowned", "zombie_villager", 
 export const BUILD_BLOCKS = ["_planks", "cobblestone", "dirt", "stone", "stone_bricks", "bricks", "sandstone",
   "_wool", "_concrete", "cobbled_deepslate", "glass", "_log", "netherrack", "end_stone", "blackstone"];
 
-const HEART = [   // bottom row first; x = block
-  "...x...",
+const HEART = [   // bottom row first; x = block (6 tall: she can reach the top from the ground)
   "...x...",
   "..xxx..",
   ".xxxxx.",
@@ -23,7 +22,7 @@ const HEART = [   // bottom row first; x = block
 export const SHAPES = {
   pillar: () => [0, 1, 2, 3, 4].map((y) => [0, y, 2]),
   wall: () => byRows([-2, -1, 0, 1, 2].flatMap((r) => [0, 1, 2].map((y) => [r, y, 2]))),
-  tower: () => byRows(ring(1, 2, 4).flatMap(([r, f]) => [0, 1, 2, 3, 4, 5].map((y) => [r, y, f]))),
+  tower: () => byRows(ring(1, 2, 4).flatMap(([r, f]) => [0, 1, 2, 3, 4].map((y) => [r, y, f]))),
   hut: () => {
     const walls = ring(2, 2, 6).flatMap(([r, f]) => [0, 1, 2].map((y) => [r, y, f]))
       .filter(([r, y, f]) => !(r === 0 && f === 2 && y < 2));          // doorway
@@ -59,7 +58,7 @@ export function shapeCells(shape, fwd) {
 }
 
 const ALIASES = {
-  wood: "_log", log: "_log", logs: "_log", tree: "_log", trees: "_log",
+  dirt: ["dirt", "grass_block", "grass"], wood: "_log", log: "_log", logs: "_log", tree: "_log", trees: "_log",
   planks: "_planks", plank: "_planks", cobble: "cobblestone", rocks: "stone", rock: "stone",
   diamond: ["diamond_ore", "deepslate_diamond_ore"], diamonds: ["diamond_ore", "deepslate_diamond_ore"],
   iron: ["iron_ore", "deepslate_iron_ore"], coal: ["coal_ore", "deepslate_coal_ore"],
