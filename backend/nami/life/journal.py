@@ -95,7 +95,7 @@ def template_entry(day: str, user_lines: int, games: bool, late: bool) -> str:
     else:
         parts.append("Tally dropped by to say hi today.")
     if games:
-        parts.append("We played games too, and I'm counting it as a great day either way.")
+        parts.append("Games came up too, obviously. Gamer duo things.")
     if late:
         parts.append("We stayed up way too late. Worth it.")
     parts.append("Same time tomorrow? ✨")
