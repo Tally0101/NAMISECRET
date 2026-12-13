@@ -1,22 +1,61 @@
 {
-  "$comment": "USD per 1M tokens. Used only for the debug panel's ESTIMATED cost. Verify against provider pricing pages before relying on it; prices change.",
+  "$comment": "USD per 1M tokens (per minute for *_per_min). Used for ESTIMATED costs and spending limits. Prices change: re-check the sources before relying on them.",
   "checked": "2026-12-13",
   "sources": [
-    "https://developers.openai.com/api/docs/pricing",
-    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini",
+    "https://developers.openai.com/api/docs/pricing (read 2026-12-13)",
+    "https://developers.openai.com/api/docs/models/all (read 2026-12-13)",
     "Anthropic model table (claude-api reference, cached 2026-11-03)"
   ],
   "models": {
     "gpt-realtime-2.1-mini": {
-      "text_in": 0.60, "text_cached_in": 0.06, "text_out": 2.40,
-      "audio_in": 10.00, "audio_cached_in": 0.30, "audio_out": 20.00
+      "text_in": 0.6,
+      "text_cached_in": 0.06,
+      "text_out": 2.4,
+      "audio_in": 10.0,
+      "audio_cached_in": 0.3,
+      "audio_out": 20.0
     },
     "gpt-realtime-2.1": {
-      "text_in": 4.00, "text_cached_in": 0.40, "text_out": 24.00,
-      "audio_in": 32.00, "audio_cached_in": 0.40, "audio_out": 64.00
+      "text_in": 4.0,
+      "text_cached_in": 0.4,
+      "text_out": 24.0,
+      "audio_in": 32.0,
+      "audio_cached_in": 0.4,
+      "audio_out": 64.0
     },
-    "claude-opus-5-5": {"text_in": 4.00, "text_cached_in": 0.20, "text_out": 20.00},
-    "claude-sonnet-5-5": {"text_in": 2.00, "text_cached_in": 0.10, "text_out": 10.00},
-    "claude-haiku-5-5": {"text_in": 0.10, "text_out": 0.50}
+    "claude-opus-5-5": {
+      "text_in": 4.0,
+      "text_cached_in": 0.2,
+      "text_out": 20.0
+    },
+    "claude-sonnet-5-5": {
+      "text_in": 2.0,
+      "text_cached_in": 0.1,
+      "text_out": 10.0
+    },
+    "claude-haiku-5-5": {
+      "text_in": 0.1,
+      "text_out": 0.5
+    },
+    "gpt-6.2-sol": {
+      "text_in": 2.0,
+      "text_cached_in": 0.1,
+      "text_out": 10.0
+    },
+    "gpt-6.3-astra": {
+      "text_in": 8.0,
+      "text_cached_in": 0.4,
+      "text_out": 40.0
+    },
+    "gpt-6.2-astra": {
+      "$note": "official pricing table was ambiguous for 6.2 Astra; these are the launch prices reported by third parties (Nov 2026)",
+      "text_in": 8.0,
+      "text_cached_in": 0.4,
+      "text_out": 40.0
+    },
+    "gpt-live-1.1": {
+      "active_per_min": 0.05,
+      "standby_per_min": 0.02
+    }
   }
 }

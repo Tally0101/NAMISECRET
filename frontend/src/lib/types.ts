@@ -32,7 +32,8 @@ export interface BackendConfig {
   realtime_available: boolean;
   realtime_model: string;
   realtime_voice: string;
-  personality: { name: string; version: string; fingerprint: string };
+  personality: { name: string; version: string; fingerprint: string; user_profile_loaded?: boolean; shared_memories?: number };
+  routes?: Record<string, { provider: string; model: string }>;
 }
 
 export interface Turn {

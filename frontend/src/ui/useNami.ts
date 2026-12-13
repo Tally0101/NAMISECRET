@@ -22,6 +22,7 @@ export interface DebugInfo {
   sessionCost: number;
   interruptions: number;
   expression: ExpressionEvent | null;
+  memoriesUsed: string[];
   errors: { at: number; message: string }[];
   log: string[];
 }
@@ -48,7 +49,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const [callStart, setCallStart] = useState<number | null>(null);
   const [devices, setDevices] = useState<{ input?: string; output?: string }>({});
   const [debug, setDebug] = useState<DebugInfo>({
-    provider: "", model: "", latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0,
+    provider: "", model: "", memoriesUsed: [], latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0,
     interruptions: 0, expression: null, errors: [], log: [],
   });
 
@@ -265,6 +266,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         latencies: [...d.latencies.slice(-29), Math.round(performance.now() - started)],
         tokensIn: d.tokensIn + r.usage.input_tokens, tokensOut: d.tokensOut + r.usage.output_tokens,
         sessionCost: r.session_cost_usd ?? d.sessionCost,
+        memoriesUsed: (r.memories_used ?? []).map((m) => m.text),
       }));
       speechRef.current.speak(r.reply, () => setPhase("speaking"), () => setPhase("idle"));
       if (!speechRef.current.supported) setPhase("idle");

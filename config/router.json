@@ -1,0 +1,39 @@
+{
+  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override.",
+  "routes": {
+    "chat": {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "why": "everyday model; cheaper than Astra; text chat replies with emotion+gesture"
+    },
+    "voice": {
+      "provider": "openai-realtime",
+      "model": "gpt-realtime-2.1-mini",
+      "why": "implemented WebRTC path; ~10x cheaper audio than gpt-realtime-2.1"
+    },
+    "gaming": {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "why": "placeholder until the gaming sprint (screen understanding, controller)"
+    },
+    "memory_extraction": {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "why": "pulls candidate memories from imports; every candidate still needs approval"
+    }
+  },
+  "candidates": {
+    "chat": [
+      "gpt-6.2-sol",
+      "gpt-6.3-astra",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
+      "claude-opus-5-5"
+    ],
+    "voice": [
+      "gpt-realtime-2.1-mini",
+      "gpt-realtime-2.1",
+      "gpt-live-1.1"
+    ]
+  }
+}

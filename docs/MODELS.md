@@ -1,0 +1,28 @@
+# Model check (2026-12-13)
+
+The migration spec asked us to check each model name before using it. Checked against
+OpenAI's own model list and pricing pages:
+
+| Spec name | Exact API id | Exists? | Price (per 1M tokens unless noted) | Used for |
+|---|---|---|---|---|
+| GPT-6.2 Sol | `gpt-6.2-sol` | ✅ listed as "go-to model for everyday work" | $2 in / $0.10 cached / $10 out | **Text chat (new default)**, gaming, memory extraction |
+| GPT-6.2 Astra | `gpt-6.2-astra` | ✅ listed under "more models": a reasoning model for coding and computer use. The current flagship is `gpt-6.3-astra` | Official table unclear; launch reports say $8 / $0.40 / $40 | Candidate only. Costs 4x Sol, and companion chat doesn't need it |
+| GPT-Live-1.1 | `gpt-live-1.1` | ✅ full-duplex voice model. It uses its own API (`client.live.create`, WebRTC SDP sent through our backend), not the Realtime API | $0.05/min active, $0.02/min standby | Candidate voice engine. Needs its own adapter (next step) |
+| GPT-Realtime-2.1 | `gpt-realtime-2.1` (and `gpt-realtime-2.1-mini`) | ✅ | 2.1: audio $32 / $64. Mini: audio $10 / $20 | **Voice calls now** (mini) |
+
+Also on the list: `gpt-6-luna` (cheapest), `gpt-5.4-mini`, `gpt-transcribe`, `gpt-live-transcribe`.
+
+## Rough cost per hour of voice
+
+- **gpt-live-1.1:** $3.00/h active, $1.20/h in standby, plus any backend-model tokens. The bill doesn't grow with conversation length.
+- **gpt-realtime-2.1-mini:** depends on how much is spoken and how long the context gets. Our earlier estimate was about $1–3/h. Long calls cost more because the history is re-read each turn, so watch the spend panel.
+
+## How to compare models
+
+`scripts/consistency_eval.py` runs the same scenarios through each configured chat model with
+the same `nami_core` prompt. It checks style rules (lowercase, short, no assistant-speak), that
+she doesn't invent memories, and that she stays honest about what she can perceive. Run it
+once API keys are in `.env`. It costs a few cents per model.
+
+Sources: developers.openai.com/api/docs/models/all, developers.openai.com/api/docs/pricing,
+developers.openai.com/api/docs/guides/live-conversations, openai.com/index/introducing-gpt-6-2-astra-sol.

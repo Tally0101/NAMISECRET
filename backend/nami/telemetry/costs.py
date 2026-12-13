@@ -34,7 +34,7 @@ class CostBook:
 
     def estimate(self, u: UsageReport) -> float | None:
         p = self.prices.get(u.model)
-        if p is None:
+        if p is None or "text_in" not in p:
             return None
         def rate(key: str, fallback: str) -> float:
             return float(p.get(key, p.get(fallback, 0.0)))
@@ -47,6 +47,14 @@ class CostBook:
             + u.audio_out * rate("audio_out", "text_out")
         )
         return round(total / 1_000_000, 6)
+
+
+    def per_minute(self, model: str, active_s: float, standby_s: float = 0.0) -> float | None:
+        """Cost of per-minute models (GPT-Live): active and standby seconds."""
+        p = self.prices.get(model)
+        if not p or "active_per_min" not in p:
+            return None
+        return round((active_s * p["active_per_min"] + standby_s * p.get("standby_per_min", 0.0)) / 60, 6)
 
 
 def realtime_usage_from_response_done(model: str, usage: dict) -> UsageReport:

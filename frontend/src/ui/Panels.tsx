@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, type MemoryRecord, type SpendTotals } from "../lib/api";
 import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
@@ -113,8 +113,9 @@ export function SettingsPanel(props: {
       </section>
       <section>
         <h3>Personality</h3>
-        <p className="hint">{c?.personality.name} v{c?.personality.version} ({c?.personality.fingerprint}). Edit <code>config/nami_personality.md</code>; it’s separate from the AI model.</p>
+        <p className="hint">{c?.personality.name} v{c?.personality.version} ({c?.personality.fingerprint}). Edit the files in <code>nami_core/</code>; she’s separate from the AI model.{c?.routes ? ` Models: chat ${c.routes.chat?.model}, voice ${c.routes.voice?.model}.` : ""}</p>
       </section>
+      <SpendPanel />
     </div>
   );
 }
@@ -126,7 +127,9 @@ export function MemoryPanel(props: { onChange?: () => void }) {
   useEffect(() => { void load(); }, []);
   return (
     <div className="memory">
-      <p className="hint">Sprint 1 keeps a local conversation log (SQLite, on this computer only). Structured long-term memory arrives in Sprint 3.</p>
+      <LongTermMemories />
+      <h3>conversation log</h3>
+      <p className="hint">Everything said, stored on this computer only (SQLite).</p>
       <div className="row">
         <a className="pill-btn" href={api.exportUrl()} download="nami-memory.json">export</a>
         <button className={`pill-btn ${armed ? "danger" : "ghost"}`} onClick={async () => {
@@ -170,7 +173,7 @@ export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: C
         <tr><th>animation</th><td>{props.phase} · {d.expression ? `${d.expression.emotion} ${d.expression.intensity.toFixed(2)} ${d.expression.gesture} (${d.expression.source})` : "—"}</td></tr>
         <tr><th>interruptions</th><td>{d.interruptions}</td></tr>
         <tr><th>render</th><td>{props.stats ? `${props.stats.fps} fps · px ${props.stats.pixelRatio} · ${props.stats.avatar}` : "—"}</td></tr>
-        <tr><th>retrieved memories</th><td>none (Sprint 3)</td></tr>
+        <tr><th>retrieved memories</th><td>{d.memoriesUsed.length ? d.memoriesUsed.join(" · ") : "none for the last reply"}</td></tr>
       </tbody></table>
       <WorldDebug stage={props.stage} />
       <h3>character state (simulated)</h3>
@@ -216,5 +219,68 @@ function WorldDebug({ stage }: { stage: Stage | null }) {
         ))}
       </div>
     </>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = { fact: "fact", inference: "guess", joke_or_fiction: "joke" };
+
+/** Long-term memories: what Nami may use. Pending ones need your OK first. */
+function LongTermMemories() {
+  const [items, setItems] = useState<MemoryRecord[]>([]);
+  const [draft, setDraft] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => api.memories().then((r) => setItems(r.memories.filter((m) => m.status !== "rejected"))).catch(() => {});
+  useEffect(() => { void load(); }, []);
+  const pending = items.filter((m) => m.status === "pending");
+  const approved = items.filter((m) => m.status === "approved");
+  const act = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); } catch (e) { setErr((e as Error).message); } void load(); };
+  const row = (m: MemoryRecord) => (
+    <li key={m.id} className={`mem ${m.status}`}>
+      <span className={`kind ${m.kind}`}>{KIND_LABEL[m.kind] ?? m.kind}</span>
+      <span className="txt" title={`${m.category} · from ${m.origin}${m.source ? ` (${m.source})` : ""} · used ${m.use_count}x`}>{m.text}</span>
+      {m.status === "pending" && <>
+        <button className="icon-btn small" aria-label="Approve" onClick={() => act(() => api.patchMemory(m.id, { status: "approved" }))}>✓</button>
+        <button className="icon-btn small" aria-label="Reject" onClick={() => act(() => api.patchMemory(m.id, { status: "rejected" }))}>✕</button>
+      </>}
+      {m.origin !== "core" && m.status === "approved" &&
+        <button className="icon-btn small" aria-label="Forget" onClick={() => act(() => api.deleteMemory(m.id))}>🗑</button>}
+    </li>
+  );
+  return (
+    <section className="ltm">
+      <h3>what nami remembers</h3>
+      <p className="hint">Only approved memories reach her. Hover a memory to see where it came from. Shared memories from your core file are edited in <code>nami_core/shared_memories.json</code>.</p>
+      {pending.length > 0 && <><h4>waiting for your ok ({pending.length})</h4><ul className="turns">{pending.map(row)}</ul></>}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) void act(async () => { await api.addMemory(draft.trim()); setDraft(""); }); }}>
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="tell her something to remember…" maxLength={1000} />
+        <button className="pill-btn" type="submit">add</button>
+      </form>
+      {err && <p className="hint error">{err}</p>}
+      <ul className="turns">{approved.slice().reverse().map(row)}</ul>
+    </section>
+  );
+}
+
+/** Estimated spend vs limits; editing a limit saves it on this computer. */
+export function SpendPanel() {
+  const [t, setT] = useState<SpendTotals | null>(null);
+  const [daily, setDaily] = useState("");
+  const [monthly, setMonthly] = useState("");
+  useEffect(() => {
+    api.spend().then((r) => { setT(r); setDaily(r.daily_limit_usd?.toString() ?? ""); setMonthly(r.monthly_limit_usd?.toString() ?? ""); }).catch(() => {});
+  }, []);
+  if (!t) return null;
+  const num = (v: string) => (v.trim() === "" ? null : Math.max(0, Number(v)));
+  return (
+    <section className="spend">
+      <h3>spending (estimated)</h3>
+      <p>today <b>${t.today_usd.toFixed(2)}</b> <span className={`st ${t.daily_status}`}>{t.daily_status}</span> · this month <b>${t.month_usd.toFixed(2)}</b> <span className={`st ${t.monthly_status}`}>{t.monthly_status}</span></p>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); api.setLimits(num(daily), num(monthly)).then(setT).catch(() => {}); }}>
+        <label>daily $<input value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="decimal" size={5} placeholder="none" /></label>
+        <label>monthly $<input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" size={5} placeholder="none" /></label>
+        <button className="pill-btn" type="submit">save limits</button>
+      </form>
+      <p className="hint">When a limit is reached, new calls and paid chat replies are refused until the next day or month. Check your provider's billing page for exact numbers.</p>
+    </section>
   );
 }

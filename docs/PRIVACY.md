@@ -41,3 +41,13 @@ and exports everything stored. Deleting the `data/` folder resets NAMI.
 - Memory records must keep provenance (user-said vs inferred vs roleplay),
   be viewable, correctable and deletable, and be exportable.
 - No dependency or guilt mechanics; no engagement-maximising notifications.
+
+## Long-term memories and spending (added 2026-12-13)
+
+- Memories are stored in `data/nami.sqlite3` (git-ignored, on this computer only). Each one records
+  where it came from and whether you approved it. Only approved memories are put in prompts,
+  and only into the prompt for that model call. Retrieval runs locally, with no embeddings
+  service, so nothing is sent anywhere just to index it.
+- Forget a memory from the Memory panel, or delete `data/nami.sqlite3` to wipe them all.
+  Shared memories from `nami_core/shared_memories.json` are edited in that file.
+- The spending ledger stores amounts, model names and session ids only, never message text.

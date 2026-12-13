@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- ChatGPT-migration groundwork. Checked the model ids against OpenAI's docs (docs/MODELS.md):
+  `gpt-6.2-sol` is now the default text-chat model, and voice stays on `gpt-realtime-2.1-mini`,
+  both chosen in `config/router.json`. Added a long-term memory store: approved-only,
+  provenance on every record, local keyword retrieval before each reply, and approve, reject
+  and forget in the Memory panel. Added a spending monitor with daily and monthly limits that
+  refuses paid calls once a limit is reached. Added `scripts/consistency_eval.py` for
+  side-by-side model checks.
 - v3 Sprint 1, character expression. Added a central character-state manager (validated
   actions and consistency rules; outfit, location and modes are saved via `/api/world`).
   Added layered body language: 10 gestures (wave, shrug, facepalm, think, cheer, explain,

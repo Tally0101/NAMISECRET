@@ -43,6 +43,18 @@ const post = <T>(path: string, body: unknown) =>
 const put = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "PUT", body: JSON.stringify(body) });
 
+export interface MemoryRecord {
+  id: string; text: string; category: string; kind: "fact" | "inference" | "joke_or_fiction";
+  origin: "core" | "import" | "conversation" | "user"; source: string;
+  status: "approved" | "pending" | "rejected"; created_at: number; use_count: number;
+}
+
+export interface SpendTotals {
+  today_usd: number; month_usd: number;
+  daily_limit_usd: number | null; monthly_limit_usd: number | null;
+  daily_status: string; monthly_status: string;
+}
+
 export interface RealtimeSessionInfo {
   session_id: string;
   client_secret: string;
@@ -62,6 +74,7 @@ export interface ChatReply {
   usage: { input_tokens: number; output_tokens: number };
   cost_usd: number | null;
   session_cost_usd: number | null;
+  memories_used?: { id: string; text: string; kind: string }[];
 }
 
 export const api = {
@@ -84,6 +97,14 @@ export const api = {
   state: () => call<{ state: CharacterState; mood: string }>("/api/state"),
   resetState: () => post<{ state: CharacterState }>("/api/state/reset", {}),
   world: () => call<PersistentWorld>("/api/world"),
+  memories: (status?: string) => call<{ memories: MemoryRecord[] }>(`/api/memories${status ? `?status=${status}` : ""}`),
+  addMemory: (text: string, category = "general", kind = "fact") =>
+    post<{ memory: MemoryRecord; created: boolean }>("/api/memories", { text, category, kind }),
+  patchMemory: (id: string, patch: Partial<Pick<MemoryRecord, "text" | "category" | "kind" | "status">>) =>
+    call<{ memory: MemoryRecord }>(`/api/memories/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteMemory: (id: string) => call<{ deleted: string }>(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  spend: () => call<SpendTotals>("/api/spend"),
+  setLimits: (daily_usd: number | null, monthly_usd: number | null) => post<SpendTotals>("/api/spend/limits", { daily_usd, monthly_usd }),
   saveWorld: (w: PersistentWorld) => put<PersistentWorld>("/api/world", w),
   turns: () => call<{ turns: Turn[] }>("/api/memory/turns"),
   deleteTurn: (id: number) => call<unknown>(`/api/memory/turns/${id}`, { method: "DELETE" }),

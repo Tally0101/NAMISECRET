@@ -113,7 +113,7 @@ def test_core_cache_reloads_on_edit_and_keeps_last_good(core_dir: Path):
 
 def test_voice_config(core_dir: Path):
     vc = read_voice_config(core_dir)
-    assert vc.voice and vc.realtime_model and vc.turn_detection in ("semantic_vad", "server_vad")
+    assert vc.voice and vc.turn_detection in ("semantic_vad", "server_vad")
 
 
 def test_instructions_are_model_independent_and_include_mode(core_dir: Path):

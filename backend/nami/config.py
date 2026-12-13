@@ -48,10 +48,15 @@ class Settings(BaseModel):
     # Nami's character: identity, behavior, profile, memories (see nami_core/README.md)
     core_dir: Path = Field(default=REPO_ROOT / "nami_core")
     state_defaults_path: Path = Field(default=REPO_ROOT / "nami_core" / "character_state.json")
+    router_path: Path = Field(default=REPO_ROOT / "config" / "router.json")
     pricing_path: Path = Field(default=REPO_ROOT / "config" / "pricing.json")
     data_dir: Path = Field(default=REPO_ROOT / "data")
     avatars_dir: Path = Field(default=REPO_ROOT / "assets" / "avatars")
     frontend_dist: Path = Field(default=REPO_ROOT / "frontend" / "dist")
+
+    # Spending limits (estimated USD). None = no limit. "off" in .env disables one.
+    daily_limit_usd: float | None = 5.0
+    monthly_limit_usd: float | None = 40.0
 
     host: str = "127.0.0.1"
     port: int = 8765
@@ -93,6 +98,23 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
     }
+    # Model choices come from config/router.json unless .env overrides them.
+    from .intelligence.router import (
+        Router,  # local import: avoid a cycle at import time
+    )
+
+    router = Router.load(s.router_path)
+    chat = router.route("chat")
+    if chat.provider == "openai" and overrides["openai_chat_model"] is None:
+        overrides["openai_chat_model"] = chat.model
+    if chat.provider == "anthropic" and overrides["anthropic_model"] is None:
+        overrides["anthropic_model"] = chat.model
+    if overrides["chat_provider"] is None and chat.provider in ("openai", "anthropic"):
+        overrides["chat_provider"] = chat.provider
+    voice = router.route("voice")
+    if voice.provider == "openai-realtime" and overrides["realtime_model"] is None:
+        overrides["realtime_model"] = voice.model
+
     # Voice defaults come from nami_core/voice_config.json unless .env overrides them.
     from .personality.core import (
         read_voice_config,  # local import: avoid a cycle at import time
@@ -103,12 +125,19 @@ def load_settings(env_file: Path | None = None) -> Settings:
                        ("realtime_vad", vc.turn_detection)):
         if overrides[key] is None and value:
             overrides[key] = value
+    for key, env in (("daily_limit_usd", "NAMI_DAILY_LIMIT_USD"), ("monthly_limit_usd", "NAMI_MONTHLY_LIMIT_USD")):
+        raw = _env(env)
+        if raw is not None:
+            overrides[key] = "off" if raw.strip().lower() in ("off", "none", "no") else float(raw)
     s = s.model_copy(update={k: v for k, v in overrides.items() if v is not None})
+    for key in ("daily_limit_usd", "monthly_limit_usd"):
+        if getattr(s, key) == "off":
+            setattr(s, key, None)
     s.data_dir = Path(s.data_dir)
     s.port = int(s.port)
     if s.chat_provider not in s.available_providers:
         # Requested provider has no key: fall back to the best available one.
         s.chat_provider = next(
-            (p for p in ("anthropic", "openai") if p in s.available_providers), "mock"
+            (p for p in ("openai", "anthropic") if p in s.available_providers), "mock"
         )
     return s

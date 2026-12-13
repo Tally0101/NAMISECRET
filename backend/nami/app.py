@@ -5,6 +5,7 @@ Run: `uv run python -m nami` from backend/ (see README).
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from pathlib import Path
@@ -23,8 +24,11 @@ from .intelligence.providers import (
     ProviderError,
     make_provider,
 )
+from .intelligence.router import Router
 from .memory import ConversationStore
+from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
+from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
 from .world import WorldState, load_world, save_world
@@ -60,6 +64,24 @@ class TextIn(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
 
 
+class MemoryIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    category: str = "general"
+    kind: str = "fact"
+
+
+class MemoryPatch(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=1000)
+    category: str | None = None
+    kind: str | None = None
+    status: str | None = None
+
+
+class LimitsIn(BaseModel):
+    daily_usd: float | None = Field(default=None, ge=0, le=10_000)
+    monthly_usd: float | None = Field(default=None, ge=0, le=100_000)
+
+
 class ConfigIn(BaseModel):
     chat_provider: str
 
@@ -73,11 +95,31 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
+    memories = MemoryStore(settings.data_dir / "nami.sqlite3")
+    synced = {"fingerprint": None}
+
+    def current_core():
+        """Core files (hot-reloaded); keeps the memory table in step with shared_memories.json."""
+        nc = core.get()
+        if synced["fingerprint"] != nc.personality.fingerprint:
+            memories.sync_core(nc.memories)
+            synced["fingerprint"] = nc.personality.fingerprint
+        return nc
+
+    current_core()
     state_cfg = StateConfig.load(settings.state_defaults_path)
     state_path = settings.data_dir / "character_state.runtime.json"
     state = CharacterState.load(state_cfg, state_path)
     store = ConversationStore(settings.data_dir / "nami.sqlite3")
     costs = CostBook.load(settings.pricing_path)
+    limits_path = settings.data_dir / "limits.json"
+    limits = Limits(daily_usd=settings.daily_limit_usd, monthly_usd=settings.monthly_limit_usd)
+    try:  # limits changed in the app win over .env defaults
+        saved = json.loads(limits_path.read_text(encoding="utf-8"))
+        limits.daily_usd, limits.monthly_usd = saved.get("daily_usd"), saved.get("monthly_usd")
+    except (OSError, ValueError):
+        pass
+    ledger = SpendLedger(settings.data_dir / "nami.sqlite3", limits)
     realtime = realtime or RealtimeSessionFactory(
         settings.openai_api_key, settings.realtime_model, settings.realtime_voice,
         settings.realtime_vad,
@@ -91,17 +133,24 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.settings = settings
     app.state.store = store
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
-                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type"])
+                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
         # Block other websites from driving the local API (it can mint paid sessions).
         origin = request.headers.get("origin")
-        if request.method in ("POST", "PUT", "DELETE") and origin:
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and origin:
             own = f"http://{request.headers.get('host', '')}"
             if origin != own and origin not in ALLOWED_ORIGINS:
                 return JSONResponse({"detail": "origin not allowed"}, status_code=403)
         return await call_next(request)
+
+    def budget_check() -> None:
+        try:
+            ledger.check()
+        except BudgetExceeded as e:
+            raise HTTPException(429, detail={"budget": True, "scope": e.scope, "message": str(e) +
+                                             ". Raise the limit in Settings or wait for the next day/month."}) from e
 
     def provider_error(e: ProviderError) -> HTTPException:
         return HTTPException(status_code=503 if e.retryable else 502,
@@ -124,6 +173,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "realtime_available": settings.realtime_available,
             "realtime_model": settings.realtime_model,
             "realtime_voice": settings.realtime_voice,
+            "routes": Router.load(settings.router_path).describe(),
             "personality": {"name": nc.personality.name, "version": nc.personality.version,
                             "fingerprint": nc.personality.fingerprint,
                             # counts only: personal details never leave the backend
@@ -146,7 +196,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def realtime_session(body: SessionIn):
         if not settings.realtime_available:
             raise HTTPException(400, "Voice calls need OPENAI_API_KEY in .env")
-        instructions = build_instructions(core.get().personality, mode="voice", mood=state.mood_summary())
+        budget_check()
+        recent = sorted((m for m in memories.list(status="approved") if m.origin != "core"),
+                        key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
+        instructions = build_instructions(current_core().personality, mode="voice", mood=state.mood_summary(),
+                                          memories=format_for_prompt(recent))
         try:
             s = await realtime.create(instructions)
         except ProviderError as e:
@@ -159,11 +213,15 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.post("/api/chat")
     async def chat(body: ChatIn):
         p = holder["provider"]
+        if p.name != "mock":
+            budget_check()
         history = [ChatMessage(t.role, t.text)
                    for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
         history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
-        instructions = build_instructions(core.get().personality, mode="text", mood=state.mood_summary())
+        used = memories.retrieve(body.text)
+        instructions = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
+                                          memories=format_for_prompt(used))
         try:
             result = await p.respond(instructions, history)
         except ProviderError as e:
@@ -181,6 +239,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             text_out=result.usage.output_tokens))
         if cost:
             session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + cost
+        ledger.record(cost, kind="chat", model=result.model, session_id=body.session_id)
         return {
             "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
             "provider": result.provider, "model": result.model,
@@ -188,6 +247,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "usage": {"input_tokens": result.usage.input_tokens,
                       "output_tokens": result.usage.output_tokens},
             "cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
+            "memories_used": [{"id": m.id, "text": m.text, "kind": m.kind} for m in used],
         }
 
     # -- voice turn logging + expression -------------------------------------
@@ -216,7 +276,55 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         cost = costs.estimate(report)
         if cost:
             session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + cost
-        return {"cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id)}
+        ledger.record(cost, kind="voice", model=body.model, session_id=body.session_id)
+        return {"cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
+                "spend": ledger.totals()}
+
+    # -- long-term memories (approved facts, jokes, preferences) -------------
+    @app.get("/api/memories")
+    async def list_memories(status: str | None = None):
+        return {"memories": [m.to_dict() for m in memories.list(status=status)]}
+
+    @app.post("/api/memories")
+    async def add_memory(body: MemoryIn):
+        # Typed by the user in the memory panel: approved straight away.
+        try:
+            m, created = memories.add(body.text, category=body.category, kind=body.kind,
+                                      origin="user", source="typed in the memory panel", status="approved")
+        except MemoryError_ as e:
+            raise HTTPException(422, str(e)) from e
+        return {"memory": m.to_dict(), "created": created}
+
+    @app.patch("/api/memories/{mem_id}")
+    async def edit_memory(mem_id: str, body: MemoryPatch):
+        try:
+            m = memories.update(mem_id, **body.model_dump())
+        except KeyError as e:
+            raise HTTPException(404, "no such memory") from e
+        except MemoryError_ as e:
+            raise HTTPException(422, str(e)) from e
+        return {"memory": m.to_dict()}
+
+    @app.delete("/api/memories/{mem_id}")
+    async def delete_memory(mem_id: str):
+        if mem_id.startswith("core_"):
+            raise HTTPException(409, "This one comes from nami_core/shared_memories.json: remove it there.")
+        if not memories.delete(mem_id):
+            raise HTTPException(404, "no such memory")
+        return {"deleted": mem_id}
+
+    # -- spending monitor ----------------------------------------------------
+    @app.get("/api/spend")
+    async def get_spend():
+        return ledger.totals()
+
+    @app.post("/api/spend/limits")
+    async def set_limits(body: LimitsIn):
+        ledger.limits.daily_usd = body.daily_usd
+        ledger.limits.monthly_usd = body.monthly_usd
+        limits_path.parent.mkdir(parents=True, exist_ok=True)
+        limits_path.write_text(json.dumps(body.model_dump()), encoding="utf-8")
+        return ledger.totals()
 
     # -- character state ---------------------------------------------------
     @app.get("/api/state")

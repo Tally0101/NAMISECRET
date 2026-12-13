@@ -1,6 +1,5 @@
 {
-  "$comment": "Voice delivery for realtime calls. NAMI_REALTIME_MODEL / NAMI_REALTIME_VOICE / NAMI_REALTIME_VAD in .env override these. Voice ids: see docs/API_PROVIDERS.md.",
-  "realtime_model": "gpt-realtime-2.1-mini",
+  "$comment": "Voice delivery for calls. The voice MODEL is picked in config/router.json. NAMI_REALTIME_VOICE / NAMI_REALTIME_VAD in .env override these.",
   "voice": "marin",
   "turn_detection": "semantic_vad",
   "delivery": "relaxed, expressive, playful and confident; quick when excited, softer when serious; natural laughter now and then"
