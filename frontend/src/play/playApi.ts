@@ -1,5 +1,5 @@
 /** Backend calls for the play-together features (backend/nami/play/routes.py). */
-import { api, call, post, put } from "../lib/api";
+import { API_BASE, api, call, post, put } from "../lib/api";
 import type { ExpressionEvent } from "../lib/types";
 import type { Question } from "./games/quiz";
 
@@ -35,7 +35,7 @@ export const playApi = {
     post<PlayStatsView & Unlocked>("/api/play/stats/game", { game, result, seconds: Math.max(0, Math.min(seconds, 86_400)) }),
   bump: (key: "watch_seconds" | "clips_made" | "cohost_sessions", n = 1) => post<Unlocked>("/api/play/stats/bump", { key, n }),
   clips: () => call<{ folder: string; mp4: boolean; clips: ClipInfo[] }>("/api/clips"),
-  clipUrl: (name: string) => `/api/clips/file/${encodeURIComponent(name)}`,
+  clipUrl: (name: string) => `${API_BASE}/api/clips/file/${encodeURIComponent(name)}`,
   openClips: () => post<{ opened: boolean; folder: string }>("/api/clips/open-folder", {}),
   trivia: (topic: string, fresh = false) => post<{ topic: string; source: string; questions: Question[] }>("/api/play/trivia", { topic, fresh }),
   knowme: () => post<{ questions: Question[]; reason?: string }>("/api/play/knowme", {}),

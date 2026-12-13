@@ -94,17 +94,29 @@ export class Stage {
   private sinceFrame = 0;
   private overlayShot: Shot | null = null;
 
-  constructor(private host: HTMLElement) {
+  /** Transparent stage (OBS co-host overlay): no room, no background, see-through canvas. */
+  readonly transparent: boolean;
+  /** The 3D canvas (the clip recorder captures it). */
+  get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
+
+  constructor(private host: HTMLElement, opts: { transparent?: boolean } = {}) {
+    this.transparent = !!opts.transparent;
+    if (this.transparent) this.quality = "low";   // bloom/post-processing would paint over the alpha
     this.homeHost = host;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default" });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default", alpha: this.transparent });
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x1a0f2e);
-    this.scene.fog = new THREE.Fog(0x1a0f2e, 4.5, 9);
+    this.scene.background = this.transparent ? null : new THREE.Color(0x1a0f2e);
+    this.scene.fog = this.transparent ? null : new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom(this.quality);
+    // overlay: keep the room's lights (she'd be unlit without them), hide everything you'd see
+    if (this.transparent) this.room.group.traverse((o) => {
+      const x = o as THREE.Mesh & { isSprite?: boolean; isPoints?: boolean; isLine?: boolean };
+      if (x.isMesh || x.isSprite || x.isPoints || x.isLine) o.visible = false;
+    });
     this.scene.add(this.room.group);
     this.scene.add(this.mover);
     // soft contact shadow under her feet (moves with her)
@@ -132,7 +144,7 @@ export class Stage {
     document.addEventListener("visibilitychange", this.onVisibility);
     this.loop();
     const saved = savedRoom();
-    if (saved !== BUILTIN_ROOM) void this.setRoom(saved, false);
+    if (saved !== BUILTIN_ROOM && !this.transparent) void this.setRoom(saved, false);
   }
 
   private onVisibility = () => {

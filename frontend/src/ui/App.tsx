@@ -3,13 +3,14 @@ import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { useNami } from "./useNami";
+import { PlayLayer } from "../play/PlayLayer";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | null;
+type Panel = "chat" | "settings" | "memory" | "play" | null;
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -202,6 +203,7 @@ export function App() {
           title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
         <span className="sep" />
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
+        <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title="Play together: mini-games, clips, watch party, stream co-host, trophies">✨</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
@@ -225,6 +227,7 @@ export function App() {
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
       )}
+      <PlayLayer nami={nami} stage={stage.current} open={panel === "play"} onClose={() => setPanel(null)} />
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
