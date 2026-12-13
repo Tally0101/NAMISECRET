@@ -99,3 +99,15 @@ Sprint 4.
 - Vision calls reuse the shapes checked above (NVIDIA image_url data URLs with thinking off;
   OpenAI Responses input_image with detail "low" + json_schema). Not live-tested here (NVIDIA
   host blocked from the cloud container); verified with a fake looker in headless Chromium.
+
+## 2026-12-13: Minecraft
+- npm registry: mineflayer 4.39.1 (MIT, node >=22; lib/version.js testedVersions 1.8.8-26.1),
+  mineflayer-pathfinder 2.4.5, mineflayer-collectblock 1.6.0, prismarine-item, vec3 (MIT).
+- Modrinth "OfflineLAN": Open to LAN has online mode on (players must authenticate); the mod adds
+  a toggle (Fabric, 1.14-26.4). So an offline bot can't join a vanilla LAN world.
+- minecraft.wiki Version_manifest.json + Client.json: piston-meta.mojang.com/mc/game/version_manifest_v2.json,
+  versions[].url -> downloads.server.{sha1,url}, javaVersion.majorVersion. Mojang hosts are blocked
+  from the cloud container, so the server script wasn't run here.
+- Tested with flying-squid 1.12.0 (Node test server, 1.20.4): join, chat both ways, emotes,
+  failure handling. flying-squid doesn't send other players' entities or valid dig sounds, so
+  following, mining, fighting and building are NOT verified in a real world yet.

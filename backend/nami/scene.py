@@ -42,11 +42,14 @@ class Shot(str, Enum):
 class Game(str, Enum):
     rally = "rally"        # Neon Rally: original paddle-and-ball versus game, Tally vs Nami
     console = "console"    # the emulator game Tally set up in the Play panel (e.g. FF7); Nami plays, Tally watches
+    minecraft = "minecraft"  # Minecraft Java: Nami joins Tally's world as a real player (Play panel)
 
 
 GAME_LABELS = {Game.rally: "Neon Rally (a paddle-and-ball versus game on screen)",
                Game.console: "the console game Tally set up in the emulator (like FF7): "
-                             "you hold the controller and play while Tally watches"}
+                             "you hold the controller and play while Tally watches",
+               Game.minecraft: "Minecraft with Tally: you join their world as a real player (opens the "
+                               "Minecraft panel; Tally presses Join if you're not in yet)"}
 
 
 class ActionType(str, Enum):
@@ -130,7 +133,7 @@ REALTIME_TOOLS: list[dict] = [
      "parameters": {"type": "object", "properties": {"target": {"type": "string",
                     "enum": [s.value for s in Shot] + [p.value for p in Place]}}, "required": ["target"]}},
     {"type": "function", "name": "play_game",
-     "description": "Start a game. rally: Neon Rally, Tally vs you. console: the emulator game Tally set up (like FF7); you play it while Tally watches. Only say it started after the result says ok.",
+     "description": "Start a game. rally: Neon Rally, Tally vs you. console: the emulator game Tally set up (like FF7); you play it while Tally watches. minecraft: join Tally's Minecraft world. Only say it started after the result says ok.",
      "parameters": {"type": "object", "properties": {"game": {"type": "string", "enum": [g.value for g in Game]}},
                     "required": ["game"]}},
     {"type": "function", "name": "sit",
@@ -140,6 +143,9 @@ REALTIME_TOOLS: list[dict] = [
     {"type": "function", "name": "stand_up",
      "description": "Stand up from where you're sitting.",
      "parameters": {"type": "object", "properties": {}}},
+    {"type": "function", "name": "minecraft",
+     "description": "While you're in Tally's Minecraft world: do something there (follow, guard, mine, fight, build, dance...). Pass what Tally asked in plain words; your in-game self picks the move and types your line in game chat. Only say it worked after a result says so.",
+     "parameters": {"type": "object", "properties": {"request": {"type": "string"}}, "required": ["request"]}},
     {"type": "function", "name": "tour",
      "description": "Walk around the room showing each spot on your webcam, then come back.",
      "parameters": {"type": "object", "properties": {}}},

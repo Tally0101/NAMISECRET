@@ -274,3 +274,6 @@ html.ov-doc, html.ov-doc body { margin: 0; height: 100%; overflow: hidden; backg
   padding: 18px 22px; border-radius: 16px; background: rgba(10,6,24,.8); border: 1px solid rgba(255,255,255,.15);
 }
 .overlay-away .hint { font-size: 13px; opacity: .75; }
+.console-body .row.wrap { flex-wrap: wrap; }
+.feed li.chat { color: #b8f7c8; opacity: .95; }
+.feed li.action { font-family: monospace; font-size: 12px; color: #7df9ff; }

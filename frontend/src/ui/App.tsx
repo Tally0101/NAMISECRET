@@ -7,6 +7,7 @@ import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
+import { MinecraftPanel } from "../games/MinecraftPanel";
 
 type Panel = "chat" | "settings" | "memory" | null;
 
@@ -92,6 +93,7 @@ export function App() {
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
 
+  const mcPlaying = nami.mcView?.phase === "playing";
   const gameView = !!nami.gamer && ["launching", "running", "paused", "asking"].includes(nami.gamer.status);
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const statusText =
@@ -135,6 +137,11 @@ export function App() {
           ) : (
             <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
           )}
+          {mcPlaying && (
+            <span className="indicator on" title="Nami is in your Minecraft world as a player. Leave from the Minecraft panel (🕹).">
+              ⛏ in Minecraft
+            </span>
+          )}
           {gameView && (
             <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
               🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
@@ -153,7 +160,10 @@ export function App() {
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
       {nami.game === "console" && (
-        <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} />
+        <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} onSwitch={() => nami.setGame("minecraft")} />
+      )}
+      {nami.game === "minecraft" && (
+        <MinecraftPanel view={nami.mcView} onView={nami.setMcView} onClose={nami.closeGame} onSwitch={() => nami.setGame("console")} />
       )}
       {nami.game === "rally" && (
         <RallyGame onReact={nami.onGameReact} onScore={nami.onGameScore} onEnd={nami.onGameEnd} onClose={nami.closeGame} />
@@ -184,9 +194,10 @@ export function App() {
         <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>
         <button className={`round-btn ${nami.game === "rally" ? "active" : ""}`} title="Play Neon Rally with Nami"
           onClick={() => (nami.game === "rally" ? nami.closeGame() : (nami.setGame("rally"), stage.current?.setShot("face")))}>🎮</button>
-        <button className={`round-btn ${nami.game === "console" ? "active" : gameView ? "playing" : ""}`}
-          title="Let Nami play a console game in your emulator while you watch"
-          onClick={() => (nami.game === "console" ? nami.closeGame() : nami.setGame("console"))}>🕹</button>
+        <button className={`round-btn ${nami.game === "console" || nami.game === "minecraft" ? "active" : gameView || mcPlaying ? "playing" : ""}`}
+          title="Play together: Minecraft with Nami, or let her play a console game while you watch"
+          onClick={() => (nami.game === "console" || nami.game === "minecraft" ? nami.closeGame()
+            : nami.setGame(mcPlaying || !gameView ? "minecraft" : "console"))}>🕹</button>
         <button className={`round-btn ${overlay ? "active" : ""}`} onClick={() => void openOverlay()}
           title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
         <span className="sep" />
