@@ -1,7 +1,9 @@
 /**
  * Three.js stage: renderer, camera, room, avatar and the frame loop.
- * Tuned for integrated GPUs: capped pixel ratio that adapts to frame time,
- * no shadows, no post-processing, rendering paused while the window is hidden.
+ * Tuned for integrated GPUs: capped pixel ratio that adapts to frame time and
+ * rendering paused while the window is hidden. Room graphics have two levels:
+ * "high" adds one soft shadow map and a bloom pass on the neon; "low" has
+ * neither (and is chosen automatically if "high" can't keep up).
  */
 import * as THREE from "three";
 import type { MouthShape } from "../audio/lipsync";
@@ -11,8 +13,25 @@ import { CharacterStore } from "../state/characterStore";
 import type { IdleClip } from "./body";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
-import type { AvatarRig } from "./rig";
-import { buildRoom, type Room } from "./room";
+import { disposeTree, type AvatarRig } from "./rig";
+import { loadCustomRoom } from "./customRoom";
+import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+
+const QUALITY_KEY = "nami.graphics";
+const ROOM_KEY = "nami.room";
+/** The built-in neon bedroom; other names are folders in assets/rooms. */
+export const BUILTIN_ROOM = "neon";
+export function savedRoom(): string {
+  try { return localStorage.getItem(ROOM_KEY) || BUILTIN_ROOM; } catch { return BUILTIN_ROOM; }
+}
+export function savedQuality(): RoomQuality {
+  try { return localStorage.getItem(QUALITY_KEY) === "low" ? "low" : "high"; } catch { return "high"; }
+}
 import { loadVrm, type VrmAvatar } from "./vrmAvatar";
 import { mergeWalk, PLACES, SPOTS, Walker, walkPose, yawToward, type Place } from "./locomotion";
 import { SHOTS, Webcam, type Shot } from "./webcam";
@@ -22,7 +41,7 @@ export interface SceneAction { type: "walk_to" | "camera" | "tour" | "none"; tar
 export interface SceneResult { ok: boolean; detail: string }
 export interface SceneUpdate { location?: Place; camera?: Shot; walking?: boolean }
 
-export interface StageStats { fps: number; pixelRatio: number; avatar: string }
+export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean }
 
 export class Stage {
   readonly director = new AnimationDirector();
@@ -51,7 +70,15 @@ export class Stage {
   mouthSource: (dt: number) => MouthShape = () => CLOSED;
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
-  stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural" };
+  stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", autoLowered: false };
+  private quality: RoomQuality = savedQuality();
+  private composer: EffectComposer | null = null;
+  private envMap: THREE.Texture | null = null;
+  private slowChecks = 0;
+  /** Drop to "low" automatically when "high" is too slow (tests turn this off). */
+  autoQuality = true;
+  private roomName = BUILTIN_ROOM;
+  private roomToken = 0;
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default" });
@@ -62,9 +89,17 @@ export class Stage {
 
     this.scene.background = new THREE.Color(0x1a0f2e);
     this.scene.fog = new THREE.Fog(0x1a0f2e, 4.5, 9);
-    this.room = buildRoom();
+    this.room = buildRoom(this.quality);
     this.scene.add(this.room.group);
     this.scene.add(this.mover);
+    // soft contact shadow under her feet (moves with her)
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5),
+      new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.6, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.012;
+    blob.renderOrder = 2;
+    this.mover.add(blob);
+    this.applyQuality();
     this.webcam = new Webcam(this.camera);
     this.avatar = new ProceduralAvatar();
     this.mover.add(this.avatar.root);
@@ -81,6 +116,8 @@ export class Stage {
     this.resize();
     document.addEventListener("visibilitychange", this.onVisibility);
     this.loop();
+    const saved = savedRoom();
+    if (saved !== BUILTIN_ROOM) void this.setRoom(saved, false);
   }
 
   private onVisibility = () => {
@@ -91,6 +128,8 @@ export class Stage {
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(this.pixelRatio);
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     // Portrait windows need a wider view to keep the head in frame.
     this.webcam.portrait = w / h < 1;
@@ -142,6 +181,10 @@ export class Stage {
   async perform(action: SceneAction): Promise<SceneResult> {
     const token = ++this.actionToken;
     const t = action.target;
+    // Extra rooms have no walking map: she stays put and only the basic webcam shots work.
+    if (this.roomName !== BUILTIN_ROOM && (action.type === "walk_to" || action.type === "tour" ||
+        (action.type === "camera" && (PLACES as string[]).includes(t))))
+      return { ok: false, detail: "can't walk around or aim at spots in this room yet (only in the neon bedroom); face, full body, room and follow shots work" };
     if (action.type === "camera") {
       if (!(SHOTS as string[]).includes(t)) return { ok: false, detail: `unknown camera target ${t}` };
       this.setShot(t as Shot);
@@ -179,6 +222,7 @@ export class Stage {
     this.avatar.dispose();
     this.avatar = next;
     this.mover.add(next.root);
+    this.castAvatarShadow();
     this.stats.avatar = next.mouth ? "vrm + 3D mouth" : "vrm";
     this.frameCamera();
   }
@@ -196,6 +240,8 @@ export class Stage {
       perform: (a: SceneAction) => this.perform(a),
       walker: this.walker,
       webcam: this.webcam,
+      room: this.room,
+      THREE,
     };
   }
 
@@ -204,6 +250,7 @@ export class Stage {
     this.avatar.dispose();
     this.avatar = new ProceduralAvatar();
     this.mover.add(this.avatar.root);
+    this.castAvatarShadow();
     this.stats.avatar = "procedural";
     this.frameCamera();
   }
@@ -225,7 +272,8 @@ export class Stage {
     this.avatar.focusPoint(this.focus);
     this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
     this.room.update(t);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
     this.adapt(dt, t);
   };
 
@@ -239,6 +287,10 @@ export class Stage {
     let next = this.pixelRatio;
     if (this.frameMs > 30 && this.pixelRatio > 0.6) next = Math.max(0.6, this.pixelRatio - 0.25);
     else if (this.frameMs < 14 && this.pixelRatio < Math.min(window.devicePixelRatio || 1, 1.5)) next = this.pixelRatio + 0.25;
+    // "high" still too slow at the lowest resolution: drop to "low" for this session
+    if (this.autoQuality && this.quality === "high" && this.frameMs > 40 && this.pixelRatio <= 0.6) {
+      if (++this.slowChecks >= 2) { this.stats.autoLowered = true; this.setQuality("low", false); return; }
+    } else this.slowChecks = 0;
     if (next !== this.pixelRatio) {
       this.pixelRatio = next;
       this.renderer.setPixelRatio(next);
@@ -246,8 +298,92 @@ export class Stage {
     }
   }
 
+  // ---- room graphics quality ----------------------------------------------
+
+  get roomQuality() { return this.quality; }
+
+  /** Switch room graphics (rebuilds the room). `remember` saves it for next launch. */
+  setQuality(q: RoomQuality, remember = true) {
+    if (remember) try { localStorage.setItem(QUALITY_KEY, q); } catch { /* private mode */ }
+    if (q === this.quality) return;
+    this.quality = q;
+    void this.setRoom(this.roomName, false);
+  }
+
+  get currentRoom() { return this.roomName; }
+
+  /** Show the built-in neon bedroom or an extra room from assets/rooms. */
+  async setRoom(name: string, remember = true): Promise<boolean> {
+    const token = ++this.roomToken;
+    let next: Room;
+    try {
+      next = name === BUILTIN_ROOM ? buildRoom(this.quality) : await loadCustomRoom(name, this.quality);
+    } catch (err) {
+      console.warn("room failed to load", name, err);
+      if (name !== BUILTIN_ROOM && token === this.roomToken) return this.setRoom(BUILTIN_ROOM, remember);
+      return false;
+    }
+    if (token !== this.roomToken) { disposeTree(next.group); return false; }
+    if (remember) try { localStorage.setItem(ROOM_KEY, name); } catch { /* private mode */ }
+    this.scene.remove(this.room.group);
+    disposeTree(this.room.group);
+    this.room = next;
+    this.roomName = name;
+    if (name !== BUILTIN_ROOM) { // no walking map here: put her back on her mark
+      this.walker.teleport("center");
+      this.onScene({ location: "center", walking: false });
+      if ((PLACES as string[]).includes(this.webcam.shot)) this.setShot("face");
+    }
+    this.scene.add(next.group);
+    this.applyQuality();
+    return true;
+  }
+
+  private applyQuality() {
+    const hi = this.quality === "high";
+    this.stats.quality = this.quality;
+    this.renderer.shadowMap.enabled = hi;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.composer?.dispose();
+    this.composer = null;
+    if (hi) {
+      if (!this.envMap) {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+      }
+      this.scene.environment = this.envMap;
+      this.scene.environmentIntensity = 0.12;
+      const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+      const composer = new EffectComposer(this.renderer);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      // only the neon (colours pushed above 1.0 in room.ts) crosses the threshold
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.8, 0.5, 1.0));
+      composer.addPass(new OutputPass());
+      composer.setPixelRatio(this.pixelRatio);
+      composer.setSize(w, h);
+      this.composer = composer;
+    } else {
+      this.scene.environment = null;
+    }
+    // every material changed: recompile with/without shadows
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
+    });
+    this.castAvatarShadow();
+  }
+
+  private castAvatarShadow() {
+    const hi = this.quality === "high";
+    this.avatar?.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = hi; });
+  }
+
   dispose() {
     cancelAnimationFrame(this.raf);
+    this.composer?.dispose();
+    disposeTree(this.room.group);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.ro.disconnect();
     this.avatar.dispose();

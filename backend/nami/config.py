@@ -59,6 +59,8 @@ class Settings(BaseModel):
     pricing_path: Path = Field(default=REPO_ROOT / "config" / "pricing.json")
     data_dir: Path = Field(default=REPO_ROOT / "data")
     avatars_dir: Path = Field(default=REPO_ROOT / "assets" / "avatars")
+    # extra rooms (user-supplied 3D models, may carry their own licences; git-ignored)
+    rooms_dir: Path = Field(default=REPO_ROOT / "assets" / "rooms")
     frontend_dist: Path = Field(default=REPO_ROOT / "frontend" / "dist")
 
     # Spending limits (estimated USD). None = no limit. "off" in .env disables one.

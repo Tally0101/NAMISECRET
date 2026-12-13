@@ -5,12 +5,13 @@ import { REST } from "./body";
 // furniture footprints (x0, x1, z0, z1) from room.ts, padded by her body radius
 const R = 0.15;
 const BLOCKS: [number, number, number, number][] = [
-  [0.3, 1.8, -1.55, -0.55],     // bed
-  [-1.8, -0.45, -1.53, -0.91],  // desk + drawer unit
-  [-1.45, -0.95, -0.8, -0.3],   // gaming chair
-  [-0.06, 0.3, -1.52, -1.18],   // bedside table
-  [1.65, 2.35, -0.15, 0.35],    // low table
-  [1.65, 2.25, -1.58, -1.18],   // CRT shelf unit
+  [0.85, 2.35, -1.55, 0.35],    // bed (head under the window, foot toward the viewer)
+  [-2.25, -0.75, -1.58, -0.96], // desk + drawer unit
+  [-1.85, -1.25, -0.72, -0.12], // gaming chair
+  [-0.6, 0.4, -1.58, -1.18],    // cubby unit with the CRT
+  [0.46, 0.8, -1.57, -1.23],    // nightstand
+  [1.28, 2.08, 0.7, 1.2],       // low table
+  [-2.2, -1.9, 0.3, 0.6],       // plant
 ];
 const inside = (x: number, z: number) => BLOCKS.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
 

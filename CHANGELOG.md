@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Added
+- Room art pass, laid out like the reference image: the desk, gaming chair, game shelves and
+  neon cat are on the left; a wooden cubby with the CRT is in the middle; the bed comes out
+  from under the window; posters cover the right wall; and there's a low table with a neon
+  pixel sign. Furniture is now proper (rounded) geometry with fabric, wood and floorboard
+  textures, sitting plushies, curtains, a plant, fairy lights and polaroids. The art is all
+  original and procedural, so there are no third-party assets.
+- Room graphics setting (Settings → Room graphics). "High" adds PBR materials, one shadow
+  map and bloom on the neon. "Low" has none of these. The app drops to Low for the session
+  if High is too slow even at the lowest resolution.
+- Extra rooms: a model in `assets/rooms/<name>/room.fbx` with baked textures shows up under
+  Settings → Room. It is drawn unlit and git-ignored. Nami stays on her mark there, and only
+  the face, full body, room and follow webcam shots work.
+
+### Fixed
+- A stray game case was rendered at the room origin, sticking up out of the rug's eye.
+  Skipped shelf slots now get a zero-scale matrix.
 - ChatGPT-migration groundwork. Checked the model ids against OpenAI's docs (docs/MODELS.md):
   `gpt-6.2-sol` is now the default text-chat model, and voice stays on `gpt-realtime-2.1-mini`,
   both chosen in `config/router.json`. Added a long-term memory store: approved-only,

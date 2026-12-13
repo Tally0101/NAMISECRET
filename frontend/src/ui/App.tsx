@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Stage, type StageStats } from "../avatar/stage";
+import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { useNami } from "./useNami";
@@ -25,6 +25,8 @@ export function App() {
   const [showDebug, setShowDebug] = useState(false);
   const [stats, setStats] = useState<StageStats | null>(null);
   const [avatarStatus, setAvatarStatus] = useState("built-in placeholder");
+  const [quality, setQuality] = useState<"high" | "low">(savedQuality());
+  const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
   const clock = useClock(nami.callStart);
   const live = nami.status === "live";
@@ -144,6 +146,10 @@ export function App() {
             onProcedural={() => { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }}
             avatarStatus={avatarStatus}
             voice={nami.voice} onVoice={nami.setVoice} onPreviewVoice={nami.previewVoice}
+            quality={quality} stats={stats}
+            onQuality={(q) => { stage.current?.setQuality(q); setQuality(q); }}
+            room={room}
+            onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>

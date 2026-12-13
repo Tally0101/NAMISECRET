@@ -450,6 +450,16 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {"avatars": files, "default": "nami.vrm" if "nami.vrm" in files else
                 (files[0] if files else None)}
 
+    # -- extra rooms (user-supplied models in assets/rooms/<name>/room.fbx) ----
+    rooms_dir = settings.rooms_dir
+    if rooms_dir.is_dir():
+        app.mount("/rooms", StaticFiles(directory=rooms_dir), name="rooms")
+
+    @app.get("/api/rooms")
+    async def list_rooms():
+        names = sorted(p.parent.name for p in rooms_dir.glob("*/room.fbx")) if rooms_dir.is_dir() else []
+        return {"rooms": names}
+
     # -- frontend ------------------------------------------------------------
     dist: Path = settings.frontend_dist
     if dist.is_dir() and (dist / "index.html").is_file():

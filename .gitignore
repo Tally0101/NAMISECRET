@@ -7,6 +7,9 @@ data/
 
 # user-supplied avatar models (may carry their own licences)
 assets/avatars/*.vrm
+# user-supplied extra rooms (e.g. a friend's world shared for personal use only)
+assets/rooms/*
+!assets/rooms/README.md
 
 # python
 __pycache__/

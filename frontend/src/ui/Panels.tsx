@@ -99,16 +99,23 @@ export function SettingsPanel(props: {
   voice: string;
   onVoice: (id: string) => void;
   onPreviewVoice: (id: string) => void;
+  quality: "high" | "low";
+  onQuality: (q: "high" | "low") => void;
+  stats: StageStats | null;
+  room: string;
+  onRoom: (name: string) => void;
 }) {
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
   const [avatars, setAvatars] = useState<string[]>([]);
+  const [rooms, setRooms] = useState<string[]>([]);
   useEffect(() => {
     navigator.mediaDevices?.enumerateDevices().then((ds) => {
       setInputs(ds.filter((d) => d.kind === "audioinput"));
       setOutputs(ds.filter((d) => d.kind === "audiooutput"));
     }).catch(() => {});
     api.avatars().then((r) => setAvatars(r.avatars)).catch(() => {});
+    api.rooms().then((r) => setRooms(r.rooms)).catch(() => {});
   }, []);
   const c = props.config;
   return (
@@ -159,6 +166,20 @@ export function SettingsPanel(props: {
           <input type="file" accept=".vrm" hidden onChange={(e) => e.target.files?.[0] && props.onVrmFile(e.target.files[0])} />
         </label>
         <button className="pill-btn ghost" onClick={props.onProcedural}>Use built-in placeholder</button>
+      </section>
+      <section>
+        <h3>Room</h3>
+        <select value={props.room} onChange={(e) => props.onRoom(e.target.value)}>
+          <option value="neon">Neon bedroom (built in)</option>
+          {rooms.map((r) => <option key={r} value={r}>{r.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</option>)}
+        </select>
+        {props.room !== "neon" && <p className="hint">She can't walk around in this room yet; webcam face, full body and room shots work.</p>}
+        <h3>Room graphics</h3>
+        <select value={props.quality} onChange={(e) => props.onQuality(e.target.value as "high" | "low")}>
+          <option value="high">High: soft shadows + neon glow</option>
+          <option value="low">Low: fastest, for weak graphics</option>
+        </select>
+        <p className="hint">{props.stats ? `${props.stats.fps} fps right now.` : ""}{props.stats?.autoLowered ? " Switched to Low automatically because High was too slow." : ""}</p>
       </section>
       <section>
         <h3>Personality</h3>

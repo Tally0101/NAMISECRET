@@ -22,11 +22,11 @@ export interface Spot {
 
 export const SPOTS: Record<Place, Spot> = {
   center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] },
-  desk: { pos: [-0.55, -0.55], via: [[-0.3, -0.2]], look: [-1.15, 0.95, -1.25] },
-  bed: { pos: [0.95, -0.3], via: [[0.5, -0.1]], look: [1.05, 0.5, -1.05] },
-  window: { pos: [0.05, -0.5], via: [[0.05, -0.2]], look: [1.0, 1.6, -1.6] },
-  tv: { pos: [2.05, -0.75], via: [[1.2, -0.35], [2.05, -0.35]], look: [1.95, 1.2, -1.36] },
-  shelves: { pos: [-0.2, -0.75], via: [[-0.1, -0.35]], look: [-1.1, 1.8, -1.5] },
+  desk: { pos: [-0.95, -0.62], via: [[-0.5, -0.3]], look: [-1.5, 0.95, -1.35] },
+  bed: { pos: [0.45, -0.1], via: [], look: [1.6, 0.55, -0.7] },
+  window: { pos: [0.58, -0.78], via: [[0.42, -0.3]], look: [1.4, 1.6, -1.6] },
+  tv: { pos: [-0.1, -0.88], via: [[-0.05, -0.4]], look: [-0.15, 1.15, -1.4] },
+  shelves: { pos: [-0.68, -0.72], via: [[-0.45, -0.35]], look: [-1.6, 1.85, -1.45] },
 };
 
 /** Route from one spot to another: back out through the middle when needed. */
@@ -66,6 +66,16 @@ export class Walker {
     this.target = to;
     this.finalYaw = faceYaw;
     return new Promise((res) => { this.done = res; });
+  }
+
+  /** Put her on a spot instantly (e.g. when the room changes). Cancels any walk. */
+  teleport(to: Place) {
+    this.done?.(false);
+    this.done = null;
+    this.path = [];
+    this.finalYaw = null;
+    this.place = this.target = to;
+    Object.assign(this.state, { x: SPOTS[to].pos[0], z: SPOTS[to].pos[1], yaw: 0, speed: 0, walking: false });
   }
 
   /** Turn on the spot (e.g. to look at something), resolves when facing it. */

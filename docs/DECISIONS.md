@@ -107,3 +107,15 @@ become the seed for the SQLite memory layer in the migration sprint.
 
 **Consequences:** Swapping models doesn't change who Nami is. The repo stays shareable.
 A test fails if personal markers appear in tracked core files.
+
+
+## ADR-011: Procedural room with two quality levels; user rooms stay local (2026-12-13)
+- The built-in bedroom stays procedural, built from three.js primitives and canvas textures.
+  The asset hosts we looked at (Poly Haven, Kenney) were blocked from the build environment,
+  and procedural art needs no licences and keeps the download small.
+- "High" means MeshStandardMaterial, one 1024² directional shadow map, and UnrealBloomPass at
+  threshold 1.0. Only neon parts get colours above 1.0, so only they bloom. "Low" means
+  Lambert materials, no shadows and no post-processing. The app auto-falls back to Low.
+- User-supplied rooms (FBX plus baked textures) load at runtime with FBXLoader and are drawn
+  unlit. They live in `assets/rooms/` and are git-ignored, like VRMs, because they belong to
+  their makers.

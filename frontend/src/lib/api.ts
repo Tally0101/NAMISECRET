@@ -132,6 +132,7 @@ export const api = {
     return res.arrayBuffer();
   },
   avatars: () => call<{ avatars: string[]; default: string | null }>("/api/avatars"),
+  rooms: () => call<{ rooms: string[] }>("/api/rooms"),
   avatarUrl: (name: string) => BASE + "/avatars/" + encodeURIComponent(name),
   state: () => call<{ state: CharacterState; mood: string }>("/api/state"),
   resetState: () => post<{ state: CharacterState }>("/api/state/reset", {}),

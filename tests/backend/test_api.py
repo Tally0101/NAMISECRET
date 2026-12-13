@@ -160,3 +160,25 @@ def test_world_put_blocks_foreign_origin(client):
 def test_corrupt_world_file_falls_back(client, settings):
     (settings.data_dir / "world_state.json").write_text("{nope")
     assert client.get("/api/world").json()["mood"] == "happy"
+
+
+def test_room_listing_only_lists_folders_with_a_model(settings, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from nami.app import create_app
+    from nami.intelligence.providers import MockProvider
+
+    rooms = tmp_path / "rooms"
+    (rooms / "starry").mkdir(parents=True)
+    (rooms / "starry" / "room.fbx").write_bytes(b"Kaydara FBX")
+    (rooms / "empty").mkdir()
+    c = TestClient(create_app(settings.model_copy(update={"rooms_dir": rooms}), provider=MockProvider()))
+    assert c.get("/api/rooms").json() == {"rooms": ["starry"]}
+    assert c.get("/rooms/starry/room.fbx").content == b"Kaydara FBX"
+
+
+def test_extra_rooms_are_git_ignored():
+    from pathlib import Path
+
+    ignore = (Path(__file__).resolve().parents[2] / ".gitignore").read_text()
+    assert "assets/rooms/*" in ignore
