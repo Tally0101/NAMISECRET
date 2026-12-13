@@ -65,19 +65,19 @@ export function buildBeach(quality: RoomQuality): Room {
   const { group, mat, lit, box, cyl, sphere, flat, add } = k;
 
   // sky dome + sun + sea + sand
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(24, 24, 16), new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false }));
   group.add(dome);
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(1.6, 32), lit(0xffe0a0, 1.6, { fog: false }));
-  sun.position.set(-3, 2.0, -26);
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(1.3, 32), lit(0xffe0a0, 1.6, { fog: false }));
+  sun.position.set(-2.6, 1.7, -21);
   group.add(sun);
   const seaTex = seaTexture();
-  const sea = flat(80, 40, mat(0xffffff, { map: seaTex, rough: 0.25, metal: 0.1 }), 0, -0.02, -22);
-  const sunPath = flat(2.2, 24, lit(0xffb070, 0.9, { transparent: true, opacity: 0.35, depthWrite: false }), -2.6, 0.0, -14);
+  const sea = flat(40, 20, mat(0xffffff, { map: seaTex, rough: 0.25, metal: 0.1 }), 0, -0.02, -12);
+  const sunPath = flat(2.0, 19, lit(0xffb070, 0.9, { transparent: true, opacity: 0.16, depthWrite: false }), -2.4, 0.0, -11.5);
   sunPath.renderOrder = 1;
-  flat(60, 8, mat(0xffffff, { map: sandTexture(), rough: 1 }), 0, 0, 1.8);
+  flat(40, 8, mat(0xffffff, { map: sandTexture(), rough: 1 }), 0, 0, 1.8);
   // wet sand + foam line where the waves come in
-  const wet = flat(60, 1.4, mat(0xb08a70, { rough: 0.4 }), 0, 0.002, -2.6);
-  const foam = flat(60, 0.18, lit(0xfff4ea, 1.0, { transparent: true, opacity: 0.8 }), 0, 0.004, -2.1);
+  const wet = flat(40, 1.4, mat(0xb08a70, { rough: 0.4 }), 0, 0.002, -2.6);
+  const foam = flat(40, 0.18, lit(0xfff4ea, 1.0, { transparent: true, opacity: 0.8 }), 0, 0.004, -2.1);
 
   // palm trees (left and right)
   const trunk = mat(0x7a5236, { rough: 0.9 }), leaf = mat(0x2f8f5a, { rough: 0.8, side: THREE.DoubleSide });
@@ -155,7 +155,7 @@ export function buildBeach(quality: RoomQuality): Room {
   return {
     group,
     keyLight: key,
-    background: 0x2a1b5e,
+    background: 0xff9a7a,
     fog: { color: 0xc77a9a, near: 12, far: 40 },
     update(t: number) {
       seaTex.offset.set(t * 0.004, t * 0.01);

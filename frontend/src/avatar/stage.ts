@@ -10,7 +10,8 @@ import type { MouthShape } from "../audio/lipsync";
 import { CLOSED } from "../audio/lipsync";
 import { AnimationDirector } from "./director";
 import { CharacterStore } from "../state/characterStore";
-import type { IdleClip } from "./body";
+import { clipFor, type IdleClip } from "./body";
+import { MOVES } from "./moves";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
@@ -43,7 +44,7 @@ import { Pet, type PetConfig } from "./pets";
 import { applyLook, lookById, outfitLabel, saveOutfit, savedOutfit, type OutfitChoice } from "./outfits";
 
 /** A validated room action (see backend/nami/scene.py). */
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "pet" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "move" | "pet" | "none"; target: string }
 export interface SceneResult { ok: boolean; detail: string }
 export interface SceneUpdate {
   location?: Place; camera?: Shot; walking?: boolean; room?: string; places?: Place[];
@@ -322,6 +323,14 @@ export class Stage {
       return ok ? { ok: true, detail: `sitting on the ${t}` } : { ok: false, detail: "interrupted before sitting down" };
     }
     if (action.type === "pet") return this.petThePet(token);
+    if (action.type === "move") {
+      const clip = clipFor(t);
+      if (!clip || !(t in MOVES)) return { ok: false, detail: `there's no move called ${t}` };
+      if (this.sitter.active && !await this.standUp()) return { ok: false, detail: "interrupted" };
+      if (this.webcam.shot === "face") this.setShot("full_body");
+      this.director.playMove(t);
+      return { ok: true, detail: `doing ${t === "spin" ? "a twirl" : t === "victory" ? "a victory jump" : "the " + t}` };
+    }
     if (action.type === "stand") {
       if (!this.sitter.active) return { ok: true, detail: "already standing" };
       return await this.standUp() ? { ok: true, detail: "stood up" } : { ok: false, detail: "interrupted" };
@@ -377,6 +386,7 @@ export class Stage {
   private async petThePet(token: number): Promise<SceneResult> {
     const pet = this.pet;
     if (!pet) return { ok: false, detail: "there's no pet here yet (Tally can adopt one in the 👗 panel)" };
+    if (this.webcam.shot === "face") this.setShot("full_body");
     if (this.sitter.active && !await this.standUp()) return { ok: false, detail: "interrupted" };
     await this.walker.turnTo(0);
     const st = this.walker.state;
@@ -391,6 +401,14 @@ export class Stage {
 
   // ---- room decorating -------------------------------------------------------------
 
+  /** Saved layouts arrived from the backend: show this room's. */
+  setDecorLayouts(rooms: Record<string, DecorItem[]>) {
+    this.decorLayouts = rooms ?? {};
+    if (this.editing) return;
+    this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
+    this.refreshSeats();
+  }
+
   /** Footprints of the room's furniture plus placed items (for the pet and placement). */
   private solidRects() { return [...floorOf(this.roomName).blocked, ...this.decor.rects()]; }
 
@@ -400,6 +418,9 @@ export class Stage {
   }
 
   private editing = false;
+  private editCam = new THREE.Vector3();
+  private editPos = new THREE.Vector3();
+  private shiftBeforeEdit = 0;
   private placing: string | null = null;
   private selected: string | null = null;
   private placeRot = 0;
@@ -413,7 +434,10 @@ export class Stage {
     if (this.editing) return;
     this.editing = true;
     this.editBefore = this.decor.items.map((i) => i.id);
-    this.setShot("room");
+    this.editPos.copy(this.camera.position);
+    // the 👗 panel sits on the right: slide the picture left so the floor stays visible
+    this.shiftBeforeEdit = this.viewShift;
+    if (window.innerWidth > 760) this.setViewShift(-0.17);
     const el = this.renderer.domElement;
     el.addEventListener("pointermove", this.onEditMove);
     el.addEventListener("pointerdown", this.onEditDown);
@@ -436,6 +460,7 @@ export class Stage {
       this.decorLayouts[this.roomName] = this.decor.items.map((i) => ({ ...i }));
       this.onDecorSave(this.roomName, this.decorLayouts[this.roomName]);
     }
+    this.setViewShift(this.shiftBeforeEdit);
     this.setShot("face");
     this.decorUi("");
     return this.decor.items.filter((i) => !this.editBefore.includes(i.id)).map((i) => i.kind);
@@ -690,8 +715,18 @@ export class Stage {
     this.avatar.update(dt);
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
-    this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
+    if (!this.editing) this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
     this.room.near?.(w.x, w.z);
+    if (this.editing) {
+      // decorating: a high three-quarter view over the whole floor
+      const b = floorOf(this.roomName).bounds;
+      const cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2;
+      this.editCam.set(cx, 3.3, b[3] + 2.3);
+      this.editPos.lerp(this.editCam, Math.min(1, dt * 3));
+      this.camera.position.copy(this.editPos);
+      this.camera.lookAt(cx, 0, cz - 0.1);
+      if (this.camera.fov !== 52) { this.camera.fov = 52; this.camera.updateProjectionMatrix(); }
+    }
     if (this.pet) {
       const fl = floorOf(this.roomName);
       const bed = this.decor.petBed();

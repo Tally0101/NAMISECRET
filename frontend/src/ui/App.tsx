@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
+import { StylePanel } from "./StylePanel";
 import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
@@ -9,7 +10,7 @@ import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | null;
+type Panel = "chat" | "settings" | "memory" | "style" | null;
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -89,6 +90,9 @@ export function App() {
     try { await stage.current.loadVrm(url, (p) => setAvatarStatus(`loading ${label}… ${Math.round(p * 100)}%`)); setAvatarStatus(label); }
     catch (e) { setAvatarStatus(`load failed: ${(e as Error).message}`); }
   };
+
+  // leaving the 👗 panel ends decorating (and saves the layout)
+  useEffect(() => { if (panel !== "style" && stage.current?.decorating) stage.current.stopDecorating(); }, [panel]);
 
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
@@ -203,6 +207,7 @@ export function App() {
         <span className="sep" />
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
+        <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
 
@@ -226,6 +231,11 @@ export function App() {
         </Drawer>
       )}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
+      {panel === "style" && (
+        <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
+          <StylePanel stage={stage.current} notice={(k, d, f) => void nami.notice(k, d, f)} onDecorating={() => {}} />
+        </Drawer>
+      )}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
           <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} />

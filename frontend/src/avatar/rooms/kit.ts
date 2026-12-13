@@ -99,6 +99,6 @@ export function neonText(text: string, color: string, w = 512, h = 128, font = "
     g.font = font; g.textAlign = "center"; g.textBaseline = "middle";
     g.shadowColor = color; g.shadowBlur = 18;
     g.strokeStyle = color; g.lineWidth = 6; g.strokeText(text, w / 2, h / 2);
-    g.shadowBlur = 0; g.fillStyle = "#ffffff"; g.fillText(text, w / 2, h / 2);
+    g.shadowBlur = 0; g.fillStyle = color; g.fillText(text, w / 2, h / 2);
   });
 }

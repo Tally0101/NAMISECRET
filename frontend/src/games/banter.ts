@@ -57,9 +57,9 @@ export class Banter {
       const [t, n] = e.score;
       const won = e.winner === 1;
       return won
-        ? { emotion: "smug", intensity: 0.8, gesture: "cheer", line: this.pick("namiWins"),
+        ? { emotion: "smug", intensity: 0.8, gesture: "victory", line: this.pick("namiWins"),
             moment: { kind: "match_end", detail: `you won ${n}-${t} on ${this.difficulty}`, important: true } }
-        : { emotion: "laughing", intensity: 0.6, gesture: "sheepish", line: this.pick("tallyWins"),
+        : { emotion: "amused", intensity: 0.6, gesture: "sulk", line: this.pick("tallyWins"),
             moment: { kind: "match_end", detail: `Tally won ${t}-${n} against you on ${this.difficulty}`, important: true } };
     }
     if (e.type !== "point") return null;

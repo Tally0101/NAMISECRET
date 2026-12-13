@@ -12,8 +12,8 @@ import { canvasTex, makeKit, neonText, prng } from "./kit";
 export const CAFE_SPOTS: RoomSpots = {
   center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] },
   counter: { pos: [-0.2, -0.75], via: [[-0.1, -0.35]], look: [-0.4, 1.1, -1.5] },
-  window: { pos: [1.35, -0.2], via: [[0.7, -0.1]], look: [2.4, 1.4, -0.3] },
-  table: { pos: [-0.95, 0.35], via: [[-0.5, 0.2]], look: [-1.55, 0.75, 0.6] },
+  window: { pos: [1.05, -0.6], via: [[0.6, -0.3]], look: [2.4, 1.4, 0.3] },
+  table: { pos: [-0.7, 0.3], via: [], look: [-1.25, 0.75, 0.75] },
 };
 export const CAFE_SEATS: RoomSeats = {
   chair: { place: "table", via: [[-0.4, 0.6], [-0.6, 1.25]], stand: [-1.25, 1.27], hips: [-1.25, 1.66], yaw: Math.PI, height: 0.46 },
@@ -110,7 +110,7 @@ export function buildCafe(quality: RoomQuality): Room {
   const jarCols = [0xffd36e, 0x8a5c3c, 0xffb3d1, 0x9fe8cf];
   for (let i = 0; i < 8; i++) cyl(0.06, 0.06, 0.16, mat(jarCols[i % 4], { rough: 0.3 }), -1.7 + (i % 4) * 0.4, (i < 4 ? 1.75 : 2.15) + 0.1, -1.5, 10);
   plane(0.95, 0.72, mat(0xffffff, { map: menuBoard(), rough: 0.9 }), 0.55, 1.95, -1.585);
-  const sign = plane(1.2, 0.3, lit(0xffffff, 2.0, { map: neonText("café nami", "#ff7ad9"), transparent: true, depthWrite: false }), 0.55, 2.5, -1.58);
+  const sign = plane(1.2, 0.3, lit(0xffffff, 1.1, { map: neonText("café nami", "#ff7ad9"), transparent: true, depthWrite: false }), 0.55, 2.5, -1.58);
   sign.renderOrder = 2;
 
   // pendant lamps
@@ -119,7 +119,7 @@ export function buildCafe(quality: RoomQuality): Room {
     cyl(0.005, 0.005, 0.6, lampMat, x, 2.45, -1.05, 6);
     const shade = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.16, 14, 1, true), mat(0x2f6b54, { side: THREE.DoubleSide }));
     add(shade, x, 2.1, -1.05);
-    sphere(0.05, lit(0xffe2b0, 2.2), x, 2.03, -1.05);
+    sphere(0.05, lit(0xffe2b0, 1.6), x, 2.03, -1.05);
   }
 
   // big window on the right wall + booth under it

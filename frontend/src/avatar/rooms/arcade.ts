@@ -17,7 +17,7 @@ export const ARCADE_SPOTS: RoomSpots = {
   couch: { pos: [1.0, 0.75], via: [[0.5, 0.5]], look: [1.7, 0.5, 1.2] },
 };
 export const ARCADE_SEATS: RoomSeats = {
-  chair: { place: "center", via: [[-0.7, 0.45]], stand: [-1.45, 0.62], hips: [-1.45, 1.0], yaw: Math.PI, height: 0.45 },
+  chair: { place: "center", via: [[-0.7, 0.65]], stand: [-1.45, 0.64], hips: [-1.45, 1.0], yaw: Math.PI, height: 0.45 },
   couch: { place: "couch", via: [[0.5, 0.5]], stand: [1.35, 0.95], hips: [1.75, 0.95], yaw: -Math.PI / 2, height: 0.42 },
 };
 
@@ -84,14 +84,14 @@ export function buildArcade(quality: RoomQuality): Room {
   const ceil = flat(8, 5, mat(0x0c0820), 0, 2.75, 0.5);
   ceil.rotation.x = Math.PI / 2;
   // ceiling neon strips + wall stripes
-  for (const [c, z] of [[0xff4fd8, -1.0], [0x7df9ff, 0.2], [0xff4fd8, 1.4]] as const) box(4.2, 0.02, 0.04, lit(c, 2.2), 0, 2.72, z);
-  box(4.7, 0.03, 0.02, lit(0x7df9ff, 2.0), 0.05, 0.35, -1.585);
-  box(4.7, 0.03, 0.02, lit(0xff4fd8, 2.0), 0.05, 0.42, -1.585);
+  for (const [c, z] of [[0xff4fd8, -1.0], [0x7df9ff, 0.2], [0xff4fd8, 1.4]] as const) box(4.2, 0.02, 0.04, lit(c, 1.4), 0, 2.72, z);
+  box(4.7, 0.03, 0.02, lit(0x7df9ff, 1.3), 0.05, 0.35, -1.585);
+  box(4.7, 0.03, 0.02, lit(0xff4fd8, 1.3), 0.05, 0.42, -1.585);
 
   // neon sign
-  const sign = plane(2.0, 0.5, lit(0xffffff, 2.2, { map: neonText("ARCADE", "#7df9ff"), transparent: true, depthWrite: false }), -0.4, 2.3, -1.58);
+  const sign = plane(2.0, 0.5, lit(0xffffff, 1.15, { map: neonText("ARCADE", "#7df9ff"), transparent: true, depthWrite: false }), -0.4, 2.3, -1.58);
   sign.renderOrder = 2;
-  const star = plane(0.6, 0.6, lit(0xffffff, 2.0, { map: neonText("★", "#ffd36e", 128, 128, "bold 100px sans-serif"), transparent: true, depthWrite: false }), 1.5, 2.25, -1.58);
+  const star = plane(0.6, 0.6, lit(0xffffff, 1.15, { map: neonText("★", "#ffd36e", 128, 128, "bold 100px sans-serif"), transparent: true, depthWrite: false }), 1.5, 2.25, -1.58);
   star.renderOrder = 2;
 
   // row of cabinets along the back wall, each showing a quarter of the shared screen canvas
@@ -100,7 +100,7 @@ export function buildArcade(quality: RoomQuality): Room {
   for (let i = 0; i < 4; i++) {
     const cab = new THREE.Group();
     box(0.62, 1.7, 0.6, mat(shellCols[i], { rough: 0.5 }), 0, 0.85, 0, 0, cab);
-    box(0.64, 0.2, 0.62, lit([0xff4fd8, 0x7df9ff, 0xffd36e, 0x4dff9c][i], 1.8), 0, 1.6, 0.01, 0, cab);
+    box(0.64, 0.2, 0.62, lit([0xff4fd8, 0x7df9ff, 0xffd36e, 0x4dff9c][i], 1.15), 0, 1.6, 0.01, 0, cab);
     const t = scr.tex.clone();
     t.repeat.set(0.25, 1); t.offset.set(i * 0.25, 0);
     t.needsUpdate = true;
@@ -118,8 +118,8 @@ export function buildArcade(quality: RoomQuality): Room {
   // claw machine (prizes)
   const claw = new THREE.Group();
   box(0.9, 0.8, 0.8, mat(0xff7ad9, { rough: 0.4 }), 0, 0.4, 0, 0, claw);
-  box(0.86, 0.9, 0.76, lit(0xffffff, 1.0, { transparent: true, opacity: 0.18, depthWrite: false }), 0, 1.25, 0, 0, claw);
-  box(0.9, 0.12, 0.8, lit(0xffd36e, 1.8), 0, 1.76, 0, 0, claw);
+  box(0.86, 0.9, 0.76, lit(0xc8d8ff, 0.9, { transparent: true, opacity: 0.12, depthWrite: false }), 0, 1.25, 0, 0, claw);
+  box(0.9, 0.12, 0.8, lit(0xffd36e, 1.15), 0, 1.76, 0, 0, claw);
   for (const [x, z] of [[-0.43, -0.38], [0.43, -0.38], [-0.43, 0.38], [0.43, 0.38]]) box(0.04, 0.9, 0.04, mat(0xfff2f8), x, 1.25, z, 0, claw);
   const plushCols = [0xffd36e, 0x7df9ff, 0xff9de6, 0x8a5cff, 0x4dff9c, 0xff8a3d];
   const r = prng(9);
