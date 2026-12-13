@@ -20,6 +20,7 @@ import { loadCustomRoom, roomSeats, roomSpots } from "./customRoom";
 import { mergeSit, NEON_SEATS, SEAT_NAMES, seatedAngles, seatsOf, Sitter, DEFAULT_LEGS, type RoomSeats, type SeatName } from "./sitting";
 import { animateDecorations, buildDecorations, disposeDecorations } from "./decorations";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
+import { LightFader } from "./lightFade";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -100,6 +101,7 @@ export class Stage {
   hum = 0;
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
+  private lightFade = new LightFader();
   stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", autoLowered: false };
   private quality: RoomQuality = savedQuality();
   private composer: EffectComposer | null = null;
@@ -144,6 +146,7 @@ export class Stage {
     this.scene.background = this.transparent ? null : new THREE.Color(0x1a0f2e);
     this.scene.fog = this.transparent ? null : new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom(this.quality);
+    this.lightFade.track(this.room.group);
     // overlay: keep the room's lights (she'd be unlit without them), hide everything you'd see
     if (this.transparent) this.room.group.traverse((o) => {
       const x = o as THREE.Mesh & { isSprite?: boolean; isPoints?: boolean; isLine?: boolean };
@@ -776,7 +779,9 @@ export class Stage {
       this.pet.update(dt, { herX: w.x, herZ: w.z, herYaw: w.yaw, herWalking: w.walking, map: fl, rects: this.solidRects(),
         nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
     }
+    this.lightFade.restore();
     this.room.update(t);
+    this.lightFade.apply(w.x, w.z);   // a lamp right next to her can't light her arm white
     animateDecorations(this.holidayDecor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
@@ -859,6 +864,7 @@ export class Stage {
     disposeTree(this.room.group);
     this.room = next;
     this.roomName = name;
+    this.lightFade.track(next.group);
     // new room, new walk map: she starts on its center mark
     const spots = roomSpots(name, BUILTIN_ROOM);
     this.sitter.reset();

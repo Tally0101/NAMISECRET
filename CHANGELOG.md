@@ -5,6 +5,9 @@
 ### Fixed (after merging all 20 features)
 - The bottom toolbar (16 buttons now) no longer runs off both sides of windows narrower than
   about 970 px, which hid 📷/🖥 and ⚙. It shrinks the buttons a little and wraps to a second row.
+- Nami's arm no longer glows white when she stands next to the bedside lamp (the window spot).
+  Room point lights now dim as she gets close to them (avatar/lightFade.ts), so a lamp 30 cm away
+  can light her softly but never blow her out. Works in every room (lamp, CRT, campfire, café).
 - The M (mute) hotkey no longer fires while typing in a text box during a call (for example the
   companion's "how they talk" box); before, only one-line inputs were ignored.
 
