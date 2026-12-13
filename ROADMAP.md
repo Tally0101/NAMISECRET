@@ -73,6 +73,12 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
+## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
+- ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
+- ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)
+- ⬜ ElevenLabs voice in Discord (request PCM output), interrupting her when someone talks over her
+- ⬜ Mirror her Discord lines on the 3D avatar in NAMI (lip sync)
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

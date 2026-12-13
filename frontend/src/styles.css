@@ -426,6 +426,14 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .garden-plot.wet { background: #2a1a10; border-color: #7df9ff; }
 .garden-plot.ripe { border-color: #b8ff5c; box-shadow: 0 0 10px rgba(184,255,92,.45); }
 .garden-plot.sparkle { border-color: #ffd36e; box-shadow: 0 0 14px rgba(255,211,110,.8); }
+
+/* discord calls panel */
+.discord-panel .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.discord-panel .turns li { display: flex; justify-content: space-between; align-items: center; }
+.discord-panel ol { padding-left: 18px; }
+.discord-panel .feed { list-style: none; padding: 0; font-size: 13px; max-height: 220px; overflow: auto; }
+.discord-panel .feed .error { color: #ff8fa3; }
+.discord-panel .feed .say { color: var(--accent, #ff9bd2); }
 /* ---- 🪟 menu: Nami on the game (see-through) or the little window ---- */
 .desk-btn { position: relative; }
 .desk-menu {

@@ -39,6 +39,15 @@
 - 🌱 Moonpatch Garden (✨ → Games): an original little farming game you grow together. Real-time
   crops, rainy days, Nami waters for you once a day, petals unlock seeds and plots, sparkly crops.
   Dry crops wait; nothing dies. New trophy: Green Thumb.
+
+### Added (Discord voice calls)
+- 🎧 Discord: Nami joins your Discord voice calls with friends as her own bot. Make a bot in the
+  Discord Developer Portal, put its token in `.env` as DISCORD_BOT_TOKEN, then bring her online
+  and press "join my call" (or `/nami join`). She answers when someone says her name, speaks with
+  your Piper voice, and leaves when asked ("Nami, leave" / `/nami leave`) or when everyone's gone.
+  She announces that she's an AI and listening; anyone can use `/nami ignore-me`. No audio is
+  saved. Guide: docs/DISCORD.md.
+
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
   right on top of your game, in a screen corner, and clicks go straight through her to the
