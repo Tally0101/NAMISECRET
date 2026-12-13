@@ -111,3 +111,18 @@ Sprint 4.
 - Tested with flying-squid 1.12.0 (Node test server, 1.20.4): join, chat both ways, emotes,
   failure handling. flying-squid doesn't send other players' entities or valid dig sounds, so
   following, mining, fighting and building are NOT verified in a real world yet.
+
+## 2026-12-13: character creator + phone page
+- Realtime voices: installed openai 3.68.0 SDK type literal for realtime output voice is
+  alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar (companions pick from these).
+- VRM licence fields: installed @pixiv/types-vrmc-vrm-1.0 `Meta.d.ts` (avatarPermission,
+  commercialUsage, allowRedistribution, modification, creditNotation, allowExcessively*) and
+  @pixiv/types-vrm-0.0 `Meta.d.ts` (allowedUserName, commercialUssageName, licenseName,
+  violentUssageName, sexualUssageName). GLB layout: 12-byte header + JSON chunk (type 0x4E4F534A).
+- uvicorn 0.56 `Server.serve()` wraps `_serve()` in `capture_signals()`; the phone server
+  overrides it so it can run inside the main event loop without taking Ctrl+C.
+- Starlette 1.10 here: startup hooks are via `lifespan` (used to restart the phone server).
+- npm `qrcode` 1.5.4 (MIT) for the pairing QR, loaded only when the phone panel shows a code.
+- Phone page tested in headless Chromium with iPhone 13 emulation against the real backend
+  (mock provider): pair from the QR link, send, history after reload. NOT tested on a real
+  phone, on Windows Firewall, or over Tailscale.

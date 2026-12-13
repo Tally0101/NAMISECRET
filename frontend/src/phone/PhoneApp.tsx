@@ -111,7 +111,7 @@ function Chat(props: { me: PhoneMe; onSignedOut: () => void }) {
           <span className="ph-mood">{mood ? EMOTION_EMOJI[mood] ?? "" : ""}</span></div>
         <div className="ph-who">
           <b>{companion.name}</b>
-          <span>{typing ? "typing…" : companion.tagline || "texting from your PC"}</span>
+          <span>{typing ? "typing…" : companion.tagline || "on your PC"}</span>
         </div>
         <button className="ph-menu-btn" aria-label="Menu" onClick={() => setMenu((m) => !m)}>⋯</button>
         {menu && (

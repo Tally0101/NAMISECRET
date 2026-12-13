@@ -74,3 +74,15 @@ one is kept in memory for the panel's live view.
 
 ## Free voice calls (2026-12-13)
 Your voice is cut into turns in the app and turned into text by faster-whisper on your own PC. The audio is not saved and never leaves the PC; only the text goes to the chat provider (NVIDIA when NAMI_CHAT_PROVIDER=nvidia). The speech model downloads once from Hugging Face into data/whisper.
+
+## Custom companions and the phone page (2026-12-13)
+- Custom companions (👤) are stored in `data/companions/` (git-ignored). An imported VRM is
+  copied there and never uploaded; exporting a companion to share it includes only the
+  personality profile, never the model file. NAMI reads the VRM's licence and shows what it
+  allows; models that only their author may use need a "this is mine" confirmation.
+- Companions run under fixed ground rules that the player can't switch off (honest about being
+  an AI, adults only, no guilt or dependency, no real people without consent).
+- The phone page (📱) is off by default. When on, a separate server on the home network serves
+  only the phone page and chat; the main API stays on 127.0.0.1. Paired phones are listed in 📱
+  and can be removed at once. Phone texts are stored with your other chats in
+  `data/nami.sqlite3` and can be deleted in 🧠. Plain HTTP on the LAN: see docs/PHONE.md.

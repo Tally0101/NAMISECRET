@@ -1,6 +1,5 @@
 // Phone companion (feature 20), PC side: switch the home-network phone page on, pair phones, remove them.
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
 import { call, post } from "../lib/api";
 
 export interface PhoneView {
@@ -57,7 +56,8 @@ export function PhonePanel() {
   useEffect(() => { if (v?.urls.length && !v.urls.includes(url)) setUrl(v.urls[0]); }, [v?.urls.join()]);
   useEffect(() => {
     if (!v?.pairing || !url) { setQr(null); return; }
-    QRCode.toDataURL(pairLink(url, v.pairing.code), { margin: 1, width: 220 }).then(setQr).catch(() => setQr(null));
+    const link = pairLink(url, v.pairing.code);
+    import("qrcode").then((q) => q.default.toDataURL(link, { margin: 1, width: 220 })).then(setQr).catch(() => setQr(null));
   }, [v?.pairing?.code, url]);
 
   if (!v) return <p className="hint">{error ?? "loading…"}</p>;

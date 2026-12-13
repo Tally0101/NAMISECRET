@@ -192,3 +192,23 @@ A test fails if personal markers appear in tracked core files.
   for 60 s.
 - Joining: Open to LAN requires Microsoft auth, so the recommended path is a private offline-mode
   server bound to 127.0.0.1 (scripts/minecraft-server.ps1) or the OfflineLAN Fabric mod.
+
+## ADR-019: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
+Players make companions in 👤: a JSON profile (name, pronouns, one-line description,
+six closed-set sliders, interests, how they talk, relationship, reply voice, call voice, VRM).
+The prompt is built from a generated Identity block, the *behaviour* sections of the composed
+nami_core (memory protocol, body/webcam, games, tool honesty, things to avoid, the user's own
+profile and approved memories) and a fixed Ground rules block appended last. Free text is
+cleaned (one line, no braces or headings) and capped. Nami stays the built-in and is never
+edited by the creator. VRM licences are read from the GLB JSON chunk; author-only models need
+an explicit confirmation; exports never include the model file. Rejected: free-form system
+prompts per companion (would let players remove safety rules).
+
+## ADR-020: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
+The phone gets its own tiny FastAPI app on 0.0.0.0:8766, started inside the backend's event
+loop only after the player ticks the box, so the main API never leaves 127.0.0.1. Private-range
+allow-list, 6-digit one-use pairing codes, hashed 256-bit device tokens, rate limits, no CORS,
+strict CSP. Phone chat calls the same chat function as the PC (session `phone-<device>`) and
+both sides get a 12-hour recap of the other conversation. Plain HTTP on the LAN; Tailscale for
+encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-signed HTTPS
+(scary certificate warnings on phones), native store apps (see docs/PHONE.md for what they need).
