@@ -4,6 +4,8 @@ A private video-call app with Nami: a funny, laid-back, very nerdy AI gamer
 girl who lives in a cosy Y2K bedroom, talks with you by voice in real time,
 and reacts with her face and body.
 
+![Nami placeholder in her room](docs/screenshot-idle.png)
+
 **Status: Sprint 1 (MVP) — built and tested in a Linux container; not yet
 run on Windows or against live AI APIs.** See ROADMAP.md for what is
 verified and what isn't.
