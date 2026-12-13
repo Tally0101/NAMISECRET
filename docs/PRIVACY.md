@@ -98,3 +98,9 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   only the phone page and chat; the main API stays on 127.0.0.1. Paired phones are listed in 📱
   and can be removed at once. Phone texts are stored with your other chats in
   `data/nami.sqlite3` and can be deleted in 🧠. Plain HTTP on the LAN: see docs/PHONE.md.
+
+## Welcome screen (2026-12-13)
+- A key pasted on the welcome screen is saved only in NAMI's `.env` file on this PC and sent only
+  to that AI company when Nami thinks. No screen or endpoint shows it again.
+- The name you give is saved in `nami_core/user_profile.json` on this PC and used only in Nami's
+  prompt, like the rest of that file. Delete or edit that file to change it.

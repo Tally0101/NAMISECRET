@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .companions import CompanionStore, personality_for, register_companions
-from .config import REPO_ROOT, Settings, load_settings
+from .config import REPO_ROOT, BadKeyError, Settings, load_settings, save_api_key
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
 from .everyday import Everyday
@@ -125,6 +125,15 @@ class LimitsIn(BaseModel):
 
 class ConfigIn(BaseModel):
     chat_provider: str
+
+
+class ApiKeyIn(BaseModel):
+    provider: str = Field(max_length=20)
+    key: str = Field(max_length=300)
+
+
+class ProfileNameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
 
 
 class EmulatorIn(BaseModel):
@@ -369,6 +378,42 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         except ProviderError as e:
             raise provider_error(e) from e
         return await get_config()
+
+    # -- welcome screen: the player's name and their own AI key ---------------
+    @app.post("/api/keys")
+    async def set_api_key(body: ApiKeyIn):
+        """Save a pasted key to .env and switch Nami's brain to it. The answer is the usual
+        config (which keys are set, as booleans), never the key."""
+        try:
+            save_api_key(settings, body.provider, body.key)
+            holder["provider"] = make_provider(body.provider, settings)
+        except BadKeyError as e:
+            raise HTTPException(400, str(e)) from e
+        except ProviderError as e:
+            raise provider_error(e) from e
+        if body.provider == "openai":
+            realtime.set_api_key(settings.openai_api_key or "")
+        return await get_config()
+
+    @app.post("/api/profile/name")
+    async def set_profile_name(body: ProfileNameIn):
+        """What Nami calls the player. Written to nami_core/user_profile.json (personal,
+        git-ignored); other fields there are kept. Not echoed back."""
+        name = " ".join(body.name.split())
+        if not name or any(not ch.isprintable() for ch in name):
+            raise HTTPException(400, "Type the name you'd like Nami to call you.")
+        path = settings.core_dir / "user_profile.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data["name"] = name
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(path)
+        return {"ok": True, "user_profile_loaded": core.get().user is not None}
 
     # -- realtime voice ----------------------------------------------------
     @app.post("/api/realtime/session")
