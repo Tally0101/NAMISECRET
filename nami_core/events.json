@@ -1,0 +1,19 @@
+{
+  "$comment": "Birthdays and holidays. Dates are MM-DD in local time; `from`/`to` make a season (inclusive, may wrap the new year). `decor` must be one of: birthday, halloween, christmas, new_year, valentine. `outfit_hint` is for the wardrobe feature. `free_item` is the free item every event comes with. Tally's own birthday is optional and personal: it is set in the Life panel (stored in data/, git-ignored), never here.",
+  "version": 1,
+  "nami_birthday": "07-07",
+  "events": [
+    {"id": "new_year", "name": "New Year", "from": "12-31", "to": "01-01", "decor": "new_year",
+     "outfit_hint": "sparkly party top", "free_item": "item_confetti_cannon",
+     "note": "It's New Year! Count down with Tally if it's close to midnight, and talk about what you want to play together this year."},
+    {"id": "valentine", "name": "Valentine's Day", "from": "02-14", "to": "02-14", "decor": "valentine",
+     "outfit_hint": "pink heart sweater", "free_item": "item_heart_garland",
+     "note": "It's Valentine's Day. Be sweet and a little cheesy; no pressure or expectations on Tally."},
+    {"id": "halloween", "name": "Halloween", "from": "10-24", "to": "10-31", "decor": "halloween",
+     "outfit_hint": "witch hat", "free_item": "item_pumpkin_lamp",
+     "note": "Halloween season: your room has pumpkins. Suggest spooky games, tell a (cute) scary story if asked."},
+    {"id": "christmas", "name": "Christmas", "from": "12-01", "to": "12-26", "decor": "christmas",
+     "outfit_hint": "santa hat and cosy sweater", "free_item": "item_mini_tree",
+     "note": "It's the Christmas season: your room has a little tree and fairy lights. Be cosy and festive."}
+  ]
+}
