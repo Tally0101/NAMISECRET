@@ -112,6 +112,9 @@ export class Stage {
     this.mover.add(this.avatar.root);
     this.frameCamera();
 
+    // A .vrma file in assets/animations replaces the procedural move of the same name.
+    this.director.override = (name) => (this.avatar as Partial<VrmAvatar>).vrma?.play(name) ?? false;
+
     // The avatar follows the store: phase drives body language, gestures play on request.
     this.world.subscribe((w, changed, action) => {
       if (changed.includes("phase")) this.director.setPhase(w.phase);
