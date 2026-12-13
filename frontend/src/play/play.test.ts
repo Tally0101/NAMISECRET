@@ -153,3 +153,73 @@ describe("bus", () => {
     expect(got).toEqual(["hi"]);
   });
 });
+
+import { clipCaption, clipReason, HALF_LIFE_MS, HypeMeter, MAX_PER_HOUR, scoreEvent, scoreLine, TUNING } from "./hype";
+
+describe("auto-clips", () => {
+  const line = (text: string, role: "user" | "assistant" = "assistant") => ({ type: "line" as const, role, text });
+  it("scores laughing, hype words and shouting, not small talk", () => {
+    expect(scoreLine("how was your day?", true)).toBeNull();
+    expect(scoreLine("hahaha I'm dying", false)!.kind).toBe("laugh");
+    expect(scoreLine("LET'S GOOO that was CLUTCH!!", true)!.points).toBeGreaterThan(3);
+    expect(scoreLine("NOOO why would you do that 😭", false)!.kind).toBe("fail");
+    expect(scoreEvent(line("omg no way", "assistant"))).not.toBeNull();
+    expect(scoreEvent({ type: "line", role: "system", text: "hahaha" })).toBeNull();
+  });
+  it("scores game moments and her face", () => {
+    expect(scoreEvent({ type: "moment", game: "minecraft", kind: "death", detail: "killed by a zombie" })!.points).toBe(5);
+    expect(scoreEvent({ type: "moment", game: "minecraft", kind: "joined", detail: "x joined" })).toBeNull();
+    expect(scoreEvent({ type: "moment", game: "rally", kind: "match_end", detail: "Tally won 7-5 against you" })!.kind).toBe("loss");
+    expect(scoreEvent({ type: "expression", emotion: "laughing", intensity: 0.8 })!.kind).toBe("laugh");
+    expect(scoreEvent({ type: "expression", emotion: "happy", intensity: 1 })).toBeNull();
+  });
+  it("clips when hype piles up, then cools down", () => {
+    const m = new HypeMeter("normal");
+    expect(m.feed(line("hahaha"), 0, 30)).toBeNull();
+    const call = m.feed({ type: "moment", game: "minecraft", kind: "death", detail: "killed by a creeper" }, 1000, 30);
+    expect(call).not.toBeNull();
+    expect(call!.kind).toBe("fail");
+    expect(call!.game).toBe("minecraft");
+    // more hype straight after: cooldown
+    m.feed(line("hahaha", "user"), 2000, 30);
+    expect(m.feed({ type: "moment", game: "minecraft", kind: "death", detail: "again" }, 3000, 30)).toBeNull();
+    const later = TUNING.normal.cooldownMs + 5000;
+    m.feed(line("hahaha", "user"), later, 30);
+    expect(m.feed({ type: "moment", game: "minecraft", kind: "found", detail: "picked up diamond!" }, later + 500, 30)).not.toBeNull();
+  });
+  it("lets hype fade, needs enough buffer, and respects manual clips", () => {
+    const m = new HypeMeter("normal");
+    m.feed(line("hahaha"), 0, 30);
+    expect(m.feed(line("LETS GO!!", "user"), HALF_LIFE_MS * 4, 30)).toBeNull();   // too far apart
+    const n = new HypeMeter("normal");
+    n.feed({ type: "moment", game: "minecraft", kind: "death", detail: "x" }, 0, 5);
+    expect(n.feed(line("hahaha"), 100, 5)).toBeNull();                              // buffer barely started
+    const k = new HypeMeter("normal");
+    k.noteManualClip(0);
+    k.feed({ type: "moment", game: "minecraft", kind: "death", detail: "x" }, 1000, 30);
+    expect(k.feed(line("hahaha"), 1100, 30)).toBeNull();                           // Tally just clipped
+  });
+  it("counts her face once per few seconds and caps clips per hour", () => {
+    const m = new HypeMeter("high");
+    expect(m.feed({ type: "expression", emotion: "laughing", intensity: 0.9 }, 0, 30)).toBeNull();
+    expect(m.feed({ type: "expression", emotion: "laughing", intensity: 0.9 }, 500, 30)).toBeNull();
+    expect(m.level(500)).toBeLessThan(3);
+    const h = new HypeMeter("high");
+    let made = 0;
+    for (let i = 0; i < 20; i++) {
+      const t = i * (TUNING.high.cooldownMs + 1000);
+      if (h.feed({ type: "moment", game: "minecraft", kind: "death", detail: "x" }, t, 30)) made++;
+      if (h.feed({ type: "moment", game: "minecraft", kind: "death", detail: "x" }, t + 10, 30)) made++;
+      if (t > 3_600_000) break;
+    }
+    expect(made).toBe(MAX_PER_HOUR);
+  });
+  it("writes a caption ready to post", () => {
+    const c = clipCaption({ kind: "fail", game: "minecraft" }, 0.4);
+    expect(c).toContain("Minecraft");
+    expect(c).toContain("#Minecraft");
+    expect(c).toContain("#funny");
+    expect(clipCaption({ kind: "laugh" }, 0)).toContain("#NAMI");
+    expect(clipReason({ kind: "loot", game: "minecraft", why: "", score: 7 })).toBe("Minecraft loot");
+  });
+});

@@ -1,6 +1,6 @@
 /** Life panel: her mood and routine, your friendship level, birthdays and holidays, her diary. */
 import { useEffect, useState } from "react";
-import { lifeApi, type DiaryEntry, type LifeStatus } from "./lifeApi";
+import { lifeApi, type DiaryEntry, type LifeStatus, type StoryView } from "./lifeApi";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -80,6 +80,49 @@ function Diary() {
   );
 }
 
+const PROP_NAMES: Record<string, string> = {
+  guitar: "guitar", easel: "easel", telescope: "telescope", succulents: "succulents", cranes: "paper cranes",
+  poster: "retro poster", yarn: "yarn basket", snow_globe: "snow globe", lanterns: "paper lanterns",
+};
+const KIND_ICON: Record<string, string> = { hobby: "🎨", redecorate: "🛋", seasonal: "✨" };
+
+/** Nami's news: story events. Nothing here expires or can be missed; it's just her life moving on. */
+function News(props: { story: StoryView; onLife: (s: LifeStatus) => void }) {
+  const st = props.story;
+  const fresh = new Set(st.news.map((n) => n.id + n.day));
+  // opening the panel counts as seeing it (no "unread" pressure beyond the little dot)
+  useEffect(() => {
+    if (st.news.length) lifeApi.storySeen().then(props.onLife).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggle = async (prop: string, hidden: boolean) => {
+    try { props.onLife(await lifeApi.storyProp(prop, hidden)); } catch { /* older backend */ }
+  };
+  return (
+    <section>
+      <h3>Nami's news</h3>
+      {st.history.length === 0 && <p className="hint">Nothing yet. Every few days something small happens in her life.</p>}
+      {st.history.slice(0, 6).map((n) => (
+        <p key={n.id + n.day} className={fresh.has(n.id + n.day) ? "life-news new" : "life-news"}>
+          {KIND_ICON[n.kind] ?? "✨"} {n.news} <span className="hint">{new Date(n.day + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+        </p>
+      ))}
+      {st.hobby && <p className="hint">Current hobby: {st.hobby.name} (it shows up in her routine).</p>}
+      {st.all_props.length > 0 && (
+        <p className="hint">Her things in the room:{" "}
+          {st.all_props.map((p) => {
+            const hidden = st.hidden.includes(p);
+            return (
+              <button key={p} className={`pill-btn small ${hidden ? "ghost" : ""}`} title={hidden ? "Put it back in her room" : "Put it away"}
+                onClick={() => void toggle(p, !hidden)}>{hidden ? "＋" : "✓"} {PROP_NAMES[p] ?? p}</button>
+            );
+          })}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function LifePanel(props: { life: LifeStatus | null; onLife: (s: LifeStatus) => void }) {
   const l = props.life;
   if (!l) return <p className="hint">Loading… (if this stays, restart NAMI so the background server is up to date)</p>;
@@ -95,6 +138,7 @@ export function LifePanel(props: { life: LifeStatus | null; onLife: (s: LifeStat
           <span className="hint"> · {l.routine.start}–{l.routine.end}</span></p>
         {l.events.map((e) => <p key={e.id} className="life-event">🎉 {e.name}! {e.free_item && <span className="hint">free item: {e.free_item}</span>}</p>)}
       </section>
+      {l.story && <News story={l.story} onLife={props.onLife} />}
       <section>
         <h3>Friendship</h3>
         <p>Level {b.level}: <b>{b.name}</b> <span className="hint">({b.points} pts)</span></p>

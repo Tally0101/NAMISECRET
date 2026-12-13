@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { blankCompanion, formOf, parseInterests, sliderWords, type Companion } from "./companions";
+import { applyArchetype, blankCompanion, formOf, parseInterests, sliderWords, type Companion } from "./companions";
 
 describe("companion helpers", () => {
+  it("applies a personality type's slider preset and keeps the rest", () => {
+    const f = { ...blankCompanion(["energy", "sass", "humor"]), name: "Rin" };
+    const types = { tsundere: { label: "Tsundere", blurb: "", sliders: { sass: 85, energy: 65 } }, none: { label: "None", blurb: "", sliders: {} } };
+    const t = applyArchetype(f, "tsundere", types);
+    expect(t.archetype).toBe("tsundere");
+    expect(t.sliders).toEqual({ energy: 65, sass: 85, humor: 50 });
+    expect(applyArchetype(t, "none", types).sliders).toEqual(t.sliders);
+  });
   it("describes slider values like the backend", () => {
     expect(sliderWords(10, ["shy", "bold"])).toBe("very shy");
     expect(sliderWords(30, ["shy", "bold"])).toBe("fairly shy");

@@ -32,7 +32,7 @@ Every build runs `check_release.py` (blocks avatars, personal files, Piper, GPL 
 - **Updates**: no auto-updater yet; players download the new installer from the account page.
 - **Not in the packaged app yet**: the Minecraft body (needs Node.js on the player's PC), the
   see-through game overlay (`desk-overlay/`, an Electron app; the picture-in-picture window still
-  works) and the Piper voice (licence).
+  works), Discord voice calls (`discord/`, a Node bot) and the Piper voice (licence).
 
 ## Verified so far
 

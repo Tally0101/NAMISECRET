@@ -11,6 +11,11 @@ from .journal import Writer
 from .service import Life
 
 
+class PropIn(BaseModel):
+    prop: str = Field(max_length=20)
+    hidden: bool
+
+
 class BirthdayIn(BaseModel):
     birthday: str | None = Field(default=None, max_length=5)   # MM-DD, or null to forget it
 
@@ -32,6 +37,20 @@ def life_router(life: Life, writer: Callable[[], Writer | None]) -> APIRouter:
     async def birthday(body: BirthdayIn):
         try:
             life.set_birthday(body.birthday or None)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return life.status()
+
+    @r.post("/story/seen")
+    async def story_seen():
+        life.story_seen()
+        return life.status()
+
+    @r.post("/story/prop")
+    async def story_prop(body: PropIn):
+        """Put one of her things away (or back out). Tally decides what stays in the room."""
+        try:
+            life.story_prop(body.prop, body.hidden)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         return life.status()

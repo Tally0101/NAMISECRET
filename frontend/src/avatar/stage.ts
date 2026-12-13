@@ -102,6 +102,9 @@ export class Stage {
   private study = false;
   private studyW = 0;
   hum = 0;
+  /** Sing mode: the mouth shape for the syllable she's singing (null = not singing). Smoothed below. */
+  sing: MouthShape | null = null;
+  private singMouth: MouthShape = { ...CLOSED };
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
   private lightFade = new LightFader();
@@ -439,6 +442,7 @@ export class Stage {
     if (this.editing) return;
     this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
     this.refreshSeats();
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
   }
 
   /** Footprints of the room's furniture plus placed items (for the pet and placement). */
@@ -492,6 +496,7 @@ export class Stage {
       this.decorLayouts[this.roomName] = this.decor.items.map((i) => ({ ...i }));
       this.onDecorSave(this.roomName, this.decorLayouts[this.roomName]);
     }
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);  // Tally's furniture may have moved
     this.setViewShift(this.shiftBeforeEdit);
     this.setShot("face");
     this.decorUi("");
@@ -706,7 +711,7 @@ export class Stage {
   setDance(clock: (() => { phase: number; beat: number; energy?: number }) | null, energy = 1) {
     this.beatClock = clock;
     this.danceTarget = Math.max(0, Math.min(1, energy));
-    if (!clock) this.hum = 0;
+    if (!clock) { this.hum = 0; this.sing = null; }
   }
 
   get dancing() { return this.danceEnergy > 0.05; }
@@ -775,6 +780,14 @@ export class Stage {
       pose.head.roll *= 1 - 0.75 * k;
       pose.head.pitch = pose.head.pitch * (1 - 0.6 * k) + 0.1 * k;   // eyes on her notes
       pose.bones = mergeDance(pose.bones, { spine: [0.12 * k, 0, 0], chest: [0.08 * k, 0, 0] });
+    }
+    {   // singing her own lyrics: vowel shapes, eased so syllables flow into each other
+      const target = this.sing ?? CLOSED;
+      const k = 1 - Math.exp(-dt * 22);
+      const m = this.singMouth;
+      m.open += (target.open * still - m.open) * k; m.aa += (target.aa * still - m.aa) * k;
+      m.oh += (target.oh * still - m.oh) * k; m.ee += (target.ee * still - m.ee) * k;
+      if (m.open > 0.02 && pose.mouth.open < 0.05) pose.mouth = { ...m };
     }
     if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
@@ -851,13 +864,17 @@ export class Stage {
   /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
   private holidayDecor: THREE.Group | null = null;
   private decorKinds: string[] = [];
-  setDecorations(kinds: string[]) {
-    const key = kinds.join(",");
-    if (this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
+  private storyProps: string[] = [];
+  /** Holiday decorations plus the things she added herself (story events: guitar, easel...). */
+  setDecorations(kinds: string[], storyProps: string[] = this.storyProps, force = false) {
+    const key = kinds.join(",") + "|" + storyProps.join(",");
+    if (!force && this.holidayDecor && key === this.decorKinds.join(",") + "|" + this.storyProps.join(",") && this.holidayDecor.userData.room === this.roomName) return;
     this.decorKinds = [...kinds];
+    this.storyProps = [...storyProps];
     if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
-    if (!kinds.length) return;
-    this.holidayDecor = buildDecorations(kinds, this.roomName);
+    if (!kinds.length && !storyProps.length) return;
+    // keep clear of her spots, walk paths, the webcam's view and Tally's own furniture
+    this.holidayDecor = buildDecorations(kinds, this.roomName, storyProps, this.decor.rects());
     this.holidayDecor.userData.room = this.roomName;
     this.scene.add(this.holidayDecor);
   }
@@ -908,7 +925,7 @@ export class Stage {
     fog.color.set(next.fog?.color ?? 0x1a0f2e);
     fog.near = next.fog?.near ?? 4.5;
     fog.far = next.fog?.far ?? 9;
-    if (this.decorKinds.length) this.setDecorations(this.decorKinds);
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps);
     this.applyQuality();
     return true;
   }

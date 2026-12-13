@@ -8,6 +8,7 @@
 - Minecraft body: `cd minecraft && npm install && npm test` (Mineflayer bot driven by backend/nami/gaming/minecraft.py).
 - Packaging: `bash packaging/build-backend.sh` (Linux check of the frozen backend); Windows installer via `packaging/build-windows.ps1` or the "Windows installer" workflow. Licence rules: docs/LICENSING.md.
 - Website: `cd website && npm test && npm run e2e` (local Cloudflare runtime, fake Stripe/AI). Owner's account steps: docs/LAUNCH.md.
+- Discord body: `cd discord && npm install && npm test` (discord.js bot driven by backend/nami/voice/discord_call.py).
 - Browser smoke: backend running + `node tests/e2e/smoke.mjs http://127.0.0.1:8765 <outdir>` (needs Playwright).
 
 ## Rules

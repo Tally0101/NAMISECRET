@@ -76,6 +76,8 @@ class Settings(BaseModel):
     nami_cloud_url: str = "https://nami.example"  # set NAMI_CLOUD_URL once the site has a domain
     # Stream co-host: read YouTube live chat (Twitch chat needs no key)
     youtube_api_key: str | None = None
+    # Discord voice calls: Nami's own bot account (Developer Portal -> Bot -> Reset Token)
+    discord_bot_token: str | None = None
 
     # Text (non-realtime) conversation provider: anthropic | openai | nvidia | mock
     chat_provider: str = "mock"
@@ -154,6 +156,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         youtube_api_key=_env("YOUTUBE_API_KEY"),
         nami_license_key=_env("NAMI_LICENSE_KEY"),
+        discord_bot_token=_env("DISCORD_BOT_TOKEN"),
     )
     if home != REPO_ROOT:  # packaged app: personal files live in the user folder
         s = s.model_copy(update={

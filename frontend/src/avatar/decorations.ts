@@ -5,6 +5,10 @@
  * dozen low-segment meshes, shared materials, no shadows, no lights.
  */
 import * as THREE from "three";
+import { buildStoryProps, storyPropPositions } from "./storyProps";
+import { roomSeats, roomSpots } from "./customRoom";
+import { decorSlots, type Slot } from "./decorPlacement";
+import { floorOf, type Rect } from "./floor";
 
 export const DECOR_KINDS = ["birthday", "halloween", "christmas", "new_year", "valentine"] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
@@ -12,10 +16,12 @@ export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecor = (k: string): k is DecorKind => (DECOR_KINDS as readonly string[]).includes(k);
 
 type V3 = [number, number, number];
-/** Where things go. The neon bedroom has room for them along the walls; other rooms get a compact set. */
-interface Layout { corner: V3; front: V3; side: V3; wall: V3; wallWidth: number }
-const NEON: Layout = { corner: [-1.3, 0, 0.55], front: [0.8, 0, 0.6], side: [1.35, 0, 0.35], wall: [0, 2.05, -1.55], wallWidth: 2.6 };
-const COMPACT: Layout = { corner: [-0.9, 0, 0.5], front: [0.7, 0, 0.55], side: [1.0, 0, 0.2], wall: [0, 1.9, -0.9], wallWidth: 1.6 };
+/** Wall decorations (banner, lights, hearts) go along the back wall. Floor things (tree,
+ * balloons, cake, pumpkins) get slots from decorPlacement.ts: clear of her spots, paths and
+ * the webcam, or on a furniture top when the floor has no safe place. */
+interface Layout { wall: V3; wallWidth: number }
+const NEON: Layout = { wall: [0, 2.05, -1.55], wallWidth: 2.6 };
+const COMPACT: Layout = { wall: [0, 1.9, -0.9], wallWidth: 1.6 };
 
 const mat = (color: number, emissive = 0, rough = 0.6) =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, emissive, emissiveIntensity: emissive ? 0.6 : 0 });
@@ -49,9 +55,9 @@ function banner(text: string, color: string, at: V3, width: number): THREE.Mesh 
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), at, "decor-banner");
 }
 
-function balloons(at: V3, colors: number[]): THREE.Group {
+function balloons(at: V3, colors: number[], onSurface = false): THREE.Group {
   const g = new THREE.Group();
-  g.position.set(...at);
+  g.position.set(at[0], at[1] - (onSurface ? 0.5 : 0), at[2]);   // tied to the furniture, floating above it
   const string = new THREE.LineBasicMaterial({ color: 0xdddddd });
   colors.forEach((c, i) => {
     const x = (i - (colors.length - 1) / 2) * 0.16, y = 1.45 + (i % 2) * 0.14, z = (i % 3) * 0.05;
@@ -65,10 +71,10 @@ function balloons(at: V3, colors: number[]): THREE.Group {
   return g;
 }
 
-function cake(at: V3): THREE.Group {
+function cake(at: V3, onSurface = false): THREE.Group {
   const g = new THREE.Group();
-  g.position.set(...at);
-  g.add(mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.5, 10), mat(0x5b3a8c), [0, 0.25, 0]));            // stool
+  g.position.set(at[0], at[1] - (onSurface ? 0.5 : 0), at[2]);   // on a surface: no stool, cake sits on top
+  if (!onSurface) g.add(mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.5, 10), mat(0x5b3a8c), [0, 0.25, 0]));   // stool
   g.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.09, 14), mat(0xfff0f5), [0, 0.545, 0]));          // cake
   g.add(mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.02, 14), mat(0xff6fb5), [0, 0.6, 0]));          // icing
   for (let i = 0; i < 3; i++) {
@@ -92,9 +98,10 @@ function pumpkin(at: V3, s = 1): THREE.Group {
   return g;
 }
 
-function tree(at: V3): THREE.Group {
+function tree(at: V3, scale = 1): THREE.Group {
   const g = new THREE.Group();
   g.position.set(...at);
+  g.scale.setScalar(scale);
   g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6), mat(0x5a3a22), [0, 0.08, 0]));
   [[0.36, 0.42, 0.3], [0.28, 0.36, 0.6], [0.19, 0.3, 0.86]].forEach(([r, h, y]) =>
     g.add(mesh(new THREE.ConeGeometry(r, h, 8), mat(0x1f7a3f), [0, y, 0], "decor-tree")));
@@ -152,36 +159,49 @@ function confetti(l: Layout): THREE.Group {
 }
 
 /** Build the props for today's decorations. Returns an empty group for nothing. */
-export function buildDecorations(kinds: string[], room: string): THREE.Group {
+export function buildDecorations(kinds: string[], room: string, storyProps: string[] = [], others: Rect[] = []): THREE.Group {
   const root = new THREE.Group();
   root.name = "decorations";
   const l = room === "neon" ? NEON : COMPACT;
   const want = kinds.filter(isDecor);
+  // floor things, biggest first so the tree gets the best spot
+  const needs: { kind: string; size: number }[] = [];
+  if (want.includes("christmas")) needs.push({ kind: "tree", size: 0.75 });
+  if (want.includes("halloween")) needs.push({ kind: "pumpkins", size: 0.6 });
+  if (want.includes("birthday")) needs.push({ kind: "balloons", size: 0.5 }, { kind: "cake", size: 0.4 });
+  if (want.includes("new_year")) needs.push({ kind: "ny_balloons", size: 0.45 });
+  const slots = decorSlots(room, floorOf(room), roomSpots(room, "neon"), roomSeats(room, "neon"), others, needs.map((n) => n.size),
+    storyPropPositions(storyProps, room));   // not on top of her telescope or easel
+  const slot: Record<string, Slot | null> = Object.fromEntries(needs.map((n, i) => [n.kind, slots[i]]));
   for (const k of want) {
     switch (k) {
       case "birthday":
-        root.add(balloons(l.corner, [0xff6fb5, 0x6fd3ff, 0xffe066, 0xb388ff, 0x7dffb3]));
-        root.add(cake(l.front));
+        if (slot.balloons) root.add(balloons(slot.balloons.pos, [0xff6fb5, 0x6fd3ff, 0xffe066, 0xb388ff, 0x7dffb3], slot.balloons.surface));
+        if (slot.cake) root.add(cake(slot.cake.pos, slot.cake.surface));
         root.add(banner("HAPPY BIRTHDAY", "#ffd1ec", [l.wall[0], l.wall[1] - 0.25, l.wall[2] + 0.03], l.wallWidth * 0.7));
         break;
       case "halloween":
-        root.add(pumpkin(l.corner), pumpkin([l.corner[0] + 0.25, 0, l.corner[2] - 0.15], 0.7), pumpkin(l.side, 0.85));
+        if (slot.pumpkins) {
+          const [x, y, z] = slot.pumpkins.pos, s = slot.pumpkins.surface ? 0.5 : 1;
+          root.add(pumpkin([x - 0.12 * s, y, z], s), pumpkin([x + 0.14 * s, y, z - 0.08 * s], 0.7 * s), pumpkin([x + 0.02 * s, y, z + 0.16 * s], 0.85 * s));
+        }
         root.add(stringLights(l, [0xff8c1a, 0x9b4dff]));
         break;
       case "christmas":
-        root.add(tree(want.includes("birthday") ? l.side : l.corner));
+        if (slot.tree) root.add(tree(slot.tree.pos, slot.tree.surface ? 0.42 : 1));   // on a surface: a mini tree
         root.add(stringLights(l, [0xff4d6d, 0x7dffb3, 0xffe066, 0x4dd2ff]));
         break;
       case "new_year":
         root.add(banner("HAPPY NEW YEAR", "#ffe680", [l.wall[0], l.wall[1] - 0.25, l.wall[2] + 0.03], l.wallWidth * 0.7));
         root.add(confetti(l));
-        root.add(balloons(l.side, [0xffe066, 0xc0c0c0, 0xffe066]));
+        if (slot.ny_balloons) root.add(balloons(slot.ny_balloons.pos, [0xffe066, 0xc0c0c0, 0xffe066], slot.ny_balloons.surface));
         break;
       case "valentine":
         root.add(hearts(l));
         break;
     }
   }
+  if (storyProps.length) root.add(buildStoryProps(storyProps, room));   // things she added (story events)
   return root;
 }
 
@@ -192,6 +212,7 @@ export function animateDecorations(root: THREE.Object3D | null, t: number): void
     const u = o.userData;
     if (u.bob !== undefined) o.position.y = u.baseY + Math.sin(t * 1.1 + u.bob) * 0.025;
     if (u.flicker !== undefined) o.scale.setScalar(0.85 + 0.25 * Math.abs(Math.sin(t * 9 + u.flicker * 2)));
+    if (u.sway !== undefined) o.rotation.x = Math.sin(t * 0.8 + u.sway) * 0.15;
     if (u.twinkle !== undefined) o.visible = Math.sin(t * 1.7 + u.twinkle * 1.9) > -0.85;
   });
 }

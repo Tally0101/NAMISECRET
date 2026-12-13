@@ -8,10 +8,9 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-SHARED_CORE = ["README.md", "identity.md", "personality.md", "behavior.md", "bond.json",
-               "character_state.json", "dialogue_examples.json", "events.json", "preferences.json",
-               "routine.json", "voice_config.json", "user_profile.example.json",
-               "shared_memories.example.json", "conversation_history.example.json"]
+# every shipped core file except the player's personal ones (check_release.py double-checks)
+PERSONAL = {"user_profile.json", "shared_memories.json", "conversation_history.json"}
+SHARED_CORE = sorted(p.name for p in (ROOT / "nami_core").iterdir() if p.is_file() and p.name not in PERSONAL)
 
 datas = [(str(ROOT / "nami_core" / f), "nami_core") for f in SHARED_CORE]
 datas += [(str(ROOT / "config"), "config"), (str(ROOT / "frontend" / "dist"), "frontend/dist")]

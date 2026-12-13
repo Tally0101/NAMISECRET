@@ -11,12 +11,28 @@ Open ✨ in the bottom bar. Five tabs:
 - **Neon Eights**: match the colour or the number; 8s are wild and let you pick the colour.
 - **How well do you know me?**: she quizzes you about what she remembers (approved memories only),
   then you can quiz her back. Needs an AI key (NVIDIA is free).
+- **Moonpatch Garden**: a little garden you grow together. Pick a seed, tap a plot to plant, tap
+  again to water. Crops grow in real time (3 minutes for star-berries up to 36 for glow melons)
+  while watered, even with the panel closed. Each stage needs water again; dry crops just wait,
+  nothing ever dies. Rainy days (about one in four) water everything. Once a day Nami waters two
+  thirsty plots when you drop by. Harvests give 🌸 petals for new seeds and more plots (up to 9);
+  1 in 10 crops comes up sparkly for double. Saved in this browser (`nami.garden`).
 
 ## 🎬 Clips
 Tick "Keep the last 30 seconds ready". Then 🎬 (bottom right), **F9**, or saying/typing
 "Nami, clip that!" saves a vertical MP4 to `Videos\NAMI` (open it from the tab). The game is in
 the clip only while 🖥 screen watching is on. If ffmpeg isn't installed the clip is saved as WebM
 pieces; install ffmpeg (for example `winget install Gyan.FFmpeg`) for MP4.
+
+### ✨ Auto-clips
+On by default whenever the clip buffer is on (untick "Auto-clips" in the Clips tab to stop).
+Nami adds up "hype": laughing ("hahaha", 😂), hype words ("let's go", "no way", "clutch"),
+shouting in caps, game moments (Neon Rally match points and long rallies, Minecraft deaths,
+diamonds, creepers, low health) and her own big reactions. When enough happens close together
+she waits 4 seconds for the punchline, then saves the last 30 s as `NAMI_<time>_auto.mp4` with a
+`.txt` caption and hashtags beside it. The Clips tab lists them with ✨, "copy caption" and
+"delete". "How often": only the big ones / normal / lots (1-3 min apart, at most 8 an hour).
+No AI calls, nothing is posted for you. Auto-clips don't count toward the clip trophies.
 
 ## 🍿 Watch party
 "Start a watch party", pick the browser tab with the video and tick **Share tab audio**. She
@@ -33,3 +49,19 @@ show black to screen capture.
 ## 🏆 Trophies
 Games finished together, wins and losses, hours, clips, watch time and 18 trophies. Trophies are
 earned only; some name a free reward for the wardrobe/room work to grant later.
+
+## 🎮 Games she watches you play (screen watching)
+Press 🖥 and share your game window. A 🎮 menu appears next to the pink "watching" pill:
+- **auto-detect** (default): she names the game she sees, and if it matches a profile she reacts
+  the way that game deserves. The menu then shows e.g. "auto: Roblox".
+- Or pick one: Roblox, Minecraft (you playing), Cozy farming game (Stardew-style), Battle royale
+  (Fortnite, Apex...), Team shooter (Valorant, CS, Overwatch), Horror, Hard action (souls-like),
+  Racing. Your pick is remembered.
+
+Each profile says what's worth a comment (falling off an obby, crops ready, the storm closing, a
+boss at low health...), how to react (cozy and slow for farming, one-word callouts mid-fight,
+quiet during shooter rounds and horror tension) and what she never does (read other players'
+names or chat out loud, push you to spend Robux, spoil events). Each also sets how often she
+may talk (12-25 s between comments). She only watches: she never presses keys in these games.
+
+Add or change games in `config/game_reactions.json` (no code change; restart the backend).
