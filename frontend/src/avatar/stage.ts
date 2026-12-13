@@ -97,6 +97,9 @@ export class Stage {
   private danceEnergy = 0;
   private danceTarget = 0;
   private lastBeat: { phase: number; beat: number; energy?: number } = { phase: 0, beat: 0 };
+  /** Study buddy focus: sit still, lean in over the desk, barely bop (keeps her hair off the chair back). */
+  private study = false;
+  private studyW = 0;
   hum = 0;
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
@@ -699,6 +702,9 @@ export class Stage {
 
   get dancing() { return this.danceEnergy > 0.05; }
 
+  setStudy(on: boolean) { this.study = on; }
+  get studying() { return this.studyW > 0.5; }
+
   useProcedural() {
     this.mover.remove(this.avatar.root);
     this.avatar.dispose();
@@ -738,7 +744,9 @@ export class Stage {
       const chair = sw && this.sitter.state === "sitting_down" ? this.room.group.getObjectByName(sw.name) : null;
       if (chair && sw) chair.rotation.y = this.swivelFrom + (sw.yaw - this.swivelFrom) * Math.min(1, this.sitter.w * 1.6);
     }
-    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget : 0, dt);
+    this.studyW = easeEnergy(this.studyW, this.study && this.sitter.w > 0.5 ? 1 : 0, dt, 2);
+    const still = 1 - 0.85 * this.studyW;
+    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget * still : 0, dt);
     if (this.danceEnergy > 0.002) {
       const b = this.beatClock?.() ?? this.lastBeat;
       this.lastBeat = b;
@@ -749,7 +757,14 @@ export class Stage {
       pose.head.pitch += d.head.pitch; pose.head.yaw += d.head.yaw; pose.head.roll += d.head.roll;
       pose.bounce += d.bounce;
     }
-    if (this.hum > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
+    if (this.studyW > 0.01) {
+      const k = this.studyW;
+      pose.head.yaw *= 1 - 0.75 * k;
+      pose.head.roll *= 1 - 0.75 * k;
+      pose.head.pitch = pose.head.pitch * (1 - 0.6 * k) + 0.1 * k;   // eyes on her notes
+      pose.bones = mergeDance(pose.bones, { spine: [0.12 * k, 0, 0], chest: [0.08 * k, 0, 0] });
+    }
+    if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
     this.mover.position.set(w.x, 0, w.z);

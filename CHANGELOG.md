@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (study buddy)
+- During focus Nami now sits still and leans in over her desk: head turns and tilts are damped,
+  the music bop is down to a tiny nod, and no side-to-side sway while seated. Leaning forward
+  keeps her hair off the gaming chair's back (it was clipping through it).
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,
