@@ -12,6 +12,11 @@ copied. Rooms and props use original, look-alike-free art.
 | Mouth pack (teeth, tongue) | Made for Nami, provided by the user | The user's own asset | `frontend/public/models/nami_mouth.glb` |
 | Gestures and idle moves | Written in code (`frontend/src/avatar/body.ts`), arm poses solved with IK against the avatar's arm lengths | Ours | — |
 | Room, props, neon signs | Procedural three.js geometry | Ours | `frontend/src/avatar/room.ts` |
+| Beach, café, arcade rooms | Procedural three.js geometry and canvas textures | Ours | `frontend/src/avatar/rooms/` |
+| Decorating items, pets (cat, robot) | Procedural primitives | Ours | `frontend/src/avatar/decor.ts`, `pets.ts` |
+| Moves (dance, groove, victory, sulk, twirl, bow, pet) | Keyframed in code | Ours | `frontend/src/avatar/moves.ts` |
+| Outfit colour looks | Runtime tints of the user's model | Ours (model untouched) | `frontend/src/avatar/outfits.ts` |
+| Optional `.vrma` moves, outfit `.vrm` files | Supplied by the user | Per file: list each one here before shipping | `assets/animations/`, `assets/avatars/outfits/` (git-ignored) |
 
 ## Needed for later sprints
 

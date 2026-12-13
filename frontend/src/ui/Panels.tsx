@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { BUILTIN_ROOMS } from "../avatar/rooms";
+import { roomSpots } from "../avatar/customRoom";
+import { placesOf } from "../avatar/locomotion";
 import { api, type MemoryRecord, type SpendTotals, type TtsVoice } from "../lib/api";
 import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
@@ -178,9 +181,10 @@ export function SettingsPanel(props: {
         <h3>Room</h3>
         <select value={props.room} onChange={(e) => props.onRoom(e.target.value)}>
           <option value="neon">Neon bedroom (built in)</option>
+          {Object.entries(BUILTIN_ROOMS).map(([id, r]) => <option key={id} value={id}>{r.label} (built in)</option>)}
           {rooms.map((r) => <option key={r} value={r}>{r.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</option>)}
         </select>
-        {props.room !== "neon" && <p className="hint">She can't walk around in this room yet; webcam face, full body and room shots work.</p>}
+        {placesOf(roomSpots(props.room, "neon")).length < 2 && <p className="hint">She can't walk around in this room yet; webcam face, full body and room shots work.</p>}
         <h3>Room graphics</h3>
         <select value={props.quality} onChange={(e) => props.onQuality(e.target.value as "high" | "low")}>
           <option value="high">High: soft shadows + neon glow</option>

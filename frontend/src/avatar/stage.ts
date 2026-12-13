@@ -11,7 +11,8 @@ import type { MouthShape } from "../audio/lipsync";
 import { CLOSED } from "../audio/lipsync";
 import { AnimationDirector } from "./director";
 import { CharacterStore } from "../state/characterStore";
-import type { IdleClip } from "./body";
+import { clipFor, type IdleClip } from "./body";
+import { MOVES } from "./moves";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
@@ -38,14 +39,28 @@ export function savedQuality(): RoomQuality {
 import { loadVrm, type VrmAvatar } from "./vrmAvatar";
 import { mergeWalk, PLACES, placesOf, Walker, walkPose, yawToward, type Place } from "./locomotion";
 import { SHOTS, Webcam, type Shot } from "./webcam";
+import { DecorLayer, decorDef, type DecorItem } from "./decor";
+import { floorOf, walkSegments } from "./floor";
+import { BUILTIN_ROOMS } from "./rooms";
+import { Pet, type PetConfig } from "./pets";
+import { applyLook, lookById, outfitLabel, saveOutfit, savedOutfit, type OutfitChoice } from "./outfits";
 
 /** A validated room action (see backend/nami/scene.py). */
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "move" | "pet" | "none"; target: string }
 export interface SceneResult { ok: boolean; detail: string }
 export interface SceneUpdate {
   location?: Place; camera?: Shot; walking?: boolean; room?: string; places?: Place[];
   seats?: SeatName[]; sitting?: SeatName; standing?: boolean;
+  /** What she's wearing, e.g. "Sakura". */
+  outfit?: string;
+  /** Her pet (null = no pet) and what it's doing. */
+  pet?: { kind: string; name: string; doing: string } | null;
+  /** Decorations placed in this room (item kinds). */
+  decor?: string[];
 }
+
+/** Room decorating UI state (what the Decorate tab shows). */
+export interface DecorUi { editing: boolean; placing: string | null; selected: string | null; message: string }
 
 export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean }
 
@@ -101,6 +116,15 @@ export class Stage {
   private frameCap = 0;
   private sinceFrame = 0;
   private overlayShot: Shot | null = null;
+  /** Furniture placed with room decorating (per room). */
+  readonly decor = new DecorLayer();
+  /** Saved layouts by room name (the app loads them from the backend and saves changes). */
+  decorLayouts: Record<string, DecorItem[]> = {};
+  onDecorSave: (room: string, items: DecorItem[]) => void = () => {};
+  onDecorUi: (u: DecorUi) => void = () => {};
+  private builtInSeats: RoomSeats = NEON_SEATS;
+  pet: Pet | null = null;
+  private raycaster = new THREE.Raycaster();
 
   constructor(private host: HTMLElement) {
     this.homeHost = host;
@@ -114,6 +138,7 @@ export class Stage {
     this.scene.fog = new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom(this.quality);
     this.scene.add(this.room.group);
+    this.scene.add(this.decor.group);
     this.scene.add(this.mover);
     // soft contact shadow under her feet (moves with her)
     const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5),
@@ -127,6 +152,9 @@ export class Stage {
     this.avatar = new ProceduralAvatar();
     this.mover.add(this.avatar.root);
     this.frameCamera();
+
+    // A .vrma file in assets/animations replaces the procedural move of the same name.
+    this.director.override = (name) => (this.avatar as Partial<VrmAvatar>).vrma?.play(name) ?? false;
 
     // The avatar follows the store: phase drives body language, gestures play on request.
     this.world.subscribe((w, changed, action) => {
@@ -302,6 +330,15 @@ export class Stage {
       const ok = await this.sit(t as SeatName);
       return ok ? { ok: true, detail: `sitting on the ${t}` } : { ok: false, detail: "interrupted before sitting down" };
     }
+    if (action.type === "pet") return this.petThePet(token);
+    if (action.type === "move") {
+      const clip = clipFor(t);
+      if (!clip || !(t in MOVES)) return { ok: false, detail: `there's no move called ${t}` };
+      if (this.sitter.active && !await this.standUp()) return { ok: false, detail: "interrupted" };
+      if (this.webcam.shot === "face") this.setShot("full_body");
+      this.director.playMove(t);
+      return { ok: true, detail: `doing ${t === "spin" ? "a twirl" : t === "victory" ? "a victory jump" : "the " + t}` };
+    }
     if (action.type === "stand") {
       if (!this.sitter.active) return { ok: true, detail: "already standing" };
       return await this.standUp() ? { ok: true, detail: "stood up" } : { ok: false, detail: "interrupted" };
@@ -321,7 +358,7 @@ export class Stage {
     if (action.type === "tour") {
       this.setShot("room");
       await this.wait(2.2);
-      const stops = (["desk", "shelves", "window", "bed", "tv", "couch"] as Place[]).filter((p) => this.walker.has(p));
+      const stops = (["desk", "shelves", "window", "bed", "tv", "couch", "counter", "table", "shore", "bonfire", "cabinets", "prizes"] as Place[]).filter((p) => this.walker.has(p));
       for (const place of stops) {
         if (token !== this.actionToken) return { ok: false, detail: "tour interrupted" };
         if (!await this.walkTo(place)) return { ok: false, detail: "tour interrupted" };
@@ -338,7 +375,277 @@ export class Stage {
   }
 
 
+  // ---- her pet -------------------------------------------------------------------
+
+  /** Adopt / change / remove her pet (null = no pet). */
+  setPet(cfg: PetConfig | null) {
+    if (this.pet) { this.scene.remove(this.pet.group); this.pet.dispose(); this.pet = null; }
+    if (cfg) {
+      const pet = new Pet(cfg);
+      pet.placeIn(floorOf(this.roomName), this.solidRects());
+      pet.onDoing = (doing) => this.onScene({ pet: { kind: cfg.kind, name: pet.name, doing } });
+      this.scene.add(pet.group);
+      this.pet = pet;
+    }
+    this.onScene({ pet: cfg ? { kind: cfg.kind, name: cfg.name, doing: "around the room" } : null });
+  }
+
+  /** The pet comes over, she crouches and pets it. */
+  private async petThePet(token: number): Promise<SceneResult> {
+    const pet = this.pet;
+    if (!pet) return { ok: false, detail: "there's no pet here yet (Tally can adopt one in the 👗 panel)" };
+    if (this.webcam.shot === "face") this.setShot("full_body");
+    if (this.sitter.active && !await this.standUp()) return { ok: false, detail: "interrupted" };
+    await this.walker.turnTo(0);
+    const st = this.walker.state;
+    const came = await Promise.race([pet.comeTo(st.x + 0.08, st.z + 0.42), this.wait(6).then(() => false)]);
+    if (token !== this.actionToken) return { ok: false, detail: "interrupted" };
+    if (!came) return { ok: false, detail: `${pet.name} didn't come over` };
+    this.director.playMove("pet");
+    pet.petted(3.4);
+    await this.wait(3.4);
+    return { ok: true, detail: `petted ${pet.name}` };
+  }
+
+  // ---- room decorating -------------------------------------------------------------
+
+  /** Saved layouts arrived from the backend: show this room's. */
+  setDecorLayouts(rooms: Record<string, DecorItem[]>) {
+    this.decorLayouts = rooms ?? {};
+    if (this.editing) return;
+    this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
+    this.refreshSeats();
+  }
+
+  /** Footprints of the room's furniture plus placed items (for the pet and placement). */
+  private solidRects() { return [...floorOf(this.roomName).blocked, ...this.decor.rects()]; }
+
+  private refreshSeats(report = true) {
+    this.seats = { ...this.builtInSeats, ...this.decor.seats() };
+    if (report) this.onScene({ seats: seatsOf(this.seats), decor: this.decor.items.map((i) => i.kind) });
+  }
+
+  private editing = false;
+  private editCam = new THREE.Vector3();
+  private editPos = new THREE.Vector3();
+  private shiftBeforeEdit = 0;
+  private placing: string | null = null;
+  private selected: string | null = null;
+  private placeRot = 0;
+  private editBefore: string[] = [];
+  private hover: [number, number] | null = null;
+
+  get decorating() { return this.editing; }
+
+  /** Edit mode: wide room shot, click the floor to place or move things. */
+  startDecorating() {
+    if (this.editing) return;
+    this.editing = true;
+    this.editBefore = this.decor.items.map((i) => i.id);
+    this.editPos.copy(this.camera.position);
+    // the 👗 panel sits on the right: slide the picture left so the floor stays visible
+    this.shiftBeforeEdit = this.viewShift;
+    if (window.innerWidth > 760) this.setViewShift(-0.17);
+    const el = this.renderer.domElement;
+    el.addEventListener("pointermove", this.onEditMove);
+    el.addEventListener("pointerdown", this.onEditDown);
+    el.style.cursor = "crosshair";
+    this.decorUi("Pick an item, then click the floor to place it. Click something to move it.");
+  }
+
+  /** Leave edit mode. Returns the kinds of items that are new since editing began. */
+  stopDecorating(save = true): string[] {
+    if (!this.editing) return [];
+    this.editing = false;
+    this.placing = this.selected = null;
+    this.decor.showGhost(null);
+    this.decor.mark(null);
+    const el = this.renderer.domElement;
+    el.removeEventListener("pointermove", this.onEditMove);
+    el.removeEventListener("pointerdown", this.onEditDown);
+    el.style.cursor = "";
+    if (save) {
+      this.decorLayouts[this.roomName] = this.decor.items.map((i) => ({ ...i }));
+      this.onDecorSave(this.roomName, this.decorLayouts[this.roomName]);
+    }
+    this.setViewShift(this.shiftBeforeEdit);
+    this.setShot("face");
+    this.decorUi("");
+    return this.decor.items.filter((i) => !this.editBefore.includes(i.id)).map((i) => i.kind);
+  }
+
+  /** Choose an item from the catalogue to place (null = stop placing). */
+  decorPick(kind: string | null) {
+    this.placing = kind && decorDef(kind) ? kind : null;
+    this.selected = null;
+    this.placeRot = 0;
+    if (!this.placing) this.decor.showGhost(null);
+    this.decorUi(this.placing ? `Click the floor to place the ${decorDef(this.placing)!.name.toLowerCase()}.` : "");
+  }
+
+  /** Turn the item being placed (or the selected one) by 90 degrees. */
+  decorRotate() {
+    if (this.selected) {
+      const it = this.decor.items.find((i) => i.id === this.selected);
+      if (!it) return;
+      const rot = (it.rot + Math.PI / 2) % (Math.PI * 2);
+      const ok = this.decor.check(it.kind, it.x, it.z, rot, floorOf(this.roomName), this.segments(), it.id);
+      if (ok.ok) { this.decor.move(it.id, it.x, it.z, rot); this.refreshSeats(); this.decorUi("Turned."); }
+      else this.decorUi(`Can't turn it there: ${ok.why}.`);
+      return;
+    }
+    this.placeRot = (this.placeRot + Math.PI / 2) % (Math.PI * 2);
+    if (this.hover && this.placing) this.previewAt(this.hover);
+  }
+
+  /** Remove the selected item. */
+  decorRemove() {
+    if (!this.selected) return;
+    this.decor.remove(this.selected);
+    this.selected = null;
+    this.decor.mark(null);
+    this.refreshSeats();
+    this.decorUi("Removed.");
+  }
+
+  /** Remove everything placed in this room. */
+  decorClear() {
+    this.decor.setItems([]);
+    this.selected = null;
+    this.decor.mark(null);
+    this.refreshSeats();
+    this.decorUi("Cleared this room's decorations.");
+  }
+
+  private decorUi(message: string) {
+    this.onDecorUi({ editing: this.editing, placing: this.placing, selected: this.selected, message });
+  }
+
+  private segments() { return walkSegments(this.walker.spots, this.builtInSeats); }
+
+  private floorPoint(e: PointerEvent): [number, number] | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (!hit) return null;
+    return [Math.round(hit.x * 10) / 10, Math.round(hit.z * 10) / 10];
+  }
+
+  private previewAt(p: [number, number]) {
+    const kind = this.placing ?? this.decor.items.find((i) => i.id === this.selected)?.kind;
+    if (!kind) return;
+    const rot = this.placing ? this.placeRot : this.decor.items.find((i) => i.id === this.selected)!.rot;
+    const ok = this.decor.check(kind, p[0], p[1], rot, floorOf(this.roomName), this.segments(), this.selected ?? undefined);
+    if (this.placing) this.decor.showGhost(kind, p[0], p[1], rot, ok.ok);
+    else this.decor.mark(p, ok.ok, Math.max(decorDef(kind)!.w, decorDef(kind)!.d) / 2);
+  }
+
+  private onEditMove = (e: PointerEvent) => {
+    const p = this.floorPoint(e);
+    this.hover = p;
+    if (p && (this.placing || this.selected)) this.previewAt(p);
+  };
+
+  private onEditDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    // clicked an item: select it (or move the selected one onto the floor point)
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    const id = !this.placing ? this.decor.pick(this.raycaster) : null;
+    if (id && id !== this.selected) {
+      this.selected = id;
+      const it = this.decor.items.find((i) => i.id === id)!;
+      this.decor.mark([it.x, it.z], true, Math.max(decorDef(it.kind)!.w, decorDef(it.kind)!.d) / 2);
+      this.decorUi(`Selected the ${decorDef(it.kind)!.name.toLowerCase()}: click the floor to move it, or turn / remove it.`);
+      return;
+    }
+    const p = this.floorPoint(e);
+    if (!p) return;
+    const fl = floorOf(this.roomName);
+    if (this.placing) {
+      const ok = this.decor.check(this.placing, p[0], p[1], this.placeRot, fl, this.segments());
+      if (!ok.ok) { this.decorUi(`Can't put it there: ${ok.why}.`); return; }
+      const it = this.decor.add(this.placing, p[0], p[1], this.placeRot);
+      this.refreshSeats();
+      this.decorUi(`Placed the ${decorDef(it.kind)!.name.toLowerCase()}. Click again to place another, or pick something else.`);
+    } else if (this.selected) {
+      const it = this.decor.items.find((i) => i.id === this.selected);
+      if (!it) return;
+      const ok = this.decor.check(it.kind, p[0], p[1], it.rot, fl, this.segments(), it.id);
+      if (!ok.ok) { this.decorUi(`Can't move it there: ${ok.why}.`); return; }
+      this.decor.move(it.id, p[0], p[1], it.rot);
+      this.decor.mark([it.x, it.z], true, Math.max(decorDef(it.kind)!.w, decorDef(it.kind)!.d) / 2);
+      this.refreshSeats();
+      this.decorUi("Moved.");
+    }
+  };
+
+  // ---- outfits (wardrobe) ------------------------------------------------------
+
+  /** What she's wearing now (a colour look on her own model, or an outfit .vrm file). */
+  outfit: OutfitChoice = savedOutfit();
+  /** URL of her own model (used when going back from an outfit file to a look). */
+  private baseVrmUrl: string | null = null;
+
+  /**
+   * Change outfit: a quick twirl, the change happens mid-spin, then she's told.
+   * Looks recolour her clothes in memory; files swap the whole model.
+   */
+  async wearOutfit(o: OutfitChoice, twirl = true): Promise<SceneResult> {
+    const label = outfitLabel(o);
+    if (o.kind === "look") {
+      const look = lookById(o.id);
+      if (!look) return { ok: false, detail: `there's no outfit called ${o.id}` };
+      if (this.avatar.kind !== "vrm") return { ok: false, detail: "outfits need a VRM model loaded" };
+      // coming back from an outfit file: load her own model first
+      if (this.outfit.kind === "file" && this.baseVrmUrl) {
+        const next = await loadVrm(this.baseVrmUrl);
+        if (twirl) { this.director.playMove("spin"); await this.wait(0.75); }
+        this.swapAvatar(next);
+        applyLook(next.root, look);
+      } else {
+        if (twirl) { this.director.playMove("spin"); await this.wait(0.75); }
+        applyLook(this.avatar.root, look);
+      }
+    } else {
+      let next: VrmAvatar;
+      try { next = await loadVrm(`/avatars/outfits/${encodeURIComponent(o.id)}`); }
+      catch (e) { return { ok: false, detail: `couldn't load outfit ${label}: ${(e as Error).message}` }; }
+      if (twirl) { this.director.playMove("spin"); await this.wait(0.75); }
+      this.swapAvatar(next);
+    }
+    this.outfit = o;
+    saveOutfit(o);
+    this.onScene({ outfit: label });
+    return { ok: true, detail: `now wearing ${label}` };
+  }
+
+  private swapAvatar(next: VrmAvatar) {
+    this.mover.remove(this.avatar.root);
+    this.avatar.dispose();
+    this.avatar = next;
+    this.mover.add(next.root);
+    this.castAvatarShadow();
+    this.stats.avatar = next.mouth ? "vrm + 3D mouth" : "vrm";
+    this.frameCamera();
+  }
+
+  /** Load her model (and put the saved outfit on it). */
   async loadVrm(url: string, onProgress?: (p: number) => void) {
+    if (!url.includes("/avatars/outfits/")) this.baseVrmUrl = url;
+    const o = this.outfit;
+    if (o.kind === "file" && url === this.baseVrmUrl && !url.startsWith("blob:")) {
+      // last time she wore an outfit file: put that on instead (falls back to her own model)
+      try { url = `/avatars/outfits/${encodeURIComponent(o.id)}`; await this.loadModel(url, onProgress); return; }
+      catch { this.outfit = { kind: "look", id: "original" }; url = this.baseVrmUrl; }
+    }
+    await this.loadModel(url, onProgress);
+    const look = this.outfit.kind === "look" ? lookById(this.outfit.id) : undefined;
+    if (look && look.id !== "original") applyLook(this.avatar.root, look);
+  }
+
+  private async loadModel(url: string, onProgress?: (p: number) => void) {
     const next = await loadVrm(url, onProgress);
     this.mover.remove(this.avatar.root);
     this.avatar.dispose();
@@ -439,10 +746,26 @@ export class Stage {
     this.avatar.update(dt);
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
-    this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
+    if (!this.editing) this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
     this.room.near?.(w.x, w.z);
+    if (this.editing) {
+      // decorating: a high three-quarter view over the whole floor
+      const b = floorOf(this.roomName).bounds;
+      const cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2;
+      this.editCam.set(cx, 3.3, b[3] + 2.3);
+      this.editPos.lerp(this.editCam, Math.min(1, dt * 3));
+      this.camera.position.copy(this.editPos);
+      this.camera.lookAt(cx, 0, cz - 0.1);
+      if (this.camera.fov !== 52) { this.camera.fov = 52; this.camera.updateProjectionMatrix(); }
+    }
+    if (this.pet) {
+      const fl = floorOf(this.roomName);
+      const bed = this.decor.petBed();
+      this.pet.update(dt, { herX: w.x, herZ: w.z, herYaw: w.yaw, herWalking: w.walking, map: fl, rects: this.solidRects(),
+        nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
+    }
     this.room.update(t);
-    animateDecorations(this.decor, t);
+    animateDecorations(this.holidayDecor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     if (!this.frameCap) this.adapt(dt, t);
@@ -485,22 +808,23 @@ export class Stage {
   get currentRoom() { return this.roomName; }
 
   /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
-  private decor: THREE.Group | null = null;
+  private holidayDecor: THREE.Group | null = null;
   private decorKinds: string[] = [];
   setDecorations(kinds: string[]) {
     const key = kinds.join(",");
-    if (this.decor && key === this.decorKinds.join(",") && this.decor.userData.room === this.roomName) return;
+    if (this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
     this.decorKinds = [...kinds];
-    if (this.decor) { this.scene.remove(this.decor); disposeDecorations(this.decor); this.decor = null; }
+    if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
     if (!kinds.length) return;
-    this.decor = buildDecorations(kinds, this.roomName);
-    this.decor.userData.room = this.roomName;
-    this.scene.add(this.decor);
+    this.holidayDecor = buildDecorations(kinds, this.roomName);
+    this.holidayDecor.userData.room = this.roomName;
+    this.scene.add(this.holidayDecor);
   }
 
   /** Tell the backend which room this is and where she can walk (so she only offers real moves). */
   reportRoom() {
-    this.onScene({ room: this.roomName, places: placesOf(this.walker.spots), seats: seatsOf(this.seats),
+    this.onScene({ outfit: outfitLabel(this.outfit), decor: this.decor.items.map((i) => i.kind),
+      pet: this.pet ? { kind: this.pet.cfg.kind, name: this.pet.name, doing: "around the room" } : null, room: this.roomName, places: placesOf(this.walker.spots), seats: seatsOf(this.seats),
       location: this.walker.place, ...(this.sitter.seated && this.sitter.name ? { sitting: this.sitter.name } : { standing: true }) });
   }
 
@@ -509,7 +833,9 @@ export class Stage {
     const token = ++this.roomToken;
     let next: Room;
     try {
-      next = name === BUILTIN_ROOM ? buildRoom(this.quality) : await loadCustomRoom(name, this.quality);
+      next = name === BUILTIN_ROOM ? buildRoom(this.quality)
+        : BUILTIN_ROOMS[name] ? BUILTIN_ROOMS[name].build(this.quality)
+        : await loadCustomRoom(name, this.quality);
     } catch (err) {
       console.warn("room failed to load", name, err);
       if (name !== BUILTIN_ROOM && token === this.roomToken) return this.setRoom(BUILTIN_ROOM, remember);
@@ -524,13 +850,22 @@ export class Stage {
     // new room, new walk map: she starts on its center mark
     const spots = roomSpots(name, BUILTIN_ROOM);
     this.sitter.reset();
-    this.seats = roomSeats(name, BUILTIN_ROOM);
+    this.builtInSeats = roomSeats(name, BUILTIN_ROOM);
     this.walker.setSpots(spots);
     this.webcam.spots = spots;
+    this.stopDecorating(false);
+    this.decor.setItems(this.decorLayouts[name] ?? []);
+    this.refreshSeats(false);
+    if (this.pet) this.pet.placeIn(floorOf(name), this.solidRects());
     this.onScene({ location: "center", walking: false, room: name, places: placesOf(spots),
-      seats: seatsOf(this.seats), standing: true });
+      seats: seatsOf(this.seats), standing: true, decor: this.decor.items.map((i) => i.kind) });
     if ((PLACES as string[]).includes(this.webcam.shot)) this.setShot("face");
     this.scene.add(next.group);
+    (this.scene.background as THREE.Color).set(next.background ?? 0x1a0f2e);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(next.fog?.color ?? 0x1a0f2e);
+    fog.near = next.fog?.near ?? 4.5;
+    fog.far = next.fog?.far ?? 9;
     if (this.decorKinds.length) this.setDecorations(this.decorKinds);
     this.applyQuality();
     return true;
@@ -580,6 +915,9 @@ export class Stage {
   dispose() {
     this.detach();
     cancelAnimationFrame(this.raf);
+    this.stopDecorating(false);
+    this.pet?.dispose();
+    this.decor.dispose();
     this.composer?.dispose();
     disposeTree(this.room.group);
     document.removeEventListener("visibilitychange", this.onVisibility);

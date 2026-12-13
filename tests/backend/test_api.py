@@ -129,7 +129,10 @@ def test_avatar_listing(settings, tmp_path):
     (av / "nami.vrm").write_bytes(b"glTF")
     c = TestClient(create_app(settings.model_copy(update={"avatars_dir": av}),
                               provider=MockProvider()))
-    assert c.get("/api/avatars").json() == {"avatars": ["nami.vrm"], "default": "nami.vrm"}
+    assert c.get("/api/avatars").json() == {"avatars": ["nami.vrm"], "default": "nami.vrm", "outfits": []}
+    (av / "outfits").mkdir()
+    (av / "outfits" / "summer.vrm").write_bytes(b"glTF")
+    assert c.get("/api/avatars").json()["outfits"] == ["summer.vrm"]
     assert c.get("/avatars/nami.vrm").content == b"glTF"
 
 

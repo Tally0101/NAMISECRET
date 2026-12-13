@@ -399,6 +399,9 @@ export interface Room {
   update(t: number): void;
   /** Where Nami stands, so glows right behind her can fade instead of shining through her. */
   near?(x: number, z: number): void;
+  /** Scene background colour and fog for this room (default: the bedroom's purple). */
+  background?: THREE.ColorRepresentation;
+  fog?: { color: THREE.ColorRepresentation; near: number; far: number };
 }
 
 export function buildRoom(quality: RoomQuality = "high"): Room {

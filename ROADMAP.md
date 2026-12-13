@@ -38,7 +38,7 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | Sprint | Scope | Status |
 |---|---|---|
 | v3-1 Character expression | Central character-state manager, layered body language (posture, idle, gestures), more emotions and gestures, 3D mouth, debug tools | ✅ (VRM tested headless; needs a look on Windows) |
-| v3-2 Wardrobe | Outfit catalogue (user's VRoid outfits as separate VRMs or texture sets), change-outfit action and animation, saved outfit | ⬜ |
+| v3-2 Wardrobe | Outfit catalogue (user's VRoid outfits as separate VRMs or texture sets), change-outfit action and animation, saved outfit | ✅ first version (colour looks + outfit files; no outfit shop yet) |
 | v3-3 Interactive bedroom | Furniture (CC0), locations (desk, bed, beanbag, window), sit/lie postures with Quaternius clips, walking between spots, camera framing per spot | ⬜ |
 | v3-4 Activities + Chill Mode | Activity scheduler (gaming, drawing, reading, stretching…), Silent/Quiet/Casual/Interactive modes controlling how often she talks first. No guilt, no required engagement | ⬜ |
 | v3-4b Music player | Built-in generated stations + your own files, now-playing in her prompt, dances and hums ✅ 2026-12-13; still open: a tracks folder, CC-BY attribution, beat-accurate dance clips | 🟡 |
