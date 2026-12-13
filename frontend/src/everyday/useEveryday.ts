@@ -10,7 +10,7 @@ import { everydayApi, type FocusStats, type Reminder } from "./api";
 import { Chime } from "./chime";
 import { type FocusEvent, type FocusPlan, type FocusState, LINES, OFF, pause as pauseF, pick, resume as resumeF,
          startFocus, tick } from "./focus";
-import { MusicPlayer, type NowPlaying } from "./music";
+import { type LyricNow, MusicPlayer, type NowPlaying, type VocalMode } from "./music";
 import { stationById, type Station } from "./stations";
 
 const FOCUS_KEY = "nami.focus";
@@ -112,7 +112,11 @@ export function useEveryday(d: EverydayDeps) {
   // ---- music ----------------------------------------------------------------------
   const player = useRef<MusicPlayer | null>(null);
   const [now, setNow] = useState<NowPlaying | null>(null);
-  const [humming, setHummingState] = useState(true);
+  const [vocal, setVocalState] = useState<VocalMode>(() => {
+    const v = localStorage.getItem("nami.vocal");
+    return v === "off" || v === "sing" ? v : "hum";
+  });
+  const [lyric, setLyric] = useState<LyricNow | null>(null);
   const [volume, setVolumeState] = useState(0.5);
   const [musicError, setMusicError] = useState<string | null>(null);
   const getPlayer = () => {
@@ -130,25 +134,27 @@ export function useEveryday(d: EverydayDeps) {
     st.setDance(() => {
       const c = p.clock();
       st.hum = p.humLevel();
+      st.sing = p.singMouth();
       return { phase: c.phase, beat: c.beat, energy: c.confidence };
     });
   }, []);
 
-  const report = (n: NowPlaying | null, hum: boolean) =>
-    everydayApi.music(n ? { playing: true, title: n.title, source: n.source, bpm: n.bpm, humming: hum && n.source === "station" }
+  const report = (n: NowPlaying | null, v: VocalMode) =>
+    everydayApi.music(n ? { playing: true, title: n.title, source: n.source, bpm: n.bpm,
+                            humming: v === "hum" && n.source === "station", singing: v === "sing" && n.source === "station" }
                         : { playing: false }).catch(() => {});
 
   const playStation = useCallback((st: Station) => {
     setMusicError(null);
     try {
       const p = getPlayer();
-      p.humming = humming;
+      p.vocal = vocal;
       p.playStation(st);
       setNow({ ...p.now! });
       startDance();
-      report(p.now, humming);
+      report(p.now, vocal);
     } catch (e) { setMusicError((e as Error).message); }
-  }, [humming, startDance]);
+  }, [vocal, startDance]);
 
   const playFile = useCallback(async (f: File) => {
     setMusicError(null);
@@ -157,7 +163,7 @@ export function useEveryday(d: EverydayDeps) {
       await p.playFile(f);
       setNow({ ...p.now! });
       startDance();
-      report(p.now, false);
+      report(p.now, "off");
     } catch (e) { setMusicError(`couldn't play that file: ${(e as Error).message}`); }
   }, [startDance]);
 
@@ -165,14 +171,28 @@ export function useEveryday(d: EverydayDeps) {
     player.current?.stop();
     setNow(null);
     deps.current.stage.current?.setDance(null);
-    report(null, false);
+    report(null, "off");
   }, []);
 
-  const setHumming = (h: boolean) => {
-    setHummingState(h);
-    if (player.current) player.current.humming = h;
-    if (player.current?.now) report(player.current.now, h);
+  /** Off / hum / sing (sing = her own lyrics on the radio; song files never get words). */
+  const setVocal = (v: VocalMode) => {
+    setVocalState(v);
+    localStorage.setItem("nami.vocal", v);
+    if (player.current) player.current.vocal = v;
+    if (player.current?.now) report(player.current.now, v);
   };
+
+  // the words on screen follow her voice
+  useEffect(() => {
+    if (!now || now.source !== "station" || vocal !== "sing") { setLyric(null); return; }
+    let last = "";
+    const id = setInterval(() => {
+      const l = player.current?.lyric() ?? null;
+      const key = l ? `${l.line}:${l.index}:${l.words.map((w) => w.text).join("")}` : "";
+      if (key !== last) { last = key; setLyric(l); }
+    }, 80);
+    return () => { clearInterval(id); setLyric(null); };
+  }, [now, vocal]);
   const setVolume = (v: number) => { setVolumeState(v); player.current?.setVolume(v); };
 
   // keep the shown BPM fresh for files (the beat tracker learns it)
@@ -180,7 +200,7 @@ export function useEveryday(d: EverydayDeps) {
     if (!now || now.source !== "file") return;
     const id = setInterval(() => {
       const n = player.current?.now;
-      if (n && n.bpm !== now.bpm) { setNow({ ...n }); report(n, false); }
+      if (n && n.bpm !== now.bpm) { setNow({ ...n }); report(n, "off"); }
     }, 3000);
     return () => clearInterval(id);
   }, [now]);
@@ -286,7 +306,7 @@ export function useEveryday(d: EverydayDeps) {
 
   return {
     upcoming, ringing, remError, finish, addReminder, refreshReminders: refresh,
-    now, humming, setHumming, volume, setVolume, playStation, playFile, stopMusic, musicError,
+    now, vocal, setVocal, lyric, volume, setVolume, playStation, playFile, stopMusic, musicError,
     focus, stats, start, skip, pauseFocus, resumeFocus, stopFocus, focusMusic, chooseFocusMusic,
   };
 }

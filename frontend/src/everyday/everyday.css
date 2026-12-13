@@ -39,3 +39,16 @@
 @keyframes ringPulse { 50% { box-shadow: 0 0 30px rgba(255,111,193,.8); } }
 .everyday .ev-row select, .everyday .ev-row input[type="time"] { width: auto; flex: 0 0 auto; }
 .everyday .ev-row label { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+
+/* sing mode */
+.everyday .vocal-mode { gap: 6px; flex-wrap: wrap; align-items: center; }
+.lyric-line {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
+  max-width: min(90vw, 640px); padding: 6px 16px; border-radius: 999px;
+  background: rgba(20, 12, 36, 0.62); color: rgba(255, 255, 255, 0.55);
+  font-size: 18px; letter-spacing: 0.01em; white-space: pre-wrap; text-align: center;
+  pointer-events: none; z-index: 6; backdrop-filter: blur(4px);
+}
+.lyric-line .sung { color: #ffd6f0; }
+.lyric-line .now { color: #fff; text-shadow: 0 0 10px #ff7ad9; }
+.lyric-line .lyric-note { margin-right: 8px; color: #ff9be4; }
