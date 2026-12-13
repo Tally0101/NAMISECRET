@@ -406,3 +406,16 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .pair-box img { border-radius: 10px; background: #fff; }
 .pair-code { font-family: Consolas, monospace; font-size: 30px; letter-spacing: .3em; color: var(--mint); margin: 4px 0; }
 .phone-panel .turns li { display: flex; justify-content: space-between; align-items: center; }
+
+/* ---- 🪟 menu: Nami on the game (see-through) or the little window ---- */
+.desk-btn { position: relative; }
+.desk-menu {
+  position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); width: 270px; z-index: 20;
+  display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--edge); backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+.desk-menu .hint { font-size: 12px; opacity: .75; line-height: 1.3; }
+.desk-note {
+  position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); width: 240px; font-size: 12px;
+  padding: 6px 10px; border-radius: 10px; background: rgba(10,6,24,.85); border: 1px solid var(--edge); text-align: center;
+}

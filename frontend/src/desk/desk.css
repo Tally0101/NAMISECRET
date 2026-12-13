@@ -1,0 +1,24 @@
+.dk-stage { position: fixed; inset: 0; }
+.dk-say {
+  position: fixed; left: 50%; bottom: 6%; transform: translateX(-50%); width: max-content; max-width: 88%;
+  padding: 7px 12px; border-radius: 14px; background: rgba(20, 10, 40, 0.78); color: #fff;
+  border: 1px solid rgba(255, 93, 143, 0.7);
+  font: 600 14px/1.3 system-ui, sans-serif; text-align: center; text-shadow: 0 1px 2px #000;
+  transition: opacity .3s;
+}
+.dk-say.gone { opacity: 0; }
+.dk-phase {
+  position: fixed; left: 50%; top: 6px; transform: translateX(-50%); font: 700 10px/1 system-ui, sans-serif;
+  letter-spacing: .12em; text-transform: uppercase; color: #fff; padding: 3px 8px; border-radius: 999px;
+  background: rgba(20, 10, 40, 0.7); text-shadow: 0 1px 2px #000;
+}
+.dk-help { display: none; }
+/* move mode (Ctrl+Alt+N): the window takes the mouse; drag anywhere to move it */
+body.edit { -webkit-app-region: drag; cursor: move; }
+body.edit .dk-frame { position: fixed; inset: 2px; border: 2px dashed rgba(255, 93, 143, 0.9); border-radius: 10px; pointer-events: none; }
+body.edit .dk-help {
+  display: block; position: fixed; left: 50%; top: 10px; transform: translateX(-50%); width: 80%;
+  padding: 8px 10px; border-radius: 10px; background: rgba(20, 10, 40, 0.85); color: #fff;
+  font: 13px/1.35 system-ui, sans-serif; text-align: center;
+}
+body.offline .dk-stage { opacity: .5; }
