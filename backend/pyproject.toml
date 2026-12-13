@@ -13,6 +13,8 @@ dependencies = [
     # Local text-to-speech for chat replies. GPL-3.0 (OHF-Voice/piper1-gpl): fine for personal use;
     # keep it an installed dependency, don't copy its code into NAMI.
     "piper-tts>=1.9.1",
+    # Game play: capture the emulator window (ImageGrab) and send small JPEG frames to the vision model.
+    "pillow>=11.0",
 ]
 
 [dependency-groups]

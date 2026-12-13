@@ -68,3 +68,15 @@ Sprint 4.
 - API terms: OpenAI and Anthropic usage policies apply to companion/romance
   content; the personality file keeps romance PG-13 and includes wellbeing
   rules.
+
+
+## Game play (2026-12-13)
+- OpenAI image input on the Responses API: `input_image` with a base64 data URL and `detail`
+  (low/high/original/auto); developers.openai.com/api/docs/guides/images-vision (read 2026-12-13).
+- gpt-6.2-sol accepts text + image input, supports structured outputs on v1/responses,
+  rejects reasoning effort `none` (we send `low`); $2 / $10 per 1M tokens
+  (developers.openai.com/api/docs/models/gpt-6.2-sol, read 2026-12-13).
+- ePSXe default keyboard: arrows, Cross Z, Circle X, Square S, Triangle D, L1 W, R1 E, L2 Q,
+  R2 R, Start V, Select C (gamestone.co.uk ePSXe guide; the guide notes it may be dated, so
+  the Play panel has a button check). DuckStation/PCSX2 defaults are best-known values and
+  editable in the panel; not verified on Tally's PC.

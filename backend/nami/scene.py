@@ -34,9 +34,12 @@ class Shot(str, Enum):
 
 class Game(str, Enum):
     rally = "rally"        # Neon Rally: original paddle-and-ball versus game, Tally vs Nami
+    console = "console"    # the emulator game Tally set up in the Play panel (e.g. FF7); Nami plays, Tally watches
 
 
-GAME_LABELS = {Game.rally: "Neon Rally (a paddle-and-ball versus game on screen)"}
+GAME_LABELS = {Game.rally: "Neon Rally (a paddle-and-ball versus game on screen)",
+               Game.console: "the console game Tally set up in the emulator (like FF7): "
+                             "you hold the controller and play while Tally watches"}
 
 
 class ActionType(str, Enum):
@@ -106,7 +109,7 @@ REALTIME_TOOLS: list[dict] = [
      "parameters": {"type": "object", "properties": {"target": {"type": "string",
                     "enum": [s.value for s in Shot] + [p.value for p in Place]}}, "required": ["target"]}},
     {"type": "function", "name": "play_game",
-     "description": "Start a game with Tally (you are player 2). Only say it started after the result says ok.",
+     "description": "Start a game. rally: Neon Rally, Tally vs you. console: the emulator game Tally set up (like FF7); you play it while Tally watches. Only say it started after the result says ok.",
      "parameters": {"type": "object", "properties": {"game": {"type": "string", "enum": [g.value for g in Game]}},
                     "required": ["game"]}},
     {"type": "function", "name": "tour",

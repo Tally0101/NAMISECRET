@@ -19,12 +19,16 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, load_settings
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
+from .gaming.agent import GamerAgent
+from .gaming.library import GameLibrary, LibraryError
+from .gaming.winapi import desktop as windows_desktop
 from .intelligence.providers import (
     ChatMessage,
     ChatProvider,
     ProviderError,
     make_provider,
 )
+from .intelligence.providers.openai_vision import OpenAIPolicy
 from .intelligence.router import Router
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
@@ -99,13 +103,53 @@ class ConfigIn(BaseModel):
     chat_provider: str
 
 
+class EmulatorIn(BaseModel):
+    kind: str = Field(max_length=20)
+    exe: str = Field(max_length=500)
+
+
+class KeysIn(BaseModel):
+    kind: str = Field(max_length=20)
+    keys: dict[str, str]
+
+
+class GameIn(BaseModel):
+    path: str = Field(max_length=500)
+    emulator: str = Field(max_length=20)
+    title: str | None = Field(default=None, max_length=80)
+
+
+class GameStartIn(BaseModel):
+    game_id: str | None = Field(default=None, max_length=60)
+    text: str | None = Field(default=None, max_length=400)   # "play ff7": pick the game from words
+    launch: bool = True
+    goal: str | None = Field(default=None, max_length=200)
+
+
+class GoalIn(BaseModel):
+    goal: str | None = Field(default=None, max_length=200)
+
+
+class PressIn(BaseModel):
+    game_id: str | None = Field(default=None, max_length=60)
+    button: str = Field(max_length=20)
+
+
+class SetupIn(BaseModel):
+    done: bool
+
+
+class BrowseIn(BaseModel):
+    what: str = Field(pattern="^(emulator|game)$")
+
+
 class SessionIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
 
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None,
-               tts: TtsService | None = None) -> FastAPI:
+               tts: TtsService | None = None, game_desktop=None, game_policy=None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -438,6 +482,145 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def put_world(body: WorldState):
         save_world(world_path, body)
         return body.model_dump()
+
+    # -- Nami plays emulator games on Tally's PC (backend/nami/gaming) --------
+    library = GameLibrary(settings.data_dir / "games.json")
+    policy_holder: dict = {"p": game_policy}
+
+    def make_policy():
+        if policy_holder["p"] is None and settings.openai_api_key:
+            route = Router.load(settings.router_path).route("gaming")
+            policy_holder["p"] = OpenAIPolicy(settings.openai_api_key, route.model)
+        return policy_holder["p"]
+
+    def record_game_cost(d) -> float | None:
+        cost = costs.estimate(UsageReport(model=d.model, text_in=d.input_tokens - d.cached_input_tokens,
+                                          text_cached_in=d.cached_input_tokens, text_out=d.output_tokens))
+        ledger.record(cost, kind="game", model=d.model)
+        return cost
+
+    def set_playing(label: str) -> None:
+        scene.report(SceneReport(playing=label))
+
+    gamer = GamerAgent(library, game_desktop if game_desktop is not None else windows_desktop(),
+                       make_policy, ledger.check, record_game_cost, set_playing)
+    app.state.gamer = gamer
+
+    def lib_error(e: Exception) -> HTTPException:
+        return HTTPException(400, detail={"message": str(e)})
+
+    def gamer_view(since: int = 0) -> dict:
+        lib = library.public()
+        have = {e["kind"] for e in lib["emulators"] if e["exe"]}
+        return {"library": lib, "detected": {k: v for k, v in library.detect().items() if k not in have},
+                "agent": gamer.snapshot(since), "vision_ready": bool(settings.openai_api_key)}
+
+    @app.get("/api/gamer")
+    async def gamer_get(since: int = 0):
+        return gamer_view(since)
+
+    @app.get("/api/gamer/status")
+    async def gamer_status(since: int = 0):
+        return gamer.snapshot(since)
+
+    @app.get("/api/gamer/frame")
+    async def gamer_frame():
+        url = gamer.last_frame()
+        if not url:
+            raise HTTPException(404, "no frame yet")
+        import base64
+        return Response(base64.b64decode(url.split(",", 1)[1]), media_type="image/jpeg",
+                        headers={"cache-control": "no-store"})
+
+    @app.post("/api/gamer/emulator")
+    async def gamer_emulator(body: EmulatorIn):
+        try:
+            library.set_emulator(body.kind, body.exe)
+        except LibraryError as e:
+            raise lib_error(e) from e
+        return gamer_view()
+
+    @app.post("/api/gamer/keys")
+    async def gamer_keys(body: KeysIn):
+        try:
+            library.set_keys(body.kind, body.keys)
+        except LibraryError as e:
+            raise lib_error(e) from e
+        return gamer_view()
+
+    @app.post("/api/gamer/browse")
+    async def gamer_browse(body: BrowseIn):
+        """Open a file picker on this PC (the browser can't see full paths)."""
+        from .gaming.picker import pick_file
+        path = await run_in_threadpool(pick_file, body.what)
+        return {"path": path}
+
+    @app.post("/api/gamer/games")
+    async def gamer_add_game(body: GameIn):
+        try:
+            g = library.add_game(body.path, body.emulator, body.title)
+        except LibraryError as e:
+            raise lib_error(e) from e
+        return {**gamer_view(), "added": g.id}
+
+    @app.delete("/api/gamer/games/{gid}")
+    async def gamer_remove_game(gid: str):
+        library.remove_game(gid)
+        return gamer_view()
+
+    @app.post("/api/gamer/games/{gid}/setup")
+    async def gamer_setup(gid: str, body: SetupIn):
+        if not library.game(gid):
+            raise HTTPException(404, "no such game")
+        library.mark_setup(gid, body.done)
+        return gamer_view()
+
+    @app.post("/api/gamer/start")
+    async def gamer_start(body: GameStartIn):
+        entry = library.game(body.game_id) if body.game_id else None
+        if entry is None and body.text:
+            entry = library.find_by_words(body.text)
+        entry = entry or library.game(None)
+        if entry is None:
+            raise HTTPException(400, detail={"message": "add a game in the Play panel first", "setup": True})
+        if gamer.policy_factory() is not None and settings.chat_provider != "mock":
+            budget_check()
+        try:
+            await gamer.start(entry, launch=body.launch, goal=body.goal)
+        except LibraryError as e:
+            raise lib_error(e) from e
+        return gamer_view()
+
+    @app.post("/api/gamer/pause")
+    async def gamer_pause():
+        await gamer.pause("Paused")
+        return gamer.snapshot()
+
+    @app.post("/api/gamer/resume")
+    async def gamer_resume():
+        await gamer.resume()
+        return gamer.snapshot()
+
+    @app.post("/api/gamer/stop")
+    async def gamer_stop():
+        await gamer.stop()
+        return gamer.snapshot()
+
+    @app.post("/api/gamer/goal")
+    async def gamer_goal(body: GoalIn):
+        gamer.set_goal(body.goal)
+        return gamer.snapshot()
+
+    @app.post("/api/gamer/press")
+    async def gamer_press(body: PressIn):
+        entry = library.game(body.game_id)
+        if entry is None:
+            raise HTTPException(400, detail={"message": "add a game first"})
+        try:
+            key = await gamer.press_test(entry, body.button)
+        except LibraryError as e:
+            raise lib_error(e) from e
+        return {"button": body.button, "key": key}
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------
     avatars_dir = settings.avatars_dir

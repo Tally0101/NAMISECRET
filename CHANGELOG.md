@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- Nami plays console games on your PC while you watch (🕹, the "Play a game" panel). Pick the
+  emulator (ePSXe, DuckStation or PCSX2) and the game once; NAMI remembers them in
+  `data/games.json` (local only). The panel shows the game's one-time setup list (for FF7:
+  Battle mode Wait), lets you check each button, and has Start / Pause / Stop, a "tell her
+  what to do" box and a live view of what she sees. She opens the game if it isn't open.
+  Each move: capture only the emulator window, ask the vision model (router route `gaming`,
+  gpt-6.2-sol) for 1-6 buttons, validate them, press them as scan codes. Keys are only sent
+  while the emulator is in front; click anywhere else and she pauses. Every call is
+  checked against the spending limits and recorded as `game`. Her short comments go to chat
+  and her reply voice. "play ff7" in chat or voice starts it (`play` target `console`).
+  Personality version 2.2.0. Windows only; it needs OPENAI_API_KEY.
 - Neon Rally, an original paddle-and-ball versus game: Tally vs Nami, first to 7, easy, normal
   or hard. Nami's side is a local, deterministic policy (`games/rally.ts`, NamiAI) with a
   reaction delay, aim spread and top speed, so she can really win or lose. It never calls
@@ -49,6 +60,9 @@
   untouched. See `assets/mouth/README.md`.
 
 ### Changed
+- Softer mouth: VRoid's bright pink mouth interior is tinted dark wine red at load (in memory;
+  the VRM file is untouched), speech opens less and rounder (MAX_MOUTH 0.5, more "oh"), and the
+  pack's lower teeth are hidden by default.
 - Default avatar: the user's own VRoid model ("ryoko 2", VRM 1.0) loads from
   `assets/avatars/nami.vrm` (git-ignored; its licence forbids redistribution
   and modification). Camera sits closer for real-scale VRM heads.

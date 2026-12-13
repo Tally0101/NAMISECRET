@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
+import { ConsolePanel } from "../games/ConsolePanel";
 
 type Panel = "chat" | "settings" | "memory" | null;
 
@@ -77,6 +78,7 @@ export function App() {
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
 
+  const gameView = !!nami.gamer && ["launching", "running", "paused"].includes(nami.gamer.status);
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const statusText =
     nami.backendError ? "backend offline"
@@ -100,7 +102,12 @@ export function App() {
         <div className="privacy">
           <span className={`indicator ${live && !nami.muted ? "on" : ""}`} title="Microphone">🎙 {live ? (nami.muted ? "muted" : "on") : "off"}</span>
           <span className="indicator" title="Camera is never used in this build">📷 off</span>
-          <span className="indicator" title="Screen is never captured in this build">🖥 off</span>
+          <span className="indicator" title="Your screen is never captured in this build">🖥 off</span>
+          {gameView && (
+            <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
+              🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
+            </span>
+          )}
         </div>
       </header>
 
@@ -113,6 +120,9 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      {nami.game === "console" && (
+        <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} />
+      )}
       {nami.game === "rally" && (
         <RallyGame onReact={nami.onGameReact} onScore={nami.onGameScore} onEnd={nami.onGameEnd} onClose={nami.closeGame} />
       )}
@@ -136,8 +146,11 @@ export function App() {
           >✆</button>
         )}
         <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>
-        <button className={`round-btn ${nami.game ? "active" : ""}`} title="Play Neon Rally with Nami"
-          onClick={() => (nami.game ? nami.closeGame() : (nami.setGame("rally"), stage.current?.setShot("face")))}>🎮</button>
+        <button className={`round-btn ${nami.game === "rally" ? "active" : ""}`} title="Play Neon Rally with Nami"
+          onClick={() => (nami.game === "rally" ? nami.closeGame() : (nami.setGame("rally"), stage.current?.setShot("face")))}>🎮</button>
+        <button className={`round-btn ${nami.game === "console" ? "active" : gameView ? "playing" : ""}`}
+          title="Let Nami play a console game in your emulator while you watch"
+          onClick={() => (nami.game === "console" ? nami.closeGame() : nami.setGame("console"))}>🕹</button>
         <span className="sep" />
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>

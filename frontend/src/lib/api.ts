@@ -94,6 +94,29 @@ export interface SceneReport {
   event?: { type: SceneAction["type"]; target: string; ok: boolean; detail: string };
 }
 
+// ---- console games Nami plays in an emulator on Tally's PC ---------------------
+export const PS_BUTTONS = ["up", "down", "left", "right", "cross", "circle", "square", "triangle",
+  "l1", "r1", "l2", "r2", "start", "select"] as const;
+export type PsButton = (typeof PS_BUTTONS)[number];
+export interface GamerEmulator {
+  kind: string; label: string; exe: string | null; keys: Record<string, string>;
+  default_keys: Record<string, string>; consoles: string[];
+}
+export interface GamerGame {
+  id: string; title: string; path: string; emulator: string; profile: string | null;
+  known: boolean; setup: string[]; setup_done: boolean;
+}
+export interface GamerEvent { id: number; t: number; kind: "say" | "thought" | "info" | "error"; text: string; scene: string | null; buttons: string[] | null }
+export interface GamerStatus {
+  status: "idle" | "launching" | "running" | "paused" | "stopped" | "error"; reason: string;
+  game: { id: string; title: string; emulator: string } | null; window: boolean; goal: string | null;
+  moves: number; spent_usd: number; scene: string | null; supported: boolean; events: GamerEvent[];
+}
+export interface GamerView {
+  library: { emulators: GamerEmulator[]; games: GamerGame[]; last_game: string | null };
+  detected: Record<string, string>; agent: GamerStatus; vision_ready: boolean; added?: string;
+}
+
 export const api = {
   config: () => call<BackendConfig>("/api/config"),
   setProvider: (chat_provider: string) => post<BackendConfig>("/api/config", { chat_provider }),
@@ -133,6 +156,22 @@ export const api = {
   },
   avatars: () => call<{ avatars: string[]; default: string | null }>("/api/avatars"),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
+  gamer: () => call<GamerView>("/api/gamer"),
+  gamerStatus: (since: number) => call<GamerStatus>(`/api/gamer/status?since=${since}`),
+  gamerFrameUrl: () => `${BASE}/api/gamer/frame?t=${Date.now()}`,
+  gamerEmulator: (kind: string, exe: string) => post<GamerView>("/api/gamer/emulator", { kind, exe }),
+  gamerKeys: (kind: string, keys: Record<string, string>) => post<GamerView>("/api/gamer/keys", { kind, keys }),
+  gamerBrowse: (what: "emulator" | "game") => post<{ path: string | null }>("/api/gamer/browse", { what }),
+  gamerAddGame: (path: string, emulator: string, title?: string) =>
+    post<GamerView>("/api/gamer/games", { path, emulator, title: title || null }),
+  gamerRemoveGame: (id: string) => call<GamerView>(`/api/gamer/games/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  gamerSetup: (id: string, done: boolean) => post<GamerView>(`/api/gamer/games/${encodeURIComponent(id)}/setup`, { done }),
+  gamerStart: (o: { game_id?: string; text?: string; launch?: boolean; goal?: string }) => post<GamerView>("/api/gamer/start", o),
+  gamerPause: () => post<GamerStatus>("/api/gamer/pause", {}),
+  gamerResume: () => post<GamerStatus>("/api/gamer/resume", {}),
+  gamerStop: () => post<GamerStatus>("/api/gamer/stop", {}),
+  gamerGoal: (goal: string) => post<GamerStatus>("/api/gamer/goal", { goal }),
+  gamerPress: (game_id: string, button: string) => post<{ button: string; key: string }>("/api/gamer/press", { game_id, button }),
   avatarUrl: (name: string) => BASE + "/avatars/" + encodeURIComponent(name),
   state: () => call<{ state: CharacterState; mood: string }>("/api/state"),
   resetState: () => post<{ state: CharacterState }>("/api/state/reset", {}),

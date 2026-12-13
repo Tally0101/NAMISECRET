@@ -135,7 +135,7 @@ def test_avatar_listing(settings, tmp_path):
 
 def test_config_reports_core_without_personal_details(client):
     data = client.get("/api/config").json()
-    assert data["personality"]["version"] == "2.1.0"
+    assert data["personality"]["version"] == "2.2.0"
     assert data["personality"]["user_profile_loaded"] is True
     assert data["personality"]["shared_memories"] >= 1
     assert "Sam" not in json.dumps(data)

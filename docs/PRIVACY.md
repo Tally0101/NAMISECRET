@@ -51,3 +51,10 @@ and exports everything stored. Deleting the `data/` folder resets NAMI.
 - Forget a memory from the Memory panel, or delete `data/nami.sqlite3` to wipe them all.
   Shared memories from `nami_core/shared_memories.json` are edited in that file.
 - The spending ledger stores amounts, model names and session ids only, never message text.
+
+
+## Game view (Play a game)
+While Nami plays an emulator game, NAMI captures only the emulator window's picture (never the
+rest of the screen) and sends it to the vision model (OpenAI) to choose buttons. The top bar
+shows "🕹 game view on" the whole time; Stop ends it. Frames are not saved to disk; the latest
+one is kept in memory for the panel's live view.

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
-import { api, ApiError, type SceneAction } from "../lib/api";
+import { api, ApiError, type GamerEvent, type GamerStatus, type SceneAction } from "../lib/api";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
@@ -51,6 +51,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const [callStart, setCallStart] = useState<number | null>(null);
   const [devices, setDevices] = useState<{ input?: string; output?: string }>({});
   const [game, setGame] = useState<string | null>(null);
+  /** Console game Nami plays in the emulator (status polled from the backend). */
+  const [gamer, setGamer] = useState<GamerStatus | null>(null);
+  const gamerSince = useRef(0);
+  const gamerPrimed = useRef(false);
   const [debug, setDebug] = useState<DebugInfo>({
     provider: "", model: "", memoriesUsed: [], latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0,
     interruptions: 0, expression: null, errors: [], log: [],
@@ -131,9 +135,22 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   });
 
   /** Perform a validated room action, then report the real result (Nami only learns it from there). */
-  const runAction = useCallback(async (a: SceneAction) => {
+  const runAction = useCallback(async (a: SceneAction, hint?: string) => {
     const s = stage.current;
     if (!s || a.type === "none") return { ok: false, detail: "nothing to do" };
+    if (a.type === "play" && a.target === "console") { // emulator game: Nami at the controller
+      setGame("console");
+      let res: { ok: boolean; detail: string };
+      try {
+        const v = await api.gamerStart({ text: hint });
+        setGamer(v.agent);
+        res = { ok: true, detail: `starting ${v.agent.game?.title ?? "the game"} in the emulator; you're at the controller` };
+      } catch (e) {
+        res = { ok: false, detail: `couldn't start: ${(e as Error).message}. The Play panel is open for Tally to set it up` };
+      }
+      api.scene({ event: { type: "play", target: a.target, ok: res.ok, detail: res.detail } }).catch(() => {});
+      return res;
+    }
     if (a.type === "play") { // games open in the UI; she plays through the game's own AI
       setGame(a.target);
       s.setShot("face");
@@ -313,7 +330,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       addLine("assistant", r.reply, "text");
       express(r.expression);
       setCharState(r.state);
-      if (r.action && r.action.type !== "none") void runAction(r.action);
+      if (r.action && r.action.type !== "none") void runAction(r.action, t);
       setDebug((d) => ({
         ...d, provider: r.provider, model: r.model,
         latencies: [...d.latencies.slice(-29), Math.round(performance.now() - started)],
@@ -385,13 +402,49 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callRef.current?.sendSystemNote(`[app] ${detail}`);
     addLine("system", g.quit ? "(game closed)" : `🎮 ${g.winner === "Tally" ? "you won" : "Nami won"} ${g.score[0]}–${g.score[1]} on ${g.difficulty}`, "text");
   }, [addLine]);
+  // ---- console game: poll what Nami is doing; speak her commentary, show it in chat
+  const onGamerEvents = useCallback((events: GamerEvent[]) => {
+    for (const e of events) {
+      if (e.kind === "say") {
+        addLine("assistant", `🎮 ${e.text}`, "text");
+        if (callRef.current) callRef.current.sendSystemNote(`[game] you (at the controller) just said: ${e.text}`);
+        else speechRef.current.speak(e.text, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+        void api.expression(e.text).then((r) => express(r.expression)).catch(() => {});
+      } else if (e.kind === "error") {
+        addLine("system", `🎮 ${e.text}`, "text");
+        express({ emotion: "confused", intensity: 0.5, gesture: "head_tilt" });
+      }
+    }
+  }, [addLine, express]);
+  const active = gamer && ["launching", "running", "paused"].includes(gamer.status);
+  useEffect(() => {
+    if (game !== "console" && !active) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const st = await api.gamerStatus(gamerSince.current);
+        if (stop) return;
+        // first poll after opening: don't replay old commentary
+        if (st.events.length) {
+          if (gamerPrimed.current) onGamerEvents(st.events);
+          gamerSince.current = st.events[st.events.length - 1].id;
+        }
+        gamerPrimed.current = true;
+        setGamer(st);
+      } catch { /* backend restarting; try again */ }
+    };
+    void tick();
+    const id = window.setInterval(tick, 1000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [game, active, onGamerEvents]);
+
   const closeGame = useCallback(() => {
-    setGame(null);
-    api.scene({ playing: "" }).catch(() => {});
+    // the console game keeps going with the panel closed (stop it from the panel)
+    setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
   }, []);
 
   return {
-    game, setGame, onGameReact, onGameScore, onGameEnd, closeGame,
+    game, setGame, onGameReact, onGameScore, onGameEnd, closeGame, gamer, setGamer,
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,

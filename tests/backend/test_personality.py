@@ -33,7 +33,7 @@ def test_windows_line_endings():
 def test_core_loads_with_example_profile(core_dir: Path):
     core = load_core(core_dir)
     p = core.personality
-    assert p.name == "Nami" and p.version == "2.1.0"
+    assert p.name == "Nami" and p.version == "2.2.0"
     for section in ("Identity", "Personality parameters", "Relationship dynamic", "Communication style",
                     "Voice conversation behavior", "Memory protocol", "Things to avoid",
                     "Conversational examples", "Your user", "Established shared memories"):

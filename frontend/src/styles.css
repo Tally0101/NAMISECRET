@@ -193,3 +193,34 @@ label { display: block; font-size: 13px; color: var(--muted); }
 }
 @keyframes bubble-in { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (max-width: 760px) { .game-panel { left: 8px; right: 8px; width: auto; } }
+
+/* ---- Play a game: Nami plays in an emulator (games/ConsolePanel.tsx) ---- */
+.console-panel { width: min(46vw, 520px); max-height: calc(100vh - 190px); display: flex; flex-direction: column; }
+.console-body { padding: 8px 14px 12px; overflow-y: auto; font-size: 14px; }
+.console-body section { padding: 8px 0; border-bottom: 1px solid var(--edge); }
+.console-body section:last-child { border-bottom: 0; }
+.console-body h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--lilac); }
+.console-body .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.console-body .col { display: flex; flex-direction: column; }
+.console-body input:not([type="checkbox"]), .console-body select {
+  flex: 1; min-width: 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--edge);
+  background: rgba(10,4,20,.5); color: var(--ink); font-size: 13px;
+}
+.console-body .setup { margin: 4px 0 6px 18px; padding: 0; line-height: 1.4; }
+.console-body .check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.console-body .link-btn { background: none; border: 0; color: var(--lilac); text-decoration: underline; cursor: pointer; padding: 2px 0; font-size: 12px; }
+.key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+.key-grid label { display: flex; align-items: center; gap: 2px; }
+.key-grid .pill-btn { margin: 0; min-width: 44px; }
+.key-grid input { width: 40px; flex: 0 0 40px !important; text-align: center; padding: 4px !important; }
+.live-top { display: flex; gap: 10px; align-items: flex-start; }
+.live-top img { width: 62%; border-radius: 10px; border: 1px solid var(--edge); image-rendering: pixelated; }
+.live-stats { font-size: 12px; line-height: 1.8; }
+.live-stats b { color: #7df9ff; }
+.feed { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; }
+.feed li { padding: 3px 0; opacity: .8; }
+.feed li.say { opacity: 1; color: #ffc2ec; font-weight: 600; }
+.feed li.error { color: #ff8fa3; opacity: 1; }
+.feed .presses { font-family: monospace; color: #7df9ff; margin-left: 4px; }
+.round-btn.playing { box-shadow: 0 0 0 2px #7df9ff, 0 0 14px rgba(125,249,255,.6); }
+@media (max-width: 760px) { .console-panel { width: auto; } }

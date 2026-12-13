@@ -119,3 +119,17 @@ A test fails if personal markers appear in tracked core files.
 - User-supplied rooms (FBX plus baked textures) load at runtime with FBXLoader and are drawn
   unlit. They live in `assets/rooms/` and are git-ignored, like VRMs, because they belong to
   their makers.
+
+
+## ADR-012: Nami plays emulator games through a separate vision policy (2026-12-13)
+- Context: Tally wants to watch Nami play FF7 (PS1, ePSXe) on their PC.
+- Decision: a game loop in `backend/nami/gaming/` (not the chat model): capture the emulator's
+  client area only, ask a vision model for a few validated PS buttons
+  (`intelligence/providers/openai_vision.py`, strict JSON schema), press them via SendInput
+  scan codes. Emulator + game paths live in `data/games.json` (git-ignored). Turn-based play
+  first; each move takes seconds, so real-time games are out of scope.
+- Safety: keys only while the emulator window is in front (else pause), no Escape or F-keys
+  (emulator menus / save states), spending limits checked before every call, visible
+  "game view on" indicator while capturing.
+- Rejected: reading emulator memory (per-game, brittle); a virtual gamepad driver (needs an
+  install with admin rights); letting the chat model drive buttons (mixes persona and policy).
