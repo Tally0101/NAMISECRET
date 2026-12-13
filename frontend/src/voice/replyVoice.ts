@@ -41,6 +41,20 @@ export class ReplyVoice {
     return this.lip!;
   }
 
+  private tapNode: MediaStreamAudioDestinationNode | null = null;
+
+  /** Her voice as a MediaStream (for clips). Browser-voice replies can't be captured. */
+  tap(): MediaStream | null {
+    try {
+      const lip = this.audio();
+      if (!this.tapNode) {
+        this.tapNode = lip.ctx.createMediaStreamDestination();
+        lip.analyser.connect(this.tapNode);
+      }
+      return this.tapNode.stream;
+    } catch { return null; }
+  }
+
   sample(dt: number): MouthShape {
     return this.playing && this.lip ? this.lip.sample(dt) : this.browser.lipSync.sample(dt);
   }

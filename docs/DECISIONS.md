@@ -237,7 +237,23 @@ relationship or pick moods (manipulable, and against the fairness rules in the p
   `cabinets`, `prizes`; `beanbag`, `cushion`); a backend test keeps them in step with the frontend.
 - Tier badges (free / earned / seasonal) are labels only: no shop, payments or locks yet.
 
-## ADR-022: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
+## ADR-022: Play-together features live in nami/play and src/play (2026-12-13)
+- **Context:** clips, co-host, mini-games, watch party and achievements were built while four other
+  threads edited app.py, App.tsx and useNami.ts.
+- **Decision:** backend routes in `backend/nami/play/` registered once via `register_play()`;
+  frontend in `src/play/` talking to the app through a tiny event bus (`play/bus.ts`) plus a few
+  helpers useNami returns (sayLine, express, screenStream, voiceStream). Clips are recorded in the
+  browser (canvas capture -> 2D compositor -> MediaRecorder in 10 s WebM pieces) and joined to MP4
+  by ffmpeg in the backend, because restarting recorders gives pieces that each play on their own
+  and the backend can trim to the last 30 s. The co-host overlay is a second Vite page with a
+  transparent Stage (alpha canvas, room meshes hidden, lights kept, post-processing off); the
+  co-host logic (filter, rate limit, replies) runs in the backend so the overlay only shows and
+  speaks what was already filtered. Watch party extends ScreenWatch with a "watch" mode instead
+  of a second watcher.
+- **Consequences:** few lines in shared files; the overlay can't lip-sync lines the main app
+  speaks; anonymous Twitch IRC is a community convention, not documented (fallback: OAuth token).
+
+## ADR-023: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
 Players make companions in 👤: a JSON profile (name, pronouns, one-line description,
 six closed-set sliders, interests, how they talk, relationship, reply voice, call voice, VRM).
 The prompt is built from a generated Identity block, the *behaviour* sections of the composed
@@ -248,7 +264,7 @@ edited by the creator. VRM licences are read from the GLB JSON chunk; author-onl
 an explicit confirmation; exports never include the model file. Rejected: free-form system
 prompts per companion (would let players remove safety rules).
 
-## ADR-023: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
+## ADR-024: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
 The phone gets its own tiny FastAPI app on 0.0.0.0:8766, started inside the backend's event
 loop only after the player ticks the box, so the main API never leaves 127.0.0.1. Private-range
 allow-list, 6-digit one-use pairing codes, hashed 256-bit device tokens, rate limits, no CORS,

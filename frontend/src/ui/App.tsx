@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { StylePanel } from "./StylePanel";
 import { useNami } from "./useNami";
+import { PlayLayer } from "../play/PlayLayer";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { useEveryday } from "../everyday/useEveryday";
@@ -17,7 +18,7 @@ import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | "everyday" | "style" | "life" | "companions" | "phone" | null;
+type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | null;
 const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
 
 function useClock(start: number | null) {
@@ -249,6 +250,7 @@ export function App() {
         <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
           onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
+        <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title="Mini-games, clips, watch party, stream co-host and trophies">✨</button>
         <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
           title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
           {life.life?.mood.emoji ?? "📔"}</button>
@@ -278,6 +280,7 @@ export function App() {
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
       )}
+      <PlayLayer nami={nami} stage={stage.current} open={panel === "play"} onClose={() => setPanel(null)} />
       {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
       {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
       {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} /></Drawer>}

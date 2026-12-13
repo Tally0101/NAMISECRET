@@ -48,8 +48,8 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share ✅ 2026-12-13, game overlay ✅ 2026-12-13, Minecraft co-op ✅ 2026-12-13, commentary, later a controller) | 🟡 |
 | v3-8 Integration | OpenAI tool calls mapped to store actions (validated, confirmed when they matter), perf pass on the iGPU, end-to-end tests | ⬜ |
 
-Plan doc features 19-20 (2026-12-13): **character creator** ✅ (👤, ADR-022) and **phone
-companion v1** ✅ (📱 home-network page with pairing, ADR-023, docs/PHONE.md). Next for the
+Plan doc features 19-20 (2026-12-13): **character creator** ✅ (👤, ADR-023) and **phone
+companion v1** ✅ (📱 home-network page with pairing, ADR-024, docs/PHONE.md). Next for the
 phone: push notifications and reminders, voice notes, a native Tauri mobile build and a relay
 for use away from home. Next for the creator: Steam Workshop sharing, preset characters,
 per-companion memories (today all companions share the same memories of you).
@@ -59,6 +59,16 @@ with approval, model-id check, spending limits), then v3-2.
 
 Sprint 1 follow-ups (P2): crossed-arms and chin-rest idles (need a desk to lean on);
 finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
+
+## Play together (features 1-5 of the 20-feature plan, 2026-12-13) 🟡
+
+| # | Feature | Status |
+|---|---|---|
+| 1 | Clip button (buffer, F9 / 🎬 / "clip that", 9:16 MP4 with captions) | ✅ headless-tested; ⬜ fps cost on the iGPU not measured; ⬜ caption styles/frames, tag removal for paid plans (no paywalls yet) |
+| 2 | Stream co-host (OBS overlay, Twitch + YouTube chat, filter, rate limit, thanks) | 🟡 filter/parser/rate limit unit-tested, overlay checked headless; ⬜ not run against live Twitch/YouTube (hosts blocked from the cloud); ⬜ follower alerts (EventSub + OAuth); ⬜ overlay lip sync for lines spoken by the main app; ⬜ framing tune in the overlay |
+| 3 | Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?" | ✅ logic tested, played headless; ⬜ trivia/quiz with a live model |
+| 4 | Watch party (tab sound -> local Whisper, scene-change looks, 20-40 s reactions, quiet mode, black-screen warning) | 🟡 needs a live run with NVIDIA/OpenAI vision and real tab audio |
+| 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send

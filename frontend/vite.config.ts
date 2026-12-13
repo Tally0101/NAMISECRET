@@ -14,8 +14,10 @@ export default defineConfig({
   },
   build: {
     target: "es2022", chunkSizeWarningLimit: 1200,
-    // two pages: the desktop app, and the small phone page served by the phone server
-    rollupOptions: { input: { main: resolve(__dirname, "index.html"), phone: resolve(__dirname, "phone.html") } },
+    // extra pages: the stream co-host overlay for OBS (served by the backend at /overlay) and
+    // the small phone page (served only by the phone server)
+    rollupOptions: { input: { main: resolve(__dirname, "index.html"), overlay: resolve(__dirname, "overlay.html"),
+                              phone: resolve(__dirname, "phone.html") } },
   },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
 });

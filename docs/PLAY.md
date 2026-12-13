@@ -1,0 +1,35 @@
+# Play together with Nami (✨ panel)
+
+Open ✨ in the bottom bar. Five tabs:
+
+## 🎲 Games
+- **Trivia Night**: pick a topic; you and Nami answer 8 questions (A–D keys work). With an AI key
+  her brain writes the questions once per topic and they're cached in `data/trivia_cache.json`, so
+  replays cost nothing. Offline, a small built-in set is used.
+- **Neon Beat**: press D F J K when notes reach the line. Every song is generated (original tune).
+  She plays the same song and you compare scores.
+- **Neon Eights**: match the colour or the number; 8s are wild and let you pick the colour.
+- **How well do you know me?**: she quizzes you about what she remembers (approved memories only),
+  then you can quiz her back. Needs an AI key (NVIDIA is free).
+
+## 🎬 Clips
+Tick "Keep the last 30 seconds ready". Then 🎬 (bottom right), **F9**, or saying/typing
+"Nami, clip that!" saves a vertical MP4 to `Videos\NAMI` (open it from the tab). The game is in
+the clip only while 🖥 screen watching is on. If ffmpeg isn't installed the clip is saved as WebM
+pieces; install ffmpeg (for example `winget install Gyan.FFmpeg`) for MP4.
+
+## 🍿 Watch party
+"Start a watch party", pick the browser tab with the video and tick **Share tab audio**. She
+reacts now and then and you can ask her to stay quiet during intense scenes. Netflix/Disney+
+show black to screen capture.
+
+## 📡 Stream (co-host)
+1. In OBS: Sources → + → Browser → URL `http://127.0.0.1:8765/overlay` (add `?chat=1` to show
+   chat), width 600, height 800, tick "Control audio via OBS". The background is see-through.
+2. In ✨ → Stream: your Twitch channel and/or a YouTube live link (YouTube needs
+   `YOUTUBE_API_KEY` in `.env`), how often she may answer, mods-only, blocked words. Save, then
+   "start co-hosting". Use the pretend-chat box to test without going live.
+
+## 🏆 Trophies
+Games finished together, wins and losses, hours, clips, watch time and 18 trophies. Trophies are
+earned only; some name a free reward for the wardrobe/room work to grant later.
