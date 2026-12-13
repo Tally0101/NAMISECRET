@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (room TV)
+- The CRT in the neon room no longer shows the blocky pixel face. It now loops three original
+  animated channels (retro sunset drive, aquarium, space with a ringed planet), flipping every
+  24 s with a short burst of static (`frontend/src/avatar/tvShows.ts`, drawn at 10 fps on a
+  128x96 canvas as before).
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

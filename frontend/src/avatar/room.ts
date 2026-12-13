@@ -16,6 +16,7 @@
  *  - "low": Lambert materials, no shadows, no post-processing; neon glow is
  *    faked with additive sprites. Meant for weak integrated GPUs.
  */
+import { drawTv } from "./tvShows";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
@@ -964,22 +965,7 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
       crtLight.intensity = 0.4 + 0.1 * Math.sin(t * 13) * Math.sin(t * 3.1);
       if (t - lastDraw < 0.1) return; // redraw the CRT at 10 fps
       lastDraw = t;
-      sctx.fillStyle = "#1a0d33";
-      sctx.fillRect(0, 0, 128, 96);
-      sctx.fillStyle = "#3b2a6e";
-      sctx.fillRect(34, 14, 60, 64);
-      sctx.fillStyle = "#f7d6c6";
-      sctx.fillRect(44, 28, 40, 40);
-      sctx.fillStyle = "#2a2140";
-      sctx.fillRect(40, 18, 48, 14);
-      sctx.fillStyle = "#7a4dff";
-      const blink = Math.floor(t * 1.3) % 7 === 0;
-      sctx.fillRect(52, 42, 7, blink ? 2 : 8);
-      sctx.fillRect(69, 42, 7, blink ? 2 : 8);
-      sctx.fillStyle = "#ff6fc1";
-      sctx.fillRect(60, 58, 8, 3);
-      sctx.fillStyle = "rgba(0,0,0,0.35)";
-      for (let y = (t * 20) % 3; y < 96; y += 3) sctx.fillRect(0, y, 128, 1);
+      drawTv(sctx, t);
       screenTex.needsUpdate = true;
     },
   };
