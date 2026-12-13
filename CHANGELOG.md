@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- 3D teeth and tongue from Nami's mouth pack, fitted at runtime to the avatar's
+  own lip shapes. Lower teeth and tongue move with lip sync; the VRM file is
+  untouched. See `assets/mouth/README.md`.
+
 ### Changed
 - Default avatar: the user's own VRoid model ("ryoko 2", VRM 1.0) loads from
   `assets/avatars/nami.vrm` (git-ignored; its licence forbids redistribution

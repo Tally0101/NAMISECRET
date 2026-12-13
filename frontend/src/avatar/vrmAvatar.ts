@@ -7,6 +7,10 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { AvatarPose } from "./director";
 import type { AvatarRig } from "./rig";
+import { MouthRig } from "./mouthRig";
+
+/** 3D teeth + tongue pack, served from frontend/public/models. */
+export const MOUTH_PACK_URL = `${import.meta.env.BASE_URL}models/nami_mouth.glb`;
 
 export async function loadVrm(url: string, onProgress?: (p: number) => void): Promise<VrmAvatar> {
   const loader = new GLTFLoader();
@@ -20,7 +24,15 @@ export async function loadVrm(url: string, onProgress?: (p: number) => void): Pr
   VRMUtils.combineSkeletons(gltf.scene);
   VRMUtils.rotateVRM0(vrm); // VRM 0.x faces -Z; make everything face +Z
   vrm.scene.traverse((o) => { o.frustumCulled = false; });
-  return new VrmAvatar(vrm);
+  const avatar = new VrmAvatar(vrm);
+  try {
+    avatar.mouth = await MouthRig.attach(vrm, MOUTH_PACK_URL);
+    if (!avatar.mouth) console.info("[nami] VRM has no 'aa' morph to fit the 3D mouth to; using the model's own mouth");
+  } catch (e) {
+    // The avatar still works with its built-in mouth if the pack is missing or broken.
+    console.warn("[nami] 3D mouth not attached:", (e as Error).message);
+  }
+  return avatar;
 }
 
 export class VrmAvatar implements AvatarRig {
@@ -29,6 +41,8 @@ export class VrmAvatar implements AvatarRig {
   private lookTarget = new THREE.Object3D();
   private available: Set<string>;
   private basePos: THREE.Vector3;
+  /** 3D teeth and tongue, if the pack fitted this model. */
+  mouth: MouthRig | null = null;
 
   constructor(private vrm: VRM) {
     this.root = vrm.scene;
@@ -93,7 +107,13 @@ export class VrmAvatar implements AvatarRig {
     this.lookTarget.position.y += p.gaze.y * 0.2;
   }
 
-  update(dt: number) { this.vrm.update(dt); }
+  update(dt: number) {
+    this.vrm.update(dt);
+    this.mouth?.update(); // after expressions resolve, so the jaw matches the lips
+  }
 
-  dispose() { VRMUtils.deepDispose(this.root); }
+  dispose() {
+    this.mouth?.dispose();
+    VRMUtils.deepDispose(this.root);
+  }
 }

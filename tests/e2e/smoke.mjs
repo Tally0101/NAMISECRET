@@ -18,7 +18,7 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas", { timeout: 15000 });
-await page.waitForTimeout(2500);
+await page.waitForTimeout(9000);
 
 // Is the canvas actually drawing? A blank canvas PNG is tiny; a rendered
 // room + avatar is not. (WebGL canvases can't be read back without

@@ -40,6 +40,7 @@ export function App() {
       return;
     }
     stage.current = s;
+    (window as unknown as { namiStage?: Stage }).namiStage = s; // for e2e screenshots and console debugging
     // auto-load assets/avatars/nami.vrm (or the first .vrm) if the user added one
     api.avatars().then(async (r) => {
       if (!r.default) return;

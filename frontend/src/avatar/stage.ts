@@ -10,7 +10,7 @@ import { AnimationDirector } from "./director";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import type { AvatarRig } from "./rig";
 import { buildRoom, type Room } from "./room";
-import { loadVrm } from "./vrmAvatar";
+import { loadVrm, type VrmAvatar } from "./vrmAvatar";
 
 export interface StageStats { fps: number; pixelRatio: number; avatar: string }
 
@@ -29,6 +29,8 @@ export class Stage {
   private pixelRatio: number;
   private lastAdapt = 0;
   mouthSource: (dt: number) => MouthShape = () => CLOSED;
+  /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
+  private mouthOverride: MouthShape | null = null;
   stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural" };
 
   constructor(private host: HTMLElement) {
@@ -83,8 +85,19 @@ export class Stage {
     this.avatar.dispose();
     this.avatar = next;
     this.scene.add(next.root);
-    this.stats.avatar = "vrm";
+    this.stats.avatar = next.mouth ? "vrm + 3D mouth" : "vrm";
     this.frameCamera();
+  }
+
+  /** Debug/test hooks (window.namiStage in dev and the debug panel). */
+  get debug() {
+    const a = this.avatar as Partial<VrmAvatar>;
+    return {
+      director: this.director,
+      camera: this.camera,
+      mouth: a.mouth ?? null,
+      setMouth: (m: MouthShape | null) => { this.mouthOverride = m; },
+    };
   }
 
   useProcedural() {
@@ -100,7 +113,7 @@ export class Stage {
     this.raf = requestAnimationFrame(this.loop);
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
-    const pose = this.director.update(dt, this.mouthSource(dt));
+    const pose = this.director.update(dt, this.mouthOverride ?? this.mouthSource(dt));
     this.avatar.apply(pose, this.camera);
     this.avatar.update(dt);
     this.room.update(t);
