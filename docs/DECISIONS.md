@@ -203,6 +203,20 @@ hook), and the frontend only reads `/api/life`. Data stays local: `data/life.jso
 tables in `nami.sqlite3` (`journal`, `bond_log`). Rejected: letting the model rate the
 relationship or pick moods (manipulable, and against the fairness rules in the plan doc).
 
+## ADR-020: Everyday helper (reminders, study buddy, music) (2026-12-13)
+- Reminders are parsed from Tally's own words by a deterministic parser (backend/nami/everyday),
+  not requested by the model: no schema change, works offline, and the AI can't invent one.
+  The reply prompt gets "the app just set ..." so she confirms what really happened.
+- Firing: the app polls every 5 s, rings (card, chime, notification, her Piper voice). A
+  backend thread shows a Windows toast (PowerShell, text via env vars) if a reminder rang
+  unseen for 60 s. No Tauri notification plugin yet.
+- Music is generated, not recorded: stations.ts composes bars from a seed, music.ts plays
+  them on a handful of WebAudio oscillators. Zero licensing for a paid app and cheap on CPU.
+  User files stay local; a small onset/tempo tracker (beat.ts) finds their beat for dancing.
+- Dancing is additive and procedural (avatar/dance.ts), separate from hand-made clips.
+- Focus timer runs in the page (localStorage), the backend keeps status for the prompt and a
+  minutes-per-session log; totals only, no streaks (fairness rules).
+
 ## ADR-021: Outfits, decorating, rooms, moves and pets stay procedural and local (2026-12-13)
 - **Outfits** are colour looks applied to VRoid `*_CLOTH` materials in memory (originals kept in
   `userData`, so looks never stack) or whole outfit `.vrm` files swapped mid-twirl. Runtime only;

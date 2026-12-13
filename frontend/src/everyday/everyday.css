@@ -1,0 +1,41 @@
+/* ⏰ reminders, 📚 study buddy, 🎵 music (kept out of styles.css so parallel work doesn't collide) */
+.everyday { display: flex; flex-direction: column; gap: 8px; }
+.everyday h3 { margin: 10px 0 2px; font-size: 14px; color: var(--lilac); }
+.everyday input:not([type="checkbox"]):not([type="range"]), .everyday select {
+  background: rgba(255,255,255,.08); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; }
+.everyday input[type="number"] { width: 64px; }
+.tabs { display: flex; gap: 4px; }
+.tab { flex: 1; background: transparent; border: 1px solid var(--edge); border-radius: 999px; padding: 4px 6px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.tab.on { background: var(--pink); border-color: var(--pink); color: #fff; }
+.ev-form { display: flex; flex-direction: column; gap: 6px; }
+.ev-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.ev-row.wrap { flex-wrap: wrap; }
+.ev-row.center { justify-content: center; }
+.ev-row > input:not([type]) { flex: 1; min-width: 0; }
+.ev-check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.ev-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ev-list li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 10px; background: rgba(255,255,255,.05); }
+.ev-when { font-size: 12px; color: var(--mint); white-space: nowrap; }
+.ev-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ev-list.stations .pill-btn { margin: 0; min-width: 34px; }
+.pill-btn.big { padding: 8px 16px; font-size: 15px; align-self: center; margin-top: 6px; }
+.focus-clock { text-align: center; padding: 10px; border-radius: 16px; border: 1px solid var(--edge); background: rgba(255,255,255,.04); }
+.focus-clock.break { border-color: var(--mint); }
+.focus-phase { color: var(--muted); font-size: 13px; }
+.focus-time { font-size: 44px; font-weight: bold; letter-spacing: 2px; text-shadow: 0 0 14px rgba(255,111,193,.5); }
+.focus-bars { display: flex; gap: 6px; align-items: flex-end; height: 70px; padding: 4px 0; }
+.focus-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.focus-bar i { display: block; width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--pink), var(--lilac)); }
+.focus-bar span { font-size: 10px; color: var(--muted); }
+.focus-pill.break { border-color: var(--mint); }
+.now-playing { padding: 8px 10px; border-radius: 12px; border: 1px solid var(--pink); background: rgba(255,111,193,.08); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ringing-stack { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; gap: 8px; width: min(460px, 92%); }
+.ringing { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-radius: 16px; background: var(--panel);
+  border: 1px solid var(--pink); box-shadow: 0 0 18px rgba(255,111,193,.45); animation: ringPulse 1.6s ease-in-out infinite; }
+.ringing.alarm { border-color: #ffd36f; box-shadow: 0 0 20px rgba(255,211,111,.5); }
+.ringing-text { font-size: 16px; }
+.ringing-actions { display: flex; gap: 6px; }
+.ringing-actions .pill-btn { margin: 0; }
+@keyframes ringPulse { 50% { box-shadow: 0 0 30px rgba(255,111,193,.8); } }
+.everyday .ev-row select, .everyday .ev-row input[type="time"] { width: auto; flex: 0 0 auto; }
+.everyday .ev-row label { display: flex; align-items: center; gap: 4px; font-size: 13px; }
