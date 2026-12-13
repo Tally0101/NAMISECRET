@@ -15,7 +15,8 @@ await page.waitForSelector("canvas");
 await page.waitForTimeout(3000);
 console.log("pip supported:", await page.evaluate(() => "documentPictureInPicture" in window));
 const popupP = ctx.waitForEvent("page", { timeout: 5000 }).catch(() => null);
-await page.click('button[title^="Game overlay"]');
+await page.click('button[title="Put Nami on your game"]');
+await page.click('text=Little window (picture-in-picture)');
 const popup = await popupP;
 await page.waitForTimeout(1500);
 const pipInfo = await page.evaluate(() => {
