@@ -34,15 +34,27 @@ export function difference(a: Float32Array | null, b: Float32Array): number {
   return d / b.length;
 }
 
+/** Watch party: look less often and only on bigger changes (scene cuts), to save vision calls. */
+export const WATCH_SAMPLING = { minGap: 15000, heartbeat: 90000, change: 0.08 };
+
+/** Mean brightness of a signature (0 = black). */
+export function brightness(sig: Float32Array): number {
+  let t = 0;
+  for (let i = 0; i < sig.length; i++) t += sig[i];
+  return sig.length ? t / sig.length : 0;
+}
+
 /** When to send a frame (pure, tested). */
 export class SamplePolicy {
   lastSent = -Infinity;
   last: Float32Array | null = null;
 
+  constructor(private gaps = { minGap: MIN_GAP_MS, heartbeat: HEARTBEAT_MS, change: CHANGE }) {}
+
   shouldSend(now: number, sig: Float32Array): boolean {
     const since = now - this.lastSent;
-    if (since >= HEARTBEAT_MS) return true;
-    return since >= MIN_GAP_MS && difference(this.last, sig) >= CHANGE;
+    if (since >= this.gaps.heartbeat) return true;
+    return since >= this.gaps.minGap && difference(this.last, sig) >= this.gaps.change;
   }
 
   sent(now: number, sig: Float32Array): void {
@@ -69,18 +81,26 @@ export class ScreenShare {
   private thumb = document.createElement("canvas");
   private big = document.createElement("canvas");
   active = false;
+  private blackTicks = 0;
 
   constructor(
     private onFrame: (jpegDataUrl: string) => Promise<void>,
     private onEnded: () => void,
+    /** mode "watch" = watch party: also shares the tab's sound (for speech-to-text), samples less. */
+    private opts: { mode?: "game" | "watch"; onBlack?: () => void } = {},
   ) {
     this.thumb.width = THUMB_W;
     this.thumb.height = THUMB_H;
   }
 
+  /** The shared picture (and, in a watch party, the tab's sound) while sharing is on. */
+  get mediaStream(): MediaStream | null { return this.stream; }
+
   /** Opens the browser picker (window, tab or whole screen). Throws if Tally cancels. */
   async start(): Promise<void> {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
+    const watch = this.opts.mode === "watch";
+    // 15 fps so a clip of the shared game looks smooth; frames still only go out per the policy
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: watch });
     this.stream = stream;
     const video = document.createElement("video");
     video.muted = true;
@@ -88,7 +108,7 @@ export class ScreenShare {
     video.srcObject = stream;
     await video.play();
     this.video = video;
-    this.policy = new SamplePolicy();
+    this.policy = watch ? new SamplePolicy(WATCH_SAMPLING) : new SamplePolicy();
     // the browser's own "Stop sharing" bar (or closing the shared window) ends it too
     stream.getVideoTracks()[0]?.addEventListener("ended", () => { if (this.stream) { this.stop(); this.onEnded(); } });
   }
@@ -126,6 +146,9 @@ export class ScreenShare {
     if (!tctx) return;
     tctx.drawImage(v, 0, 0, THUMB_W, THUMB_H);
     const sig = signature(tctx.getImageData(0, 0, THUMB_W, THUMB_H).data);
+    // protected video (Netflix, Disney+...) reaches screen capture as a black picture
+    this.blackTicks = brightness(sig) < 0.02 ? this.blackTicks + 1 : 0;
+    if (this.blackTicks === 4) this.opts.onBlack?.();
     const now = performance.now();
     if (!this.policy.shouldSend(now, sig)) return;
     const [w, h] = fitSize(v.videoWidth, v.videoHeight);

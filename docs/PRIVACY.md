@@ -74,3 +74,15 @@ one is kept in memory for the panel's live view.
 
 ## Free voice calls (2026-12-13)
 Your voice is cut into turns in the app and turned into text by faster-whisper on your own PC. The audio is not saved and never leaves the PC; only the text goes to the chat provider (NVIDIA when NAMI_CHAT_PROVIDER=nvidia). The speech model downloads once from Hugging Face into data/whisper.
+
+## Play together (2026-12-13)
+- **Clips:** off until you tick the clip buffer. It records Nami's 3D view, the shared screen only
+  while 🖥 watching is on, captions of chat lines and her voice. Never your microphone. Pieces stay
+  in memory (about the last 40 s) and are written only when you save, to Videos\NAMI.
+- **Watch party:** same opt-in picker and pill as screen watching. The tab's sound is turned into
+  text locally (Whisper) and only the text (last 6 lines) is kept in RAM for her prompt; cleared on stop.
+- **Stream co-host:** chat is read only while co-hosting is on and isn't saved (only the settings
+  are, in data/cohost.json). Her stream prompt carries no memories and a rule not to share private
+  things about you; chat is filtered before she or the overlay sees it.
+- **"How well do you know me?":** questions are made from approved memories in the prompt only and
+  are never cached or written to disk (trivia batches are cached; they hold nothing personal).

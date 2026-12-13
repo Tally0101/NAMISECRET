@@ -38,6 +38,8 @@ export class ApiError extends Error {
   }
 }
 
+export const API_BASE = BASE;
+
 export const OUTDATED = "NAMI's background server is older than this screen. Close NAMI completely (the console window too) and open it again.";
 
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -71,7 +73,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const post = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "POST", body: JSON.stringify(body) });
-const put = <T>(path: string, body: unknown) =>
+export const put = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "PUT", body: JSON.stringify(body) });
 
 export interface MemoryRecord {
@@ -172,7 +174,7 @@ export const api = {
   mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   screen: () => call<ScreenState>("/api/screen"),
-  screenStart: () => post<ScreenState>("/api/screen/start", {}),
+  screenStart: (mode: "game" | "watch" = "game") => post<ScreenState>("/api/screen/start", { mode }),
   screenStop: () => post<ScreenState>("/api/screen/stop", {}),
   screenLook: (image: string, session_id?: string) =>
     post<ScreenState & { skipped: boolean; speak?: boolean; line?: string; expression?: ExpressionEvent | null }>(
@@ -201,7 +203,7 @@ export const api = {
   saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
   /** A big moment in a game (or a failed room action): her own line, or fallback=true. */
-  gameMoment: (m: { game: "rally" | "console" | "room" | "notice"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
+  gameMoment: (m: { game: "rally" | "console" | "room" | "notice" | "trivia" | "rhythm" | "cards" | "knowme" | "watch"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),
   /** Save a finished game's result as one of her memories. */
   gameResult: (game: "rally" | "console", summary: string, outcome?: "nami_won" | "nami_lost" | "together_won" | "together_lost" | "draw") =>

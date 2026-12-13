@@ -112,6 +112,20 @@ Sprint 4.
   failure handling. flying-squid doesn't send other players' entities or valid dig sounds, so
   following, mining, fighting and building are NOT verified in a real world yet.
 
+## 2026-12-13: Play together (clips, co-host, watch party)
+- Twitch chat (dev.twitch.tv/docs/chat/irc): TLS IRC at irc.chat.twitch.tv:6697, `CAP REQ
+  twitch.tv/tags twitch.tv/commands`, USERNOTICE msg-id sub/resub/subgift/submysterygift/raid,
+  msg-param-displayName only on raids. The docs require a user token; anonymous read-only login
+  (`NICK justinfan12345`, any PASS) is a long-standing community convention (discuss.dev.twitch.tv
+  "Anonymous connection to Twitch chat"), not documented. If it stops working, add an OAuth token.
+  Twitch recommends EventSub for new work; follows are only in EventSub (not built).
+- YouTube (developers.google.com/youtube/v3/docs/liveChatMessages/list): public live chats can be
+  read with an API key; `liveChatId` from videos.list part=liveStreamingDetails ->
+  activeLiveChatId; responses carry nextPageToken and pollingIntervalMillis (we wait at least 12 s).
+- Neither host is reachable from the cloud container: only the parser/filter/rate limit are tested.
+- MediaRecorder WebM (VP8/Opus) pieces + ffmpeg concat demuxer -> libx264/AAC MP4, checked here with
+  ffmpeg 6 and headless Chromium (540x960, 29.3 s, h264 + aac). imageio-ffmpeg is an optional source
+  of an ffmpeg binary on Windows (not added as a dependency yet).
 ## 2026-12-13: Outfits, moves, decorating, pets
 - @pixiv/three-vrm-animation 3.6.1 (MIT; npm view + installed `types/`): `VRMAnimationLoaderPlugin`
   for GLTFLoader puts `gltf.userData.vrmAnimations`; `createVRMAnimationClip(vrmAnimation, vrm)`

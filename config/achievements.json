@@ -1,0 +1,23 @@
+{
+  "_comment": "Game achievements (feature 5). Earned only, never sold. 'stat' names a counter in play_stats; unlocked when it reaches 'goal'. 'reward' is a free cosmetic id the wardrobe/room code can grant (labels only for now). 'steam' is the Steamworks API name for the Steam build.",
+  "achievements": [
+    {"id": "first_game", "title": "Player Two", "description": "Finish your first game with Nami", "icon": "🎮", "stat": "games_finished", "goal": 1, "steam": "ACH_FIRST_GAME"},
+    {"id": "ten_games", "title": "Regulars", "description": "Finish 10 games together", "icon": "🕹", "stat": "games_finished", "goal": 10, "steam": "ACH_TEN_GAMES"},
+    {"id": "fifty_games", "title": "Couch Co-op Legends", "description": "Finish 50 games together", "icon": "🏟", "stat": "games_finished", "goal": 50, "reward": "room:arcade_poster", "steam": "ACH_FIFTY_GAMES"},
+    {"id": "first_win", "title": "Beat Her Once", "description": "Win a game against Nami", "icon": "🥇", "stat": "wins", "goal": 1, "steam": "ACH_FIRST_WIN"},
+    {"id": "ten_wins", "title": "Rival", "description": "Win 10 games against Nami", "icon": "🏆", "stat": "wins", "goal": 10, "reward": "outfit:rival_jacket", "steam": "ACH_TEN_WINS"},
+    {"id": "good_sport", "title": "Good Sport", "description": "Lose 5 games to Nami and keep playing", "icon": "🤝", "stat": "losses", "goal": 5, "steam": "ACH_GOOD_SPORT"},
+    {"id": "rally_champ", "title": "Neon Rally Champ", "description": "Win 3 Neon Rally matches", "icon": "🏓", "stat": "wins:rally", "goal": 3, "steam": "ACH_RALLY_CHAMP"},
+    {"id": "trivia_brain", "title": "Big Brain", "description": "Win 3 trivia nights", "icon": "🧠", "stat": "wins:trivia", "goal": 3, "steam": "ACH_TRIVIA"},
+    {"id": "rhythm_star", "title": "On Beat", "description": "Clear a rhythm song", "icon": "🎵", "stat": "finished:rhythm", "goal": 1, "steam": "ACH_RHYTHM"},
+    {"id": "card_shark", "title": "Card Shark", "description": "Win 3 games of Neon Eights", "icon": "🃏", "stat": "wins:cards", "goal": 3, "steam": "ACH_CARDS"},
+    {"id": "know_me", "title": "Best Friends", "description": "Play \"How well do you know me?\"", "icon": "💞", "stat": "finished:knowme", "goal": 1, "steam": "ACH_KNOW_ME"},
+    {"id": "one_hour", "title": "Hang Time", "description": "Play games together for an hour", "icon": "⏱", "stat": "play_seconds", "goal": 3600, "steam": "ACH_ONE_HOUR"},
+    {"id": "ten_hours", "title": "Ten Hours In", "description": "Play games together for ten hours", "icon": "⌛", "stat": "play_seconds", "goal": 36000, "reward": "outfit:gamer_hoodie", "steam": "ACH_TEN_HOURS"},
+    {"id": "first_clip", "title": "Clip It!", "description": "Save your first clip", "icon": "🎬", "stat": "clips_made", "goal": 1, "steam": "ACH_FIRST_CLIP"},
+    {"id": "ten_clips", "title": "Highlight Reel", "description": "Save 10 clips", "icon": "📼", "stat": "clips_made", "goal": 10, "reward": "frame:neon_frame", "steam": "ACH_TEN_CLIPS"},
+    {"id": "watch_party", "title": "Movie Night", "description": "Watch something together for 30 minutes", "icon": "🍿", "stat": "watch_seconds", "goal": 1800, "steam": "ACH_WATCH_PARTY"},
+    {"id": "console_finish", "title": "Backseat Gamer", "description": "Watch Nami play a console game", "icon": "📺", "stat": "finished:console", "goal": 1, "steam": "ACH_CONSOLE"},
+    {"id": "cohost", "title": "On Air", "description": "Stream with Nami as your co-host", "icon": "📡", "stat": "cohost_sessions", "goal": 1, "steam": "ACH_COHOST"}
+  ]
+}
