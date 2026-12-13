@@ -3,7 +3,7 @@ import type { BackendConfig, CharacterState, ExpressionEvent, Turn } from "./typ
 
 // Same-origin when served by the backend or proxied by Vite. In the Tauri shell
 // the page is served from tauri://, so we talk to the backend's fixed address.
-const BASE =
+export const BASE =
   typeof window !== "undefined" && /^(tauri:|https?:\/\/tauri\.localhost)/.test(window.location.href)
     ? "http://127.0.0.1:8765"
     : "";
@@ -39,7 +39,7 @@ export class ApiError extends Error {
 
 export const OUTDATED = "NAMI's background server is older than this screen. Close NAMI completely (the console window too) and open it again.";
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(BASE + path, {
@@ -68,7 +68,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-const post = <T>(path: string, body: unknown) =>
+export const post = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "POST", body: JSON.stringify(body) });
 const put = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "PUT", body: JSON.stringify(body) });
