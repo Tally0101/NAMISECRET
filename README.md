@@ -41,6 +41,12 @@ copy .env.example .env      # then paste your keys into .env
 .\scripts\run.ps1 -Desktop  # same, in the Tauri desktop window
 ```
 
+**Desktop shortcut:** run `powershell -ExecutionPolicy Bypass -File .\scripts\create-shortcut.ps1`
+once. It puts a NAMI icon on your desktop and in the Start menu; double-click
+it and Nami opens in her own window (Edge/Chrome app mode, no Rust needed).
+A minimized console keeps her running; close it to stop her. `NAMI.bat` in the
+project folder does the same thing.
+
 Keys (`.env`):
 - `OPENAI_API_KEY` — needed for voice calls.
 - `ANTHROPIC_API_KEY` — Claude for text chat (optional; or run `ant auth login`).
