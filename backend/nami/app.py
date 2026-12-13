@@ -5,6 +5,7 @@ Run: `uv run python -m nami` from backend/ (see README).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
@@ -18,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .companions import CompanionStore, personality_for, register_companions
 from .config import Settings, load_settings
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
@@ -36,6 +38,13 @@ from .intelligence.router import Router
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
+from .phone import (
+    PhoneHub,
+    PhoneServer,
+    build_phone_app,
+    continuity_note,
+    register_phone,
+)
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
@@ -189,6 +198,18 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return nc
 
     current_core()
+    companions = CompanionStore(settings.data_dir / "companions", settings.avatars_dir)
+
+    def persona():
+        """Who is talking: Nami (nami_core/) or the custom companion the player made and picked."""
+        nc = current_core()
+        c = companions.active_companion()
+        return personality_for(c, nc) if c else nc.personality
+
+    def call_voice() -> str | None:
+        c = companions.active_companion()
+        return c.realtime_voice if c else None
+
     state_cfg = StateConfig.load(settings.state_defaults_path)
     state_path = settings.data_dir / "character_state.runtime.json"
     state = CharacterState.load(state_cfg, state_path)
@@ -213,7 +234,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         "provider": provider or make_provider(settings.chat_provider, settings)
     }
 
-    app = FastAPI(title="NAMI backend", version="0.1.0")
+    phone_hub = PhoneHub(settings.data_dir / "phone", port=settings.phone_port)
+    phone_holder: dict = {}
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        if phone_hub.enabled:  # the player switched the phone on earlier: bring it back
+            await phone_holder["server"].start()
+        yield
+        await phone_holder["server"].stop()
+
+    app = FastAPI(title="NAMI backend", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.store = store
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
@@ -250,6 +281,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def get_config():
         p = holder["provider"]
         nc = core.get()
+        who = persona()
         return {
             "chat_provider": p.name,
             "chat_model": p.model,
@@ -262,8 +294,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "realtime_model": settings.realtime_model,
             "realtime_voice": settings.realtime_voice,
             "routes": Router.load(settings.router_path).describe(),
-            "personality": {"name": nc.personality.name, "version": nc.personality.version,
-                            "fingerprint": nc.personality.fingerprint,
+            "personality": {"name": who.name, "version": who.version,
+                            "fingerprint": who.fingerprint, "custom": companions.active_companion() is not None,
                             # counts only: personal details never leave the backend
                             "user_profile_loaded": nc.user is not None,
                             "shared_memories": len(nc.memories)},
@@ -287,10 +319,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         budget_check()
         recent = sorted((m for m in memories.list(status="approved") if m.origin != "core"),
                         key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
-        instructions = build_instructions(current_core().personality, mode="voice", mood=state.mood_summary(),
-                                          memories=format_for_prompt(recent), situation=scene.describe())
+        instructions = build_instructions(persona(), mode="voice", mood=state.mood_summary(),
+                                          memories=format_for_prompt(recent),
+                                          situation=situation(body.session_id or "voice"))
         try:
-            s = await realtime.create(instructions)
+            s = await realtime.create(instructions, voice=call_voice())
         except ProviderError as e:
             raise provider_error(e) from e
         return {"session_id": body.session_id or uuid.uuid4().hex[:12],
@@ -298,8 +331,26 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                 "model": s.model, "voice": s.voice, "calls_url": s.calls_url}
 
     # -- text conversation -------------------------------------------------
+    def situation(session_id: str, via: str = "pc") -> str:
+        """What's true right now: the room, plus what was said in the other conversation today."""
+        nc = current_core()
+        parts = []
+        if via == "phone":
+            parts.append("Your user is texting you from their phone, away from the PC. They can't see you, "
+                         "your room or your webcam right now, so don't use actions; just text back.")
+        else:
+            parts.append(scene.describe())
+        recap = continuity_note(store.recent(limit=40), session_id, user=nc.user.name if nc.user else "the user")
+        if recap:
+            parts.append(recap)
+        return "\n\n".join(p for p in parts if p)
+
     @app.post("/api/chat")
     async def chat(body: ChatIn):
+        return await run_chat(body.session_id, body.text)
+
+    async def run_chat(session_id: str, text: str, via: str = "pc") -> dict:
+        body = ChatIn(session_id=session_id, text=text)
         p = holder["provider"]
         if p.name != "mock":
             budget_check()
@@ -308,8 +359,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
         used = memories.retrieve(body.text)
-        instructions = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
-                                          memories=format_for_prompt(used), situation=scene.describe())
+        instructions = build_instructions(persona(), mode="text", mood=state.mood_summary(),
+                                          memories=format_for_prompt(used), situation=situation(body.session_id, via))
         try:
             result = await p.respond(instructions, history)
         except ProviderError as e:
@@ -318,6 +369,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         state.apply(expr)
         state.save(state_path)
         refused = None
+        if via == "phone":
+            result.action = None  # no room on the phone: nothing to perform
         if result.action is not None and not scene.allows(result.action):
             # the room can't do it: don't perform it, and tell the app so she can own it
             refused = result.action
@@ -326,7 +379,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             result.action = None
         store.add(session_id=body.session_id, role="assistant", text=result.text,
                   channel="text", provider=result.provider, model=result.model,
-                  personality_version=core.get().personality.version, expression=expr.model_dump())
+                  personality_version=persona().version, expression=expr.model_dump())
         cost = costs.estimate(UsageReport(
             model=result.model,
             text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
@@ -358,7 +411,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                   channel=body.channel,
                   provider="openai-realtime" if body.channel == "voice" else None,
                   model=settings.realtime_model if body.channel == "voice" else None,
-                  personality_version=core.get().personality.version if body.role == "assistant" else None,
+                  personality_version=persona().version if body.role == "assistant" else None,
                   expression=expr.model_dump() if body.role == "assistant" else None)
         return {"expression": expr.model_dump(), "state": state.snapshot()}
 
@@ -534,7 +587,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.get("/api/memory/export")
     async def export_turns():
-        return JSONResponse({"personality_version": core.get().personality.version,
+        return JSONResponse({"personality_version": persona().version,
                              "turns": store.export()},
                             headers={"Content-Disposition": "attachment; filename=nami-memory.json"})
 
@@ -589,7 +642,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         # what she remembers about games with Tally first, then whatever fits the moment
         past = sorted(memories.list(status="approved", origin="game"), key=lambda m: m.created_at)[-5:]
         extra = [m for m in memories.retrieve(query, k=4) if m.origin != "game"]
-        return build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
+        return build_instructions(persona(), mode="text", mood=state.mood_summary(),
                                   memories=format_for_prompt(past + extra), situation=scene.describe())
 
     def record_talk_cost(result) -> float | None:
@@ -632,7 +685,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if r.line and body.session_id:
             store.add(session_id=body.session_id, role="assistant", text=r.line, channel="text",
                       provider=holder["provider"].name, model=holder["provider"].model,
-                      personality_version=core.get().personality.version, expression=r.expression)
+                      personality_version=persona().version, expression=r.expression)
         return {"line": r.line, "expression": r.expression, "fallback": r.fallback, "reason": r.reason,
                 "cost_usd": r.cost}
 
@@ -810,7 +863,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         budget_check()
 
         async def ask(task: str, image_url: str):
-            system = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
+            system = build_instructions(persona(), mode="text", mood=state.mood_summary(),
                                         situation=scene.describe()) + "\n" + task
             return await looker.look(system, "Here's Tally's screen right now.", image_url, SCREEN_SCHEMA)
         try:
@@ -848,6 +901,33 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def list_rooms():
         names = sorted(p.parent.name for p in rooms_dir.glob("*/room.fbx")) if rooms_dir.is_dir() else []
         return {"rooms": names}
+
+    # -- custom companions (character creator) --------------------------------
+    register_companions(app, companions, lambda: core.get().personality.name)
+
+    # -- phone companion: separate home-network server, off by default (docs/PHONE.md) --
+    def phone_me() -> dict:
+        who = persona()
+        c = companions.active_companion()
+        return {"companion": {"name": who.name, "tagline": c.tagline if c else "",
+                              "voice": c.voice if c else None}}
+
+    def phone_history(session_id: str, limit: int) -> list[dict]:
+        return [{"role": t.role, "text": t.text, "at": t.created_at}
+                for t in store.recent(session_id, limit=limit)]
+
+    async def phone_chat(session_id: str, text: str) -> dict:
+        r = await run_chat(session_id, text, via="phone")
+        return {"reply": r["reply"], "emotion": r["expression"].get("emotion"), "at": time.time()}
+
+    phone_holder["server"] = PhoneServer(
+        lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history, me=phone_me,
+                                dist=settings.frontend_dist),
+        settings.phone_port)
+    register_phone(app, phone_hub, phone_holder["server"])
+    app.state.phone_hub = phone_hub
+    app.state.phone_app = lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history,
+                                                  me=phone_me, dist=settings.frontend_dist)
 
     # -- frontend ------------------------------------------------------------
     dist: Path = settings.frontend_dist
