@@ -56,7 +56,22 @@ for (let i = 0; i < 12; i++) { await page.keyboard.press("dfjk"[i % 4]); await p
 await page.screenshot({ path: `${out}/play-rhythm.png` });
 await page.click('.play-game button[aria-label="Close game"]');
 
-// save a clip (buffer has run for a while)
+// auto-clip: hype in the chat makes her save the moment herself (buffer has run > 12 s)
+await page.waitForTimeout(3000);
+await page.click('button[title="Text chat"]');
+for (const t of ["HAHAHA NO WAY LETS GO!!", "OMG that was CLUTCH hahaha!!"]) {
+  await page.fill(".chat-input input", t);
+  await page.click(".chat-input button[type=submit]");
+  await page.waitForTimeout(400);
+}
+await page.waitForSelector('.play-toast:has-text("clipped that herself")', { timeout: 60000 });
+results.autoClip = await page.textContent('.play-toast:has-text("clipped that herself")');
+await tab("clips");
+await page.waitForSelector(".clip-caption");
+results.autoCaption = await page.textContent(".clip-caption");
+await page.screenshot({ path: `${out}/play-autoclip.png` });
+
+// save a clip by hand
 await page.waitForTimeout(4000);
 await page.click(".clip-fab");
 await page.waitForSelector('.play-toast:has-text("Saved")', { timeout: 60000 });

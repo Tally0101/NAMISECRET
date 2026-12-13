@@ -17,6 +17,8 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+from .gaming.reactions import AUTO, ReactionProfile, detect
+
 MAX_IMAGE_BYTES = 1_500_000
 MIN_GAP_S = 5.0            # server-side floor between looks, whatever the app sends
 _DATA_URL = re.compile(r"^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$")
@@ -26,28 +28,30 @@ SCREEN_SCHEMA = {
     "additionalProperties": False,
     "properties": {
         "seen": {"type": "string", "description": "one plain sentence: what's on the screen now"},
+        "game": {"type": "string", "description": "the game's name if a game you recognise is on screen, else empty"},
         "speak": {"type": "boolean", "description": "true only if this is worth saying something about"},
         "line": {"type": "string", "description": "if speak: one short in-character line, else empty"},
     },
-    "required": ["seen", "speak", "line"],
+    "required": ["seen", "game", "speak", "line"],
 }
 
 SCREEN_TASK = """
 ## Watching Tally's screen
 Tally is sharing their screen with you so you can hang out and watch along. Every so often you
-get a picture of it. Answer with JSON only: {{"seen": ..., "speak": ..., "line": ...}}.
+get a picture of it. Answer with JSON only: {{"seen": ..., "game": ..., "speak": ..., "line": ...}}.
 - seen: one plain sentence about what's on screen now (the app, game, video or page, and what's
   happening). If you see private things (passwords, emails or messages from other people,
   addresses, card or account numbers), write only "private stuff on screen" and don't repeat them.
 - speak: true only when it's worth a comment: something new or fun happened, Tally seems stuck,
   or there's a natural thing to say. Most pictures need no comment; never comment on the same
   thing twice in a row.
+- game: the name of the game on screen if you recognise one (e.g. "Roblox"), else "".
 - line: if speak is true, ONE short line out loud to Tally (max 20 words), in character, reacting
   to what's on screen. Otherwise "".
 Never read private details out loud. Never claim you did anything on their computer: you only watch.
 What you saw recently (oldest first):
 {recent}
-"""
+{game}"""
 
 
 WATCH_MIN_GAP_S = 12.0     # watch party: look less often than in games
@@ -58,7 +62,7 @@ WATCH_TASK = """
 ## Watch party with Tally
 Tally shared a video, show or stream to watch TOGETHER with you, like friends on a couch. Every so
 often you get a picture of it, plus what was said in it lately (speech turned into text; may have
-mistakes). Answer with JSON only: {{"seen": ..., "speak": ..., "line": ...}}.
+mistakes). Answer with JSON only: {{"seen": ..., "game": "", "speak": ..., "line": ...}}.
 - seen: one plain sentence about what's happening in the video now (scene, who, what). If the
   picture is all black, write "black screen" (protected videos like Netflix show black).
 - speak: true only for a real moment: a big plot twist, a joke worth laughing at, something cute,
@@ -102,6 +106,7 @@ class Look:
     seen: str
     speak: bool
     line: str
+    game: str = ""
     model: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -121,10 +126,41 @@ class ScreenWatch:
     heard: deque = field(default_factory=lambda: deque(maxlen=MAX_HEARD))
     next_speak: float = -1e9
     rng: random.Random = field(default_factory=random.Random)
+    # game mode: per-game reaction profiles (gaming/reactions.py, config/game_reactions.json)
+    profiles: dict[str, ReactionProfile] = field(default_factory=dict)
+    game: str = AUTO                   # Tally's pick: a profile id, or auto = detect from the screen
+    detected: str | None = None        # auto: the profile she recognised
+    game_name: str = ""                # the game's name as she read it off the screen
+    last_spoke: float = -1e9
 
-    def start(self, mode: str = "game") -> None:
+    def set_game(self, game: str | None) -> None:
+        g = game or AUTO
+        if g != AUTO and g not in self.profiles:
+            raise ScreenError(f"unknown game {g!r}")
+        self.game = g
+
+    def profile(self) -> ReactionProfile | None:
+        if self.mode != "game":
+            return None
+        pid = self.game if self.game != AUTO else self.detected
+        return self.profiles.get(pid) if pid else None
+
+    def game_title(self) -> str | None:
+        if not self.active or self.mode != "game":
+            return None
+        p = self.profile()
+        if self.game_name and (p is None or self.game == AUTO):
+            return self.game_name
+        return p.title if p else None
+
+    def start(self, mode: str = "game", game: str | None = None) -> None:
+        if game is not None:
+            self.set_game(game)
         self.active = True
         self.mode = mode if mode in ("game", "watch") else "game"
+        self.detected = None
+        self.game_name = ""
+        self.last_spoke = -1e9
         self.recent.clear()
         self.heard.clear()
         self.last_line = ""
@@ -136,6 +172,8 @@ class ScreenWatch:
         self.heard.clear()
         self.last_line = ""
         self.quiet = False
+        self.detected = None
+        self.game_name = ""
 
     def hear(self, text: str) -> None:
         """Speech from the shared tab's sound (watch party), already turned into text. RAM only."""
@@ -151,7 +189,15 @@ class ScreenWatch:
         if self.mode == "watch":
             heard = "\n".join(f"- {h}" for h in self.heard) or "- (nothing heard)"
             return WATCH_TASK.format(recent=recent, heard=heard, quiet=QUIET_ON if self.quiet else "")
-        return SCREEN_TASK.format(recent=recent)
+        p = self.profile()
+        if p is not None:
+            game = p.prompt()
+        elif self.profiles:
+            game = ("\nIf Tally is playing a game, name it in \"game\" so you can react to it the way "
+                    "that game deserves.\n")
+        else:
+            game = ""
+        return SCREEN_TASK.format(recent=recent, game=game)
 
     async def look(self, image_url: str, ask: Callable[[str, str], Awaitable[Look]]) -> Look | None:
         """Look at one frame. None = skipped (not sharing, or too soon)."""
@@ -165,7 +211,18 @@ class ScreenWatch:
         look = await ask(self.task(), image_url)
         look.seen = clean(look.seen, 240)
         look.line = clean(look.line, 160) if look.speak else ""
+        look.game = clean(look.game, 60)
         look.speak = bool(look.line) and look.line != self.last_line
+        if self.mode == "game":
+            if look.game:
+                self.game_name = look.game
+            if self.game == AUTO and self.profiles:
+                found = detect(self.profiles, look.game, look.seen)
+                if found:
+                    self.detected = found
+            p = self.profile()
+            if look.speak and p is not None and now - self.last_spoke < p.gap_s:
+                look.speak = False          # this game wants fewer comments (mid-fight, mid-round)
         if self.mode == "watch" and look.speak:
             if now < self.next_speak:
                 look.speak = False          # reacted recently: let the show breathe
@@ -177,4 +234,5 @@ class ScreenWatch:
             self.recent.append(look.seen)
         if look.speak:
             self.last_line = look.line
+            self.last_spoke = now
         return look

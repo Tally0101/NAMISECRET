@@ -20,6 +20,7 @@ import { loadCustomRoom, roomSeats, roomSpots } from "./customRoom";
 import { mergeSit, NEON_SEATS, SEAT_NAMES, seatedAngles, seatsOf, Sitter, DEFAULT_LEGS, type RoomSeats, type SeatName } from "./sitting";
 import { animateDecorations, buildDecorations, disposeDecorations } from "./decorations";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
+import { LightFader } from "./lightFade";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -97,9 +98,16 @@ export class Stage {
   private danceEnergy = 0;
   private danceTarget = 0;
   private lastBeat: { phase: number; beat: number; energy?: number } = { phase: 0, beat: 0 };
+  /** Study buddy focus: sit still, lean in over the desk, barely bop (keeps her hair off the chair back). */
+  private study = false;
+  private studyW = 0;
   hum = 0;
+  /** Sing mode: the mouth shape for the syllable she's singing (null = not singing). Smoothed below. */
+  sing: MouthShape | null = null;
+  private singMouth: MouthShape = { ...CLOSED };
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
+  private lightFade = new LightFader();
   stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", autoLowered: false };
   private quality: RoomQuality = savedQuality();
   private composer: EffectComposer | null = null;
@@ -131,8 +139,14 @@ export class Stage {
   /** The 3D canvas (the clip recorder captures it). */
   get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
 
-  constructor(private host: HTMLElement, opts: { transparent?: boolean } = {}) {
+  /** The mouth shape of the last frame drawn, and when (the desk overlay mirror reads it). */
+  lastMouth: MouthShape = CLOSED;
+  lastMouthAt = 0;
+  private baseCap = 0;
+
+  constructor(private host: HTMLElement, opts: { transparent?: boolean; fps?: number } = {}) {
     this.transparent = !!opts.transparent;
+    this.baseCap = this.frameCap = opts.fps ?? 0;
     if (this.transparent) this.quality = "low";   // bloom/post-processing would paint over the alpha
     this.homeHost = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default", alpha: this.transparent });
@@ -144,6 +158,7 @@ export class Stage {
     this.scene.background = this.transparent ? null : new THREE.Color(0x1a0f2e);
     this.scene.fog = this.transparent ? null : new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom(this.quality);
+    this.lightFade.track(this.room.group);
     // overlay: keep the room's lights (she'd be unlit without them), hide everything you'd see
     if (this.transparent) this.room.group.traverse((o) => {
       const x = o as THREE.Mesh & { isSprite?: boolean; isPoints?: boolean; isLine?: boolean };
@@ -223,7 +238,7 @@ export class Stage {
     this.win.cancelAnimationFrame(this.raf);
     this.win = window;
     this.host = this.homeHost;
-    this.frameCap = 0;
+    this.frameCap = this.baseCap;
     this.host.appendChild(this.renderer.domElement);
     this.ro.observe(this.host);
     if (this.overlayShot && this.overlayShot !== "face") this.setShot(this.overlayShot);
@@ -427,6 +442,7 @@ export class Stage {
     if (this.editing) return;
     this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
     this.refreshSeats();
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
   }
 
   /** Footprints of the room's furniture plus placed items (for the pet and placement). */
@@ -480,6 +496,7 @@ export class Stage {
       this.decorLayouts[this.roomName] = this.decor.items.map((i) => ({ ...i }));
       this.onDecorSave(this.roomName, this.decorLayouts[this.roomName]);
     }
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);  // Tally's furniture may have moved
     this.setViewShift(this.shiftBeforeEdit);
     this.setShot("face");
     this.decorUi("");
@@ -694,10 +711,13 @@ export class Stage {
   setDance(clock: (() => { phase: number; beat: number; energy?: number }) | null, energy = 1) {
     this.beatClock = clock;
     this.danceTarget = Math.max(0, Math.min(1, energy));
-    if (!clock) this.hum = 0;
+    if (!clock) { this.hum = 0; this.sing = null; }
   }
 
   get dancing() { return this.danceEnergy > 0.05; }
+
+  setStudy(on: boolean) { this.study = on; }
+  get studying() { return this.studyW > 0.5; }
 
   useProcedural() {
     this.mover.remove(this.avatar.root);
@@ -720,7 +740,10 @@ export class Stage {
       this.sinceFrame = 0;
     }
     const t = this.clock.elapsedTime;
-    const pose = this.director.update(dt, this.mouthOverride ?? this.mouthSource(dt));
+    const mouth = this.mouthOverride ?? this.mouthSource(dt);
+    this.lastMouth = mouth;
+    this.lastMouthAt = performance.now();
+    const pose = this.director.update(dt, mouth);
     const w = this.walker.update(dt);
     const walk = walkPose(w.phase, Math.min(w.speed / 0.5, 1));
     pose.bones = mergeWalk(pose.bones, walk.bones);
@@ -738,7 +761,9 @@ export class Stage {
       const chair = sw && this.sitter.state === "sitting_down" ? this.room.group.getObjectByName(sw.name) : null;
       if (chair && sw) chair.rotation.y = this.swivelFrom + (sw.yaw - this.swivelFrom) * Math.min(1, this.sitter.w * 1.6);
     }
-    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget : 0, dt);
+    this.studyW = easeEnergy(this.studyW, this.study && this.sitter.w > 0.5 ? 1 : 0, dt, 2);
+    const still = 1 - 0.85 * this.studyW;
+    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget * still : 0, dt);
     if (this.danceEnergy > 0.002) {
       const b = this.beatClock?.() ?? this.lastBeat;
       this.lastBeat = b;
@@ -749,7 +774,22 @@ export class Stage {
       pose.head.pitch += d.head.pitch; pose.head.yaw += d.head.yaw; pose.head.roll += d.head.roll;
       pose.bounce += d.bounce;
     }
-    if (this.hum > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
+    if (this.studyW > 0.01) {
+      const k = this.studyW;
+      pose.head.yaw *= 1 - 0.75 * k;
+      pose.head.roll *= 1 - 0.75 * k;
+      pose.head.pitch = pose.head.pitch * (1 - 0.6 * k) + 0.1 * k;   // eyes on her notes
+      pose.bones = mergeDance(pose.bones, { spine: [0.12 * k, 0, 0], chest: [0.08 * k, 0, 0] });
+    }
+    {   // singing her own lyrics: vowel shapes, eased so syllables flow into each other
+      const target = this.sing ?? CLOSED;
+      const k = 1 - Math.exp(-dt * 22);
+      const m = this.singMouth;
+      m.open += (target.open * still - m.open) * k; m.aa += (target.aa * still - m.aa) * k;
+      m.oh += (target.oh * still - m.oh) * k; m.ee += (target.ee * still - m.ee) * k;
+      if (m.open > 0.02 && pose.mouth.open < 0.05) pose.mouth = { ...m };
+    }
+    if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
     this.mover.position.set(w.x, 0, w.z);
@@ -776,7 +816,9 @@ export class Stage {
       this.pet.update(dt, { herX: w.x, herZ: w.z, herYaw: w.yaw, herWalking: w.walking, map: fl, rects: this.solidRects(),
         nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
     }
+    this.lightFade.restore();
     this.room.update(t);
+    this.lightFade.apply(w.x, w.z);   // a lamp right next to her can't light her arm white
     animateDecorations(this.holidayDecor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
@@ -822,13 +864,17 @@ export class Stage {
   /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
   private holidayDecor: THREE.Group | null = null;
   private decorKinds: string[] = [];
-  setDecorations(kinds: string[]) {
-    const key = kinds.join(",");
-    if (this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
+  private storyProps: string[] = [];
+  /** Holiday decorations plus the things she added herself (story events: guitar, easel...). */
+  setDecorations(kinds: string[], storyProps: string[] = this.storyProps, force = false) {
+    const key = kinds.join(",") + "|" + storyProps.join(",");
+    if (!force && this.holidayDecor && key === this.decorKinds.join(",") + "|" + this.storyProps.join(",") && this.holidayDecor.userData.room === this.roomName) return;
     this.decorKinds = [...kinds];
+    this.storyProps = [...storyProps];
     if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
-    if (!kinds.length) return;
-    this.holidayDecor = buildDecorations(kinds, this.roomName);
+    if (!kinds.length && !storyProps.length) return;
+    // keep clear of her spots, walk paths, the webcam's view and Tally's own furniture
+    this.holidayDecor = buildDecorations(kinds, this.roomName, storyProps, this.decor.rects());
     this.holidayDecor.userData.room = this.roomName;
     this.scene.add(this.holidayDecor);
   }
@@ -859,6 +905,7 @@ export class Stage {
     disposeTree(this.room.group);
     this.room = next;
     this.roomName = name;
+    this.lightFade.track(next.group);
     // new room, new walk map: she starts on its center mark
     const spots = roomSpots(name, BUILTIN_ROOM);
     this.sitter.reset();
@@ -878,7 +925,7 @@ export class Stage {
     fog.color.set(next.fog?.color ?? 0x1a0f2e);
     fog.near = next.fog?.near ?? 4.5;
     fog.far = next.fog?.far ?? 9;
-    if (this.decorKinds.length) this.setDecorations(this.decorKinds);
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps);
     this.applyQuality();
     return true;
   }

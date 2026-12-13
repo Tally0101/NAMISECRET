@@ -21,7 +21,8 @@ from . import mood as moods
 from .bond import Bond, BondRules
 from .calendar import Calendar, valid_mmdd
 from .journal import Journal, Writer
-from .routine import Routine
+from .routine import PLACES, SEATS, Routine
+from .story import Story, StoryBook
 
 AWAY_FOR_WELCOME_S = 6 * 3600      # gone this long: she's happy to see Tally again
 WELCOME_NOTE_S = 30 * 60
@@ -94,6 +95,30 @@ class Life:
     def calendar(self) -> Calendar:
         return Calendar.load(_core_file(self.core_dir, "events.json"))
 
+    def story(self) -> Story:
+        return Story(StoryBook.load(_core_file(self.core_dir, "story.json")), self.rt.setdefault("story", {}))
+
+    def _block(self, block) -> dict:
+        """Her routine block, with a new hobby swapped in while it's fresh."""
+        out = block.to_dict()
+        h = self.story().routine_hobby(block.activity, self.clock().date())
+        if h:
+            out["label"] = h.label
+            out["hobby"] = h.id
+            if h.places is not None:
+                out["places"] = [p for p in h.places if p in PLACES]
+            if h.seats is not None:
+                out["seats"] = [x for x in h.seats if x in SEATS]
+        return out
+
+    def story_seen(self) -> None:
+        self.story().mark_seen()
+        self._save()
+
+    def story_prop(self, prop: str, hidden: bool) -> None:
+        self.story().set_hidden(prop, hidden)
+        self._save()
+
     @property
     def user_birthday(self) -> str | None:
         b = self.rt.get("user_birthday")
@@ -143,6 +168,9 @@ class Life:
                 e["decor"] == "birthday" for e in self.calendar().today(self.clock().date(), self.user_birthday)):
             self.rt["celebrated"] = today
             self._nudge("birthday")
+        # story events: at most one new surprise, only while the app is open (nothing piles up)
+        if self.story().tick(self.clock().date(), self.bond.snapshot()["level"]):
+            self._nudge("story")
         self._save()
 
     def on_user_turn(self, channel: str = "text") -> None:
@@ -193,7 +221,8 @@ class Life:
         return {
             "now": now.isoformat(timespec="minutes"),
             "mood": {"id": m.value, "label": moods.MOOD_LABELS[m], "emoji": moods.MOOD_EMOJI[m]},
-            "routine": block.to_dict(),
+            "routine": self._block(block),
+            "story": self.story().view(now.date()),
             "asleep": self.asleep(),
             "events": [{k: e[k] for k in ("id", "name", "decor", "outfit_hint", "free_item")} for e in today],
             "decor": list(dict.fromkeys(e["decor"] for e in today)),
@@ -211,10 +240,11 @@ class Life:
         if self.asleep():
             lines.append("By your daily routine you'd be asleep in bed right now.")
         else:
-            lines.append(f"By your daily routine, around now you'd be {block.label}. You can mention it "
+            lines.append(f"By your daily routine, around now you'd be {self._block(block)["label"]}. You can mention it "
                          "naturally (\"I was just...\") if it fits; you don't have to.")
         for e in self.calendar().today(now.date(), self.user_birthday):
             lines.append(e["note"])
+        lines += self.story().describe(now.date())
         lines.append(self.bond.describe())
         lines += self._notes()
         return "\n".join(lines)

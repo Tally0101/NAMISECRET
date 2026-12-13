@@ -1,7 +1,8 @@
 /**
  * Play together (features 1-5 of the plan): the ✨ panel and everything that runs with it.
  *  - 🎬 Clip button: a rolling 9:16 buffer (opt-in), F9 / button / "Nami, clip that!" saves the last 30 s.
- *  - 🎲 Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?".
+ *    Auto-clips: while the buffer is on she saves funny or hype moments herself (play/hype.ts).
+ *  - 🎲 Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?", Moonpatch Garden.
  *  - 🍿 Watch party: screen watching in watch mode, plus the tab's speech as text.
  *  - 📡 Stream co-host: settings for the OBS overlay page (/overlay) that reads chat.
  *  - 🏆 Trophies: stats and achievements (earned only).
@@ -13,14 +14,16 @@ import { Drawer } from "../ui/Panels";
 import { playBus } from "./bus";
 import { isClipCommand } from "./clip";
 import { ClipRecorder } from "./clipRecorder";
+import { clipCaption, clipReason, HypeMeter, POST_ROLL_MS, type Sensitivity } from "./hype";
 import { CardGame } from "./games/CardGame";
+import { GardenGame } from "./games/GardenGame";
 import { QuizGame } from "./games/QuizGame";
 import { RhythmGame } from "./games/RhythmGame";
 import { playApi, type AchievementView, type ClipInfo, type CoHostView, type GameName, type PlayNami, type PlayStatsView } from "./playApi";
 import { TabListener } from "./watchParty";
 
 type Tab = "games" | "clips" | "watch" | "cohost" | "trophies";
-type MiniGame = "trivia" | "knowme" | "rhythm" | "cards";
+type MiniGame = "trivia" | "knowme" | "rhythm" | "cards" | "garden";
 
 export interface PlayHost extends Omit<PlayNami, "sessionId"> {
   sessionId: string;
@@ -34,6 +37,8 @@ export interface PlayHost extends Omit<PlayNami, "sessionId"> {
 }
 
 const BUFFER_KEY = "nami.clipBuffer";
+const AUTO_KEY = "nami.autoClips";          // on unless turned off (only works while the buffer is on)
+const SENS_KEY = "nami.autoClipSensitivity";
 const OVERLAY_URL = "http://127.0.0.1:8765/overlay";
 
 interface Toast { id: number; text: string; action?: { label: string; run: () => void } }
@@ -86,36 +91,67 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
 
   const refreshClips = useCallback(() => { playApi.clips().then(setClips).catch(() => {}); }, []);
 
-  const saveClip = useCallback(async () => {
+  // auto-clips: she watches the hype level and saves the moment herself
+  const [autoOn, setAutoOn] = useState(() => localStorage.getItem(AUTO_KEY) !== "0");
+  const [sens, setSens] = useState<Sensitivity>(() => (["low", "normal", "high"].includes(localStorage.getItem(SENS_KEY) ?? "") ? localStorage.getItem(SENS_KEY) as Sensitivity : "normal"));
+  const meter = useRef(new HypeMeter(sens));
+  meter.current.sensitivity = sens;
+  const autoRef = useRef(autoOn);
+  autoRef.current = autoOn;
+  const autoTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(autoTimer.current), []);
+  const toggleAuto = (on: boolean) => { localStorage.setItem(AUTO_KEY, on ? "1" : "0"); setAutoOn(on); };
+  const pickSens = (v: Sensitivity) => { localStorage.setItem(SENS_KEY, v); setSens(v); };
+
+  const removeClip = useCallback((file: string) => {
+    playApi.deleteClip(file).then(() => { toast("🗑 Clip deleted"); refreshClips(); }).catch((e) => toast(`Couldn't delete: ${(e as Error).message}`));
+  }, [toast, refreshClips]);
+
+  const saveClip = useCallback(async (auto?: { caption: string; reason: string }) => {
     if (!rec.current) {
+      if (auto) return;
       toast("🎬 Turn on the clip buffer first (✨ → Clips). It can only save what it recorded.", { label: "turn on", run: () => toggleBuffer(true) });
       return;
     }
     if (saving) return;
     setSaving(true);
-    toast("🎬 Saving the last 30 seconds…", undefined, 2500);
+    if (!auto) meter.current.noteManualClip(performance.now());
+    if (!auto) toast("🎬 Saving the last 30 seconds…", undefined, 2500);
     try {
-      const r = await rec.current.save();
-      toast(`🎬 Saved ${r.file}${r.mp4 ? "" : " (WebM: ffmpeg not found, so no MP4)"}`, { label: "open folder", run: () => void playApi.openClips() }, 9000);
-      host.current.express({ emotion: "excited", intensity: 0.7, gesture: "cheer" });
+      const r = await rec.current.save(undefined, auto ? { auto: true, caption: auto.caption } : {});
+      if (auto) {
+        toast(`🎬 Nami clipped that herself (${auto.reason}). Caption is ready in ✨ → Clips.`, { label: "delete it", run: () => removeClip(r.file) }, 12_000);
+        host.current.express({ emotion: "playful", intensity: 0.6, gesture: "smirk" });
+      } else {
+        toast(`🎬 Saved ${r.file}${r.mp4 ? "" : " (WebM: ffmpeg not found, so no MP4)"}`, { label: "open folder", run: () => void playApi.openClips() }, 9000);
+        host.current.express({ emotion: "excited", intensity: 0.7, gesture: "cheer" });
+      }
       celebrate(r.new as AchievementView[] | undefined);
       refreshClips();
     } catch (e) { toast(`🎬 Couldn't save: ${(e as Error).message}`); }
     finally { setSaving(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saving, toast, celebrate, refreshClips]);
+  }, [saving, toast, celebrate, refreshClips, removeClip]);
   const saveRef = useRef(saveClip);
   saveRef.current = saveClip;
 
   // ---- events from the app: captions, "clip that", clip-worthy moments, game results ----
   const lastWorthy = useRef(0);
   useEffect(() => playBus.on((e) => {
+    if (rec.current && autoRef.current) {
+      const call = meter.current.feed(e, performance.now(), rec.current.buffered);
+      if (call) {   // wait a moment so the reaction lands in the clip, then save
+        window.clearTimeout(autoTimer.current);
+        autoTimer.current = window.setTimeout(() => void saveRef.current({ caption: clipCaption(call), reason: clipReason(call) }), POST_ROLL_MS);
+      }
+    }
     if (e.type === "line") {
       if (e.role === "system") return;
       rec.current?.captions.add(e.role === "user" ? "Tally" : "Nami", e.text, performance.now());
       if (e.role === "user" && isClipCommand(e.text)) void saveRef.current();
     } else if (e.type === "moment") {
-      if (!rec.current || performance.now() - lastWorthy.current < 60_000) return;
+      // with auto-clips off, she only suggests a clip on big moments
+      if (!e.important || autoRef.current || !rec.current || performance.now() - lastWorthy.current < 60_000) return;
       lastWorthy.current = performance.now();
       toast("🎬 Nami: \"that was clip-worthy!\"", { label: "save clip", run: () => void saveRef.current() }, 12_000);
     } else if (e.type === "game") {
@@ -209,6 +245,7 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
       {game === "knowme" && <QuizGame nami={playNami} mode="knowme" onClose={() => setGame(null)} />}
       {game === "rhythm" && <RhythmGame nami={playNami} onClose={() => setGame(null)} />}
       {game === "cards" && <CardGame nami={playNami} onClose={() => setGame(null)} />}
+      {game === "garden" && <GardenGame nami={playNami} onClose={() => setGame(null)} />}
 
       {bufferOn && (
         <button className={`clip-fab ${saving ? "saving" : ""}`} onClick={() => void saveClip()}
@@ -238,6 +275,7 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
               <button className="play-card" onClick={() => openGame("trivia")}><b>🧠 Trivia Night</b><span>You vs Nami. Pick a topic; her AI writes the questions (saved, so replays are free).</span></button>
               <button className="play-card" onClick={() => openGame("rhythm")}><b>🎵 Neon Beat</b><span>4-lane rhythm game (D F J K). Beat her score on the same song.</span></button>
               <button className="play-card" onClick={() => openGame("cards")}><b>🃏 Neon Eights</b><span>Card game against her. Match colour or number; eights are wild.</span></button>
+              <button className="play-card" onClick={() => openGame("garden")}><b>🌱 Moonpatch Garden</b><span>Grow a little garden together. Crops grow in real time; she waters when you visit.</span></button>
               <button className="play-card" onClick={() => openGame("knowme")}><b>💞 How well do you know me?</b><span>She quizzes you about what she remembers, then you quiz her back.</span></button>
               <p className="hint">Neon Rally (🎮) and her console games (🕹) are in the bottom bar. Results go to 🏆 trophies.</p>
             </div>
@@ -248,11 +286,29 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
               <label className="row"><input type="checkbox" checked={bufferOn} onChange={(e) => toggleBuffer(e.target.checked)} /> Keep the last 30 seconds ready (clip buffer)</label>
               <p className="hint">Records Nami's view (and the shared window, only while 🖥 watching is on) with captions of what you both said and her voice, as a 9:16 video for TikTok/Reels. Your microphone is never recorded. Pieces stay in memory until you save; costs some GPU, so it's off by default.</p>
               <button className="pill-btn" disabled={!bufferOn || saving} onClick={() => void saveClip()}>🎬 save the last 30 s (F9)</button>
+              <label className="row"><input type="checkbox" checked={autoOn} onChange={(e) => toggleAuto(e.target.checked)} /> Auto-clips: Nami saves funny or hype moments herself</label>
+              {autoOn && (
+                <label className="row">How often
+                  <select value={sens} onChange={(e) => pickSens(e.target.value as Sensitivity)}>
+                    <option value="low">only the big ones</option>
+                    <option value="normal">normal</option>
+                    <option value="high">lots</option>
+                  </select>
+                </label>
+              )}
+              <p className="hint">She listens for laughing, hype words, big game moments (wins, deaths, diamonds, long rallies) and her own reactions, waits a few seconds for the punchline, then saves the last 30 s with a caption and hashtags ready to post. At most one every 1–3 minutes and 8 an hour; only while the clip buffer is on. Nothing is posted for you.</p>
               {clips && <p className="hint">Saved to <code>{clips.folder}</code>{clips.mp4 ? "" : " · ffmpeg not found: clips are saved as WebM"}</p>}
               <button className="pill-btn ghost small" onClick={() => void playApi.openClips().then((r) => { if (!r.opened) toast(`Folder: ${r.folder}`); })}>open the clips folder</button>
               <ul className="clip-list">
                 {clips?.clips.map((c) => (
-                  <li key={c.file}><a href={playApi.clipUrl(c.file)} target="_blank" rel="noreferrer">{c.file}</a> <small>{(c.bytes / 1e6).toFixed(1)} MB</small></li>
+                  <li key={c.file}>
+                    <a href={playApi.clipUrl(c.file)} target="_blank" rel="noreferrer">{c.auto ? "✨ " : ""}{c.file}</a> <small>{(c.bytes / 1e6).toFixed(1)} MB</small>
+                    {c.caption && <p className="clip-caption">{c.caption}</p>}
+                    <span className="clip-actions">
+                      {c.caption && <button className="pill-btn ghost small" onClick={() => void navigator.clipboard?.writeText(c.caption!).then(() => toast("📋 Caption copied"))}>copy caption</button>}
+                      <button className="pill-btn ghost small" onClick={() => removeClip(c.file)}>delete</button>
+                    </span>
+                  </li>
                 ))}
               </ul>
             </div>

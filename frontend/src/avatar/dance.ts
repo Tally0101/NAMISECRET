@@ -49,7 +49,10 @@ export function dancePose(i: DanceInput): DanceFrame {
   let bounce = 0;
 
   if (i.seated) {
-    bones.chest = [0.04 * down * e, 0, 0.05 * swing * e];
+    // seated: a small nod only, no side-to-side (the chair back is right behind her hair)
+    head.pitch = 0.06 * down * e;
+    head.roll = 0;
+    bones.chest = [0.03 * down * e, 0, 0.025 * swing * e];
     bones.leftShoulder = [0, 0, -0.06 * Math.max(0, swing) * e];
     bones.rightShoulder = [0, 0, 0.06 * Math.max(0, -swing) * e];
     return { bones, head, bounce: 0, move };

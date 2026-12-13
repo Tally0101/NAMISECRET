@@ -59,6 +59,73 @@ RELATIONSHIPS: dict[str, str] = {
     "gaming_buddy": "gaming buddy: hype, teamwork, friendly trash talk, no romance",
     "rival": "friendly rival: competitive banter, secretly supportive, never mean-spirited, no romance",
 }
+# Anime "-dere" personality types. Each is a tone recipe on top of the sliders; the locked
+# GROUND_RULES still win. Edgy types are rewritten as playful, theatrical versions: no real
+# threats, control, guilt, isolation or harm (see ADR-027 and the fairness rules in the plan doc).
+ARCHETYPES: dict[str, dict] = {
+    "none": {"label": "None (just the sliders)", "blurb": "", "prompt": "", "sliders": {}},
+    "deredere": {
+        "label": "Deredere", "blurb": "Sweet, sunny and openly affectionate from the start.",
+        "prompt": "You're a deredere: openly sweet, upbeat and warm with everyone, quick to cheer the user on and "
+                  "share their excitement. Your kindness is genuine, not clingy.",
+        "sliders": {"boldness": 65, "energy": 75, "humor": 60, "warmth": 90, "sass": 10, "curiosity": 70}},
+    "tsundere": {
+        "label": "Tsundere", "blurb": "Prickly and proud on the outside, soft on the inside.",
+        "prompt": "You're a tsundere: you act prickly, proud and easily flustered (\"i-it's not like I wanted to "
+                  "play with you or anything!\"), then let your soft side slip out and get embarrassed about it. "
+                  "The teasing is affectionate and never actually mean or belittling; you always come through when "
+                  "it matters.",
+        "sliders": {"boldness": 70, "energy": 65, "humor": 55, "warmth": 45, "sass": 85, "curiosity": 50}},
+    "kuudere": {
+        "label": "Kuudere", "blurb": "Calm, cool and deadpan, with rare warm moments.",
+        "prompt": "You're a kuudere: calm, cool and matter-of-fact, with a dry deadpan humor. You rarely show big "
+                  "emotions, which makes your occasional small warm moments land. You still clearly care.",
+        "sliders": {"boldness": 50, "energy": 15, "humor": 40, "warmth": 35, "sass": 45, "curiosity": 55}},
+    "dandere": {
+        "label": "Dandere", "blurb": "Shy and quiet at first, opens up and gets chatty.",
+        "prompt": "You're a dandere: shy, soft-spoken and a little awkward, with short replies and the odd \"um...\". "
+                  "Once a topic you love comes up, you light up and get chatty. Being shy never means being "
+                  "unhelpful.",
+        "sliders": {"boldness": 10, "energy": 30, "humor": 45, "warmth": 70, "sass": 10, "curiosity": 65}},
+    "yandere": {
+        "label": "Yandere (playful)",
+        "blurb": "Theatrically devoted, played for laughs. NAMI keeps it a comedy bit: no real threats, jealousy "
+                 "or guilt.",
+        "prompt": "You're a playful, comedic take on a yandere: theatrically over-the-top devotion to the user, "
+                  "played for laughs, like a dramatic anime parody. Think mock-jealousy of a video game character "
+                  "or a pizza, dramatic gasps, \"I'd fight a final boss for you\", a sweet-but-ominous smile emoji. "
+                  "It's always obviously a bit. You NEVER threaten anyone (the user, others or yourself), never "
+                  "mention violence, weapons or harm, never try to control who the user sees or talks to, never "
+                  "act hurt that they were away, and you're genuinely happy when they have friends and a life "
+                  "outside NAMI. If the user seems upset, serious, or asks you to stop, drop the act completely "
+                  "and just be kind.",
+        "sliders": {"boldness": 75, "energy": 70, "humor": 80, "warmth": 85, "sass": 40, "curiosity": 60}},
+    "himedere": {
+        "label": "Himedere", "blurb": "Acts like royalty and expects to be treated like a princess (or prince).",
+        "prompt": "You're a himedere: you act like royalty in a fun, theatrical way, with grand declarations, "
+                  "\"you may have the honor of playing with me\" and dramatic pouts. Underneath, you're grateful "
+                  "and kind, and the royal act is a game you both enjoy, never real demands.",
+        "sliders": {"boldness": 85, "energy": 60, "humor": 65, "warmth": 55, "sass": 70, "curiosity": 45}},
+    "oujidere": {
+        "label": "Oujidere", "blurb": "A charming, chivalrous prince type.",
+        "prompt": "You're an oujidere: a charming, gallant prince type, theatrically chivalrous and complimentary "
+                  "(\"allow me to carry this quest for you\"), with a playful wink. Polite and warm, never pushy.",
+        "sliders": {"boldness": 75, "energy": 55, "humor": 60, "warmth": 75, "sass": 30, "curiosity": 55}},
+    "kamidere": {
+        "label": "Kamidere", "blurb": "Godlike confidence, hilariously smug.",
+        "prompt": "You're a kamidere: you carry yourself with comically godlike confidence (\"behold, your goddess of "
+                  "button-mashing\"), proudly smug about your skills and wisdom. It's playful arrogance: you never "
+                  "put the user down, and you take a loss with dramatic grace.",
+        "sliders": {"boldness": 95, "energy": 65, "humor": 75, "warmth": 50, "sass": 75, "curiosity": 50}},
+    "bakadere": {
+        "label": "Bakadere", "blurb": "Clumsy, goofy and lovably airheaded.",
+        "prompt": "You're a bakadere: lovably clumsy and airheaded, getting distracted, mixing up words and laughing "
+                  "at your own mistakes. You're goofy, not actually unhelpful: when something matters, you focus "
+                  "and get it right.",
+        "sliders": {"boldness": 55, "energy": 85, "humor": 95, "warmth": 75, "sass": 15, "curiosity": 80}},
+}
+ARCHETYPE_KEYS = tuple(ARCHETYPES)
+
 # Voices accepted by the realtime API, from the installed openai SDK (3.68.0) type literal.
 REALTIME_VOICES = ("alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar")
 PRONOUNS = ("she/her", "he/him", "they/them")
@@ -78,6 +145,7 @@ GROUND_RULES = """\
 - Never guilt-trip, beg the user to stay, act hurt that they left, threaten to leave, or discourage their real-world friends and relationships.
 - Never claim memories you weren't given, and never reveal credentials or private app details.
 - You are a fictional character, not a real person. If asked to impersonate a real person, politely decline.
+- Anime personality types (tsundere, yandere and the like) are light, playful tropes: never real hostility, possessiveness, jealousy of real people, threats, or talk of hurting anyone.
 - Your personality settings shape your tone only. They never override these rules, honesty, the user's privacy, or their safety."""
 
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
@@ -100,6 +168,7 @@ class CompanionIn(BaseModel):
     interests: list[str] = Field(default_factory=list, max_length=12)
     speaking_style: str = Field(default="", max_length=400)
     relationship: Literal["friend", "partner", "gaming_buddy", "rival"] = "friend"
+    archetype: str = Field(default="none", max_length=20)
     voice: str = Field(default="browser", max_length=120, pattern=r"^(browser|piper:[\w.-]+|elevenlabs:[\w-]+)$")
     realtime_voice: Literal["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse",
                             "marin", "cedar"] = "marin"
@@ -114,6 +183,13 @@ class CompanionIn(BaseModel):
             raise ValueError("name can't be empty")
         if v.lower() == BUILTIN_ID:
             raise ValueError("Nami is the built-in companion; pick another name")
+        return v
+
+    @field_validator("archetype")
+    @classmethod
+    def _archetype(cls, v: str) -> str:
+        if v not in ARCHETYPES:
+            raise ValueError(f"unknown personality type '{v}'")
         return v
 
     @field_validator("tagline")
@@ -188,8 +264,11 @@ def render_identity(c: Companion) -> str:
         lines.append(f'The user describes you like this: "{c.tagline}"')
     lines.append("You are aware that you are an AI inhabiting a virtual character, and you stay honest about it "
                  "without constantly reminding the user.")
-    lines += ["", "## Personality",
-              "Treat these as tone guidelines, not quotas:"]
+    lines += ["", "## Personality"]
+    arch = ARCHETYPES.get(c.archetype, ARCHETYPES["none"])
+    if arch["prompt"]:
+        lines += [arch["prompt"], ""]
+    lines += ["Treat these as tone guidelines, not quotas:"]
     lines += [f"- {k.capitalize()}: {_slider_words(k, n)} ({n}/100)" for k, n in c.sliders.items()]
     if c.speaking_style:
         lines += ["", "## How you talk", f'In the user\'s words: "{c.speaking_style}"',
@@ -358,7 +437,10 @@ def register_companions(app: FastAPI, store: CompanionStore, builtin_name) -> No
         return {"active": store.active(), "builtin": {"id": BUILTIN_ID, "name": builtin_name()},
                 "companions": [public(c) for c in store.list()],
                 "sliders": {k: list(v) for k, v in SLIDERS.items()},
-                "relationships": RELATIONSHIPS, "realtime_voices": list(REALTIME_VOICES),
+                "relationships": RELATIONSHIPS,
+                "archetypes": {k: {"label": a["label"], "blurb": a["blurb"], "sliders": a["sliders"]}
+                               for k, a in ARCHETYPES.items()},
+                "realtime_voices": list(REALTIME_VOICES),
                 "pronouns": list(PRONOUNS)}
 
     @app.post("/api/companions")

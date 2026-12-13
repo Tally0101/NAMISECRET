@@ -72,6 +72,13 @@ code { background: rgba(255,255,255,.1); padding: 0 4px; border-radius: 4px; fon
   position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
   padding: 10px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--edge);
   backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.4);
+  /* 16 buttons after all features: never wider than the window, wrap to a second row instead of clipping */
+  width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box; flex-wrap: wrap; justify-content: center; row-gap: 8px;
+}
+@media (max-width: 1020px) {
+  .controls { gap: 6px; padding: 8px 10px; border-radius: 28px; }
+  .controls .round-btn { width: 42px; height: 42px; font-size: 17px; }
+  .controls .round-btn.call, .controls .round-btn.end { width: 50px; height: 50px; font-size: 21px; }
 }
 .controls .sep { width: 1px; height: 30px; background: var(--edge); }
 .round-btn, .icon-btn {
@@ -291,6 +298,9 @@ html.ov-doc, html.ov-doc body { margin: 0; height: 100%; overflow: hidden; backg
 .play-card span { color: var(--muted); font-size: 12px; }
 .clip-list { list-style: none; padding: 0; margin: 0; font-size: 12px; }
 .clip-list a { color: var(--sky); }
+.clip-list li { margin: 0 0 8px; }
+.clip-caption { white-space: pre-wrap; margin: 4px 0; opacity: .8; font-size: 11px; }
+.clip-actions { display: flex; gap: 6px; }
 .clip-fab {
   position: absolute; right: 16px; bottom: 96px; z-index: 6; display: flex; align-items: center; gap: 6px;
   padding: 8px 14px; border-radius: 999px; border: 1px solid var(--pink); background: rgba(30,10,45,.85); color: #fff; cursor: pointer;
@@ -399,3 +409,48 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .pair-box img { border-radius: 10px; background: #fff; }
 .pair-code { font-family: Consolas, monospace; font-size: 30px; letter-spacing: .3em; color: var(--mint); margin: 4px 0; }
 .phone-panel .turns li { display: flex; justify-content: space-between; align-items: center; }
+
+/* 🎮 game pick next to the watching pill (ui/GamePick.tsx) */
+.game-pick { display: inline-flex; align-items: center; gap: 4px; }
+.game-pick select { background: transparent; color: inherit; border: none; font: inherit; font-size: 12px; max-width: 170px; cursor: pointer; }
+.game-pick select option { background: #1a1030; color: #fff; }
+
+/* Moonpatch Garden (play/games/GardenGame.tsx) */
+.garden-seeds { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.garden-grid { display: grid; grid-template-columns: repeat(3, 76px); gap: 8px; justify-content: center; margin: 10px 0; }
+.garden-grid.n4 { grid-template-columns: repeat(2, 76px); }
+.garden-plot { height: 76px; border-radius: 12px; border: 1px solid #6b4a2b; background: #3a2616; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font: inherit; }
+.garden-plot .plot-icon { font-size: 28px; line-height: 1; }
+.garden-plot small { font-size: 10px; opacity: .8; }
+.garden-plot.dry { border-color: #ffb35c; }
+.garden-plot.wet { background: #2a1a10; border-color: #7df9ff; }
+.garden-plot.ripe { border-color: #b8ff5c; box-shadow: 0 0 10px rgba(184,255,92,.45); }
+.garden-plot.sparkle { border-color: #ffd36e; box-shadow: 0 0 14px rgba(255,211,110,.8); }
+
+/* discord calls panel */
+.discord-panel .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.discord-panel .turns li { display: flex; justify-content: space-between; align-items: center; }
+.discord-panel ol { padding-left: 18px; }
+.discord-panel .feed { list-style: none; padding: 0; font-size: 13px; max-height: 220px; overflow: auto; }
+.discord-panel .feed .error { color: #ff8fa3; }
+.discord-panel .feed .say { color: var(--accent, #ff9bd2); }
+/* ---- 🪟 menu: Nami on the game (see-through) or the little window ---- */
+.desk-btn { position: relative; }
+.desk-menu {
+  position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); width: 270px; z-index: 20;
+  display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--edge); backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+.desk-menu .hint { font-size: 12px; opacity: .75; line-height: 1.3; }
+.desk-note {
+  position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); width: 240px; font-size: 12px;
+  padding: 6px 10px; border-radius: 10px; background: rgba(10,6,24,.85); border: 1px solid var(--edge); text-align: center;
+}
+/* ---- story events: Nami's news ---- */
+.round-btn { position: relative; }
+.round-btn .news-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%;
+  background: #ff6fb5; box-shadow: 0 0 6px #ff6fb5; }
+.life-news { margin: 0.35rem 0; }
+.life-news.new { color: #ffd1ec; }
+.life-news.new::after { content: " new"; font-size: 0.7rem; color: #ff6fb5; }
+.life .pill-btn.small { margin: 0.15rem 0.2rem 0 0; }
