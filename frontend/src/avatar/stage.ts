@@ -243,6 +243,7 @@ export class Stage {
       director: this.director,
       camera: this.camera,
       mouth: a.mouth ?? null,
+      avatar: this.avatar,
       setMouth: (m: MouthShape | null) => { this.mouthOverride = m; },
       gesture: (g: Gesture, force = true) => this.director.playGesture(g, { force }),
       idle: (name: IdleClip) => this.director.body.playIdle(name),

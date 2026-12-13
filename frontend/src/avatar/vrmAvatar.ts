@@ -11,6 +11,33 @@ import type { BoneName, Vec3 } from "./body";
 import { MouthRig } from "./mouthRig";
 
 /** 3D teeth + tongue pack, served from frontend/public/models. */
+/** Colour of the inside of the mouth: a dark wine red, like anime mouths. */
+export const MOUTH_INTERIOR = { lit: [0.13, 0.035, 0.055], shade: [0.08, 0.02, 0.035] } as const;
+
+/**
+ * VRoid draws the inside of the mouth (and its own flat teeth) with a bright pink
+ * "FaceMouth" material. Open, it reads as a pink gash, so tint it dark at load time.
+ * Only the in-memory material changes; the VRM file is never modified.
+ */
+export function darkenMouthInterior(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (!/FaceMouth/i.test(m.name)) continue;
+      const u = (m as THREE.ShaderMaterial).uniforms;
+      if (u?.litFactor?.value) (u.litFactor.value as THREE.Color).setRGB(...MOUTH_INTERIOR.lit);
+      if (u?.shadeColorFactor?.value) (u.shadeColorFactor.value as THREE.Color).setRGB(...MOUTH_INTERIOR.shade);
+      const c = (m as THREE.MeshBasicMaterial).color;
+      if (!u && c) c.setRGB(...MOUTH_INTERIOR.lit);
+      n++;
+    }
+  });
+  return n;
+}
+
 export const MOUTH_PACK_URL = `${import.meta.env.BASE_URL}models/nami_mouth.glb`;
 
 export async function loadVrm(url: string, onProgress?: (p: number) => void): Promise<VrmAvatar> {
@@ -25,6 +52,7 @@ export async function loadVrm(url: string, onProgress?: (p: number) => void): Pr
   VRMUtils.combineSkeletons(gltf.scene);
   VRMUtils.rotateVRM0(vrm); // VRM 0.x faces -Z; make everything face +Z
   vrm.scene.traverse((o) => { o.frustumCulled = false; });
+  darkenMouthInterior(vrm.scene);
   const avatar = new VrmAvatar(vrm);
   try {
     avatar.mouth = await MouthRig.attach(vrm, MOUTH_PACK_URL);

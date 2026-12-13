@@ -158,9 +158,11 @@ export interface MouthTuning {
   closedRetreat: number;
   /** "pack": the detailed glb meshes (default). "anime": flat shapes built in code. */
   style?: "anime" | "pack";
+  /** Show the lower teeth. Off by default: a row of lower teeth looked like a snarl. */
+  lowerTeeth?: boolean;
 }
 // Tuned visually on the default avatar (ryoko 2) from front and side views.
-export const DEFAULT_TUNING: MouthTuning = { back: 0.002, lift: 0.0012, widthRatio: 0.88, jawFollow: 0.85, closedRetreat: 0.007, style: "pack" };
+export const DEFAULT_TUNING: MouthTuning = { back: 0.002, lift: 0.0012, widthRatio: 0.88, jawFollow: 0.85, closedRetreat: 0.007, style: "pack", lowerTeeth: false };
 /** Tuning for the flat anime-style mouth (style "anime"). */
 export const ANIME_TUNING: MouthTuning = { back: -0.002, lift: 0.0004, widthRatio: 0.8, jawFollow: 0.85, closedRetreat: 0.011, style: "anime" };
 
@@ -198,6 +200,7 @@ export class MouthRig {
       ({ upper, lower, tongue } = parts);
       this.cavity = parts.cavity;
     }
+    lower.visible = this.tuning.lowerTeeth !== false;
     if (this.cavity) this.slide.add(this.cavity);
     this.slide.add(upper);
     this.jaw.add(lower, tongue);
@@ -278,6 +281,8 @@ export class MouthRig {
   retune(next: Partial<MouthTuning>) {
     const head = this.group.parent;
     Object.assign(this.tuning, next);
+    const lower = this.jaw.getObjectByName("lower_teeth");
+    if (lower) lower.visible = this.tuning.lowerTeeth !== false;
     if (!head) return;
     // Rebuild from scratch: detach, recompute, re-attach.
     head.remove(this.group);

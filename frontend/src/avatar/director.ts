@@ -61,7 +61,7 @@ type Rng = () => number;
 /** How fast the mouth follows the lip sync (per second); smooths jitter without lag. */
 const MOUTH_RATE = 22;
 /** Most the visemes may add up to: the avatars' full "aa" is a shout, not speech. */
-export const MAX_MOUTH = 0.7;
+export const MAX_MOUTH = 0.5;
 /** Fraction of the smile removed at full mouth openness. */
 const SMILE_WHILE_TALKING_CUT = 0.7;
 
@@ -72,9 +72,9 @@ const SMILE_WHILE_TALKING_CUT = 0.7;
  */
 export function speechMouth(m: MouthShape): MouthShape {
   if (m.open <= 0) return { open: 0, aa: 0, oh: 0, ee: 0 };
-  let aa = m.aa * 0.55;
-  let oh = m.oh + m.aa * 0.55;
-  let ee = m.ee * 0.3;
+  let aa = m.aa * 0.4;
+  let oh = m.oh * 0.8 + m.aa * 0.6;
+  let ee = m.ee * 0.2;
   const sum = aa + oh + ee;
   const max = MAX_MOUTH * Math.min(1, m.open);
   if (sum > max) { const k = max / sum; aa *= k; oh *= k; ee *= k; }
