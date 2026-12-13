@@ -45,7 +45,7 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | Everyday helper | Reminders and alarms in her voice ✅, study buddy timer ✅ (2026-12-13); open: Tauri notification plugin, phone reminders (needs the phone app) | 🟡 |
 | v3-5 Virtual pet | Fat chaotic black cat: wander/sleep/play/desk-sit states, reacts to Nami. No hunger meters, no death, no punishment | ⬜ |
 | v3-6 Scrapbook | Approved memories and moments as a browsable book, linked to the memory system | ⬜ |
-| v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share ✅ 2026-12-13, game overlay ✅ 2026-12-13, Minecraft co-op ✅ 2026-12-13, commentary, later a controller) | 🟡 |
+| v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share ✅ 2026-12-13, game overlay ✅ 2026-12-13 (see-through on the game ✅), Minecraft co-op ✅ 2026-12-13, commentary, later a controller) | 🟡 |
 | v3-8 Integration | OpenAI tool calls mapped to store actions (validated, confirmed when they matter), perf pass on the iGPU, end-to-end tests | ⬜ |
 
 Plan doc features 19-20 (2026-12-13): **character creator** ✅ (👤, ADR-023) and **phone

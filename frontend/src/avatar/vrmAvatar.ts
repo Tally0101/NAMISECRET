@@ -47,6 +47,9 @@ export function darkenMouthInterior(root: THREE.Object3D): number {
  * the hue) so only the room's neon, which is deliberately above 1.0, blooms.
  */
 export const AVATAR_MAX = 0.9;
+
+/** Pose sign for a model: VRM 0.x normalized bones face the other way, so X and Z rotations flip. */
+export const vrmFlip = (metaVersion: string | undefined) => (metaVersion === "0" ? -1 : 1);
 const MTOON_OUT = "gl_FragColor = vec4( col, diffuseColor.a );";
 export function capAvatarBrightness(root: THREE.Object3D, max = AVATAR_MAX): number {
   let n = 0;
@@ -157,17 +160,22 @@ export class VrmAvatar implements AvatarRig {
     const neck = h.getNormalizedBoneNode("neck");
     const spine = h.getNormalizedBoneNode("spine");
     const chest = h.getNormalizedBoneNode("chest") ?? h.getNormalizedBoneNode("upperChest");
+    // Poses are written for VRM 1.0. A VRM 0.x model (many imported companions) has its
+    // normalized bones turned 180° about Y, so X and Z flip: without this her arms went
+    // up over her head instead of down by her sides.
+    const k = this.flip;
+    const set = (n: THREE.Object3D | null | undefined, x: number, y: number, z: number) => n?.rotation.set(x * k, y, z * k);
     // Split head motion between neck and head for a natural look.
-    neck?.rotation.set(p.head.pitch * 0.4, p.head.yaw * 0.4, p.head.roll * 0.4);
-    head?.rotation.set(p.head.pitch * 0.6, p.head.yaw * 0.6, p.head.roll * 0.6);
+    set(neck, p.head.pitch * 0.4, p.head.yaw * 0.4, p.head.roll * 0.4);
+    set(head, p.head.pitch * 0.6, p.head.yaw * 0.6, p.head.roll * 0.6);
     // Body layers (posture, idle, gestures) set every driven bone each frame.
     for (const [name, r] of Object.entries(p.bones) as [BoneName, Vec3][]) {
       if (name === "spine" || name === "chest" || name === "neck") continue; // combined below
-      h.getNormalizedBoneNode(name)?.rotation.set(r[0], r[1], r[2]);
+      set(h.getNormalizedBoneNode(name), r[0], r[1], r[2]);
     }
     const sp = p.bones.spine ?? [0, 0, 0], ch = p.bones.chest ?? [0, 0, 0];
-    spine?.rotation.set(sp[0] + p.spine.pitch + p.lean * 0.05, sp[1], sp[2] + p.spine.roll);
-    chest?.rotation.set(ch[0] - (p.breath - 0.5) * 0.02, ch[1], ch[2]);
+    set(spine, sp[0] + p.spine.pitch + p.lean * 0.05, sp[1], sp[2] + p.spine.roll);
+    set(chest, ch[0] - (p.breath - 0.5) * 0.02, ch[1], ch[2]);
     this.root.position.set(this.basePos.x, this.basePos.y + p.bounce, this.basePos.z);
 
     // Eye contact: look at the camera, offset by the director's gaze.
@@ -175,6 +183,9 @@ export class VrmAvatar implements AvatarRig {
     this.lookTarget.position.x += p.gaze.x * 0.25;
     this.lookTarget.position.y += p.gaze.y * 0.2;
   }
+
+  /** -1 for VRM 0.x models (bone X/Z axes flipped vs VRM 1.0), else 1. */
+  get flip(): number { return vrmFlip(this.vrm.meta?.metaVersion); }
 
   /** The VRM itself, for outfit tints and similar (read-only use). */
   get model(): VRM { return this.vrm; }

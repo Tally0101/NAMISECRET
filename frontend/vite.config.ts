@@ -14,10 +14,12 @@ export default defineConfig({
   },
   build: {
     target: "es2022", chunkSizeWarningLimit: 1200,
-    // extra pages: the stream co-host overlay for OBS (served by the backend at /overlay) and
+    // extra pages: the stream co-host overlay for OBS (served by the backend at /overlay), Nami on
+    // the game (/desk, in the see-through desk-overlay window), and
     // the small phone page (served only by the phone server)
     rollupOptions: { input: { main: resolve(__dirname, "index.html"), overlay: resolve(__dirname, "overlay.html"),
-                              phone: resolve(__dirname, "phone.html") } },
+                              phone: resolve(__dirname, "phone.html"),
+                              desk: resolve(__dirname, "desk.html") } },
   },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
 });
