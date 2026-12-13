@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added (character creator)
+- 👤 Companions: make your own companion with a name, pronouns, a one-line description,
+  personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,
+  sweet-sarcastic, focused-curious), interests, how they talk, a relationship (friend,
+  partner, gaming buddy, friendly rival), a reply voice and a call voice. Import their look as
+  a .vrm (from VRoid Studio): NAMI reads the model's licence and warns what it allows, and
+  models only their author may use need a "this is mine" tick. Switch between Nami and your
+  companions any time; the look, voice and name follow. Share a companion as a small JSON
+  file (never the model). Same memories of you and the same locked safety rules as Nami.
+
+### Added (phone)
+- 📱 Phone: text your companion from your phone on your home Wi-Fi. Off until you tick
+  "Let my phone connect"; pair by scanning a QR code (or typing a 6-digit code). The phone
+  gets a separate small server; NAMI's main API stays on this PC only. Texts are saved with
+  your chats, and your companion remembers today's phone texts back at the PC (and the other
+  way round). Guide and security notes: docs/PHONE.md.
+
 ### Added (play together: features 1-5 of the 20-feature plan)
 - ✨ panel in the bottom bar with five tabs. Guide: docs/PLAY.md.
 - 🎬 Clip button: an opt-in clip buffer records a 9:16 picture (Nami; the shared game on top

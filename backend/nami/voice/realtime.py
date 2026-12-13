@@ -78,12 +78,13 @@ class RealtimeSessionFactory:
                                               timeout=15.0).realtime.client_secrets
         return self._minter
 
-    async def create(self, instructions: str) -> RealtimeSession:
+    async def create(self, instructions: str, voice: str | None = None) -> RealtimeSession:
         import openai
 
         from ..intelligence.providers.base import ProviderError
 
-        session = build_session_config(model=self.model, voice=self.voice,
+        voice = voice or self.voice
+        session = build_session_config(model=self.model, voice=voice,
                                        instructions=instructions, vad=self.vad)
         try:
             resp = await self._get_minter().create(
@@ -98,4 +99,4 @@ class RealtimeSessionFactory:
         except openai.APIConnectionError as e:
             raise ProviderError("openai-realtime", "network error", retryable=True) from e
         return RealtimeSession(client_secret=resp.value, expires_at=int(resp.expires_at),
-                               model=self.model, voice=self.voice)
+                               model=self.model, voice=voice)

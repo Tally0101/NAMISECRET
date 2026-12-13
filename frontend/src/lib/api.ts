@@ -4,7 +4,7 @@ import type { BackendConfig, CharacterState, ExpressionEvent, Turn } from "./typ
 
 // Same-origin when served by the backend or proxied by Vite. In the Tauri shell
 // the page is served from tauri://, so we talk to the backend's fixed address.
-const BASE =
+export const BASE =
   typeof window !== "undefined" && /^(tauri:|https?:\/\/tauri\.localhost)/.test(window.location.href)
     ? "http://127.0.0.1:8765"
     : "";

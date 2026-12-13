@@ -76,6 +76,8 @@ class Settings(BaseModel):
 
     host: str = "127.0.0.1"
     port: int = 8765
+    # Phone companion server (off until switched on in the app; home network only)
+    phone_port: int = 8766
 
     @property
     def available_providers(self) -> list[str]:
@@ -123,6 +125,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "data_dir": _env("NAMI_DATA_DIR"),
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
+        "phone_port": _env("NAMI_PHONE_PORT"),
     }
     # Model choices come from config/router.json unless .env overrides them.
     from .intelligence.router import (
@@ -163,6 +166,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
             setattr(s, key, None)
     s.data_dir = Path(s.data_dir)
     s.port = int(s.port)
+    s.phone_port = int(s.phone_port)
     if s.chat_provider not in s.available_providers:
         # Requested provider has no key: fall back to the best available one.
         s.chat_provider = next(

@@ -35,7 +35,7 @@ export interface BackendConfig {
   keys_set?: { openai: boolean; nvidia: boolean; anthropic: boolean };
   realtime_model: string;
   realtime_voice: string;
-  personality: { name: string; version: string; fingerprint: string; user_profile_loaded?: boolean; shared_memories?: number };
+  personality: { name: string; version: string; fingerprint: string; user_profile_loaded?: boolean; shared_memories?: number; custom?: boolean };
   routes?: Record<string, { provider: string; model: string }>;
 }
 

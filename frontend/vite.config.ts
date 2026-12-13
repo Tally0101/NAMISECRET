@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { resolve } from "node:path";
 
 // The backend (FastAPI) runs on 127.0.0.1:8765; Vite proxies /api in dev.
 export default defineConfig({
@@ -8,12 +9,15 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": "http://127.0.0.1:8765", "/avatars": "http://127.0.0.1:8765" },
+    // /phone-api: the phone server (only running after "Let my phone connect" in the app)
+    proxy: { "/api": "http://127.0.0.1:8765", "/avatars": "http://127.0.0.1:8765", "/phone-api": "http://127.0.0.1:8766" },
   },
   build: {
     target: "es2022", chunkSizeWarningLimit: 1200,
-    // second page: the stream co-host overlay for OBS (served by the backend at /overlay)
-    rollupOptions: { input: { main: "index.html", overlay: "overlay.html" } },
+    // extra pages: the stream co-host overlay for OBS (served by the backend at /overlay) and
+    // the small phone page (served only by the phone server)
+    rollupOptions: { input: { main: resolve(__dirname, "index.html"), overlay: resolve(__dirname, "overlay.html"),
+                              phone: resolve(__dirname, "phone.html") } },
   },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
 });

@@ -86,3 +86,15 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   things about you; chat is filtered before she or the overlay sees it.
 - **"How well do you know me?":** questions are made from approved memories in the prompt only and
   are never cached or written to disk (trivia batches are cached; they hold nothing personal).
+
+## Custom companions and the phone page (2026-12-13)
+- Custom companions (👤) are stored in `data/companions/` (git-ignored). An imported VRM is
+  copied there and never uploaded; exporting a companion to share it includes only the
+  personality profile, never the model file. NAMI reads the VRM's licence and shows what it
+  allows; models that only their author may use need a "this is mine" confirmation.
+- Companions run under fixed ground rules that the player can't switch off (honest about being
+  an AI, adults only, no guilt or dependency, no real people without consent).
+- The phone page (📱) is off by default. When on, a separate server on the home network serves
+  only the phone page and chat; the main API stays on 127.0.0.1. Paired phones are listed in 📱
+  and can be removed at once. Phone texts are stored with your other chats in
+  `data/nami.sqlite3` and can be deleted in 🧠. Plain HTTP on the LAN: see docs/PHONE.md.

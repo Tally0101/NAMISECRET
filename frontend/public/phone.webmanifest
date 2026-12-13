@@ -1,0 +1,11 @@
+{
+  "name": "NAMI",
+  "short_name": "NAMI",
+  "description": "Text your NAMI companion from your phone (home network).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#160f2a",
+  "theme_color": "#160f2a",
+  "icons": [{ "src": "/phone-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

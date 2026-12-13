@@ -11,11 +11,15 @@ import { useEveryday } from "../everyday/useEveryday";
 import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
 import { useLife } from "../life/useLife";
 import { LifePanel } from "../life/LifePanel";
+import { CompanionPanel } from "./CompanionPanel";
+import { PhonePanel } from "./PhonePanel";
+import { companionAvatarUrl, companionsApi, type Companion } from "../lib/companions";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | null;
+type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | null;
+const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -72,13 +76,21 @@ export function App() {
     }
     stage.current = s;
     (window as unknown as { namiStage?: Stage }).namiStage = s; // for e2e screenshots and console debugging
-    // auto-load assets/avatars/nami.vrm (or the first .vrm) if the user added one
-    api.avatars().then(async (r) => {
-      if (!r.default) return;
-      setAvatarStatus(`loading ${r.default}…`);
-      try { await s.loadVrm(api.avatarUrl(r.default)); setAvatarStatus(r.default); }
-      catch (e) { setAvatarStatus(`placeholder (${r.default} failed: ${(e as Error).message})`); }
-    }).catch(() => {});
+    // a custom companion's own look if one is active, else assets/avatars/nami.vrm (or the first .vrm)
+    companionsApi.list().then((l) => l.companions.find((c) => c.id === l.active && c.has_avatar) ?? null)
+      .catch(() => null)
+      .then(async (c) => {
+        if (c) {
+          setAvatarStatus(`loading ${c.name}…`);
+          try { await s.loadVrm(companionAvatarUrl(c.id, c.updated_at)); setAvatarStatus(`${c.name} (custom)`); return; }
+          catch (e) { setAvatarStatus(`${c.name}'s look failed: ${(e as Error).message}`); }
+        }
+        const r = await api.avatars();
+        if (!r.default) return;
+        setAvatarStatus(`loading ${r.default}…`);
+        try { await s.loadVrm(api.avatarUrl(r.default)); setAvatarStatus(r.default); }
+        catch (e) { setAvatarStatus(`placeholder (${r.default} failed: ${(e as Error).message})`); }
+      }).catch(() => {});
     const id = setInterval(() => setStats({ ...s.stats }), 1000);
     return () => { clearInterval(id); s.dispose(); stage.current = null; };
   }, []);
@@ -104,6 +116,22 @@ export function App() {
 
   // leaving the 👗 panel ends decorating (and saves the layout)
   useEffect(() => { if (panel !== "style" && stage.current?.decorating) stage.current.stopDecorating(); }, [panel]);
+  // switching companions: their look, their reply voice, their name everywhere
+  const applyCompanion = async (c: Companion | null) => {
+    if (c) {
+      if (!localStorage.getItem(BUILTIN_VOICE_KEY) && nami.voice) localStorage.setItem(BUILTIN_VOICE_KEY, nami.voice);
+      nami.setVoice(c.voice);
+      if (c.has_avatar) await loadVrm(companionAvatarUrl(c.id, c.updated_at), `${c.name} (custom)`);
+      else { stage.current?.useProcedural(); setAvatarStatus(`${c.name}: built-in placeholder (add a look in 👤)`); }
+    } else {
+      const v = localStorage.getItem(BUILTIN_VOICE_KEY);
+      if (v) { nami.setVoice(v); localStorage.removeItem(BUILTIN_VOICE_KEY); }
+      const r = await api.avatars().catch(() => ({ default: null }));
+      if (r.default) await loadVrm(api.avatarUrl(r.default), r.default);
+      else { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }
+    }
+    await nami.refreshConfig();
+  };
 
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
@@ -228,6 +256,8 @@ export function App() {
           {life.life?.mood.emoji ?? "📔"}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
+        <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title="Companions: make your own character">👤</button>
+        <button className={`round-btn ${panel === "phone" ? "active" : ""}`} onClick={() => toggle("phone")} title="Phone: text your companion from your phone">📱</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
 
@@ -253,6 +283,8 @@ export function App() {
       <PlayLayer nami={nami} stage={stage.current} open={panel === "play"} onClose={() => setPanel(null)} />
       {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
       {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
+      {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} /></Drawer>}
+      {panel === "phone" && <Drawer title="phone" onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {panel === "style" && (
         <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
