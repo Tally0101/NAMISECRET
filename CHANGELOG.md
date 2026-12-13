@@ -12,6 +12,17 @@
   the way; heart is 6 tall and tower 5 so she can reach the top; fail reasons in the result.
 - Fighting: counts hits, never targets players.
 
+### Added (memory viewer)
+- 🧠 Memory now shows everything Nami remembers about you, with where each memory came from
+  (you typed it, picked up in chat, a game you played, imported), when, and how often she used it.
+- Edit a memory in place (text, category, fact/guess/joke): Enter saves, Esc cancels.
+- 📌 Pin up to 10 memories: pinned ones go into every reply and voice call, not only when the
+  topic comes up. Pinned memories are listed first.
+- Search box and category filter.
+- "Forget everything…" asks first, then deletes all her memories of you, optionally keeping pinned
+  ones and optionally the conversation log too. Memories from `nami_core/shared_memories.json`
+  stay (edit that file); those are shown locked (🔒) under "from your core file".
+
 ### Added (auto-clips)
 - ✨ Auto-clips: while the clip buffer is on, Nami saves funny or hype moments herself. A local
   "hype meter" adds up laughing, hype words, shouting, game moments (Neon Rally, Minecraft deaths,

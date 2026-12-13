@@ -63,8 +63,10 @@ profiles tell her never to read other players' names or chat out loud.
   where it came from and whether you approved it. Only approved memories are put in prompts,
   and only into the prompt for that model call. Retrieval runs locally, with no embeddings
   service, so nothing is sent anywhere just to index it.
-- Forget a memory from the Memory panel, or delete `data/nami.sqlite3` to wipe them all.
-  Shared memories from `nami_core/shared_memories.json` are edited in that file.
+- See, edit, pin or forget any memory in the 🧠 Memory panel. "Forget everything…" (with a
+  confirmation) deletes them all at once, and can clear the conversation log too; deleting
+  `data/nami.sqlite3` does the same by hand. Shared memories from
+  `nami_core/shared_memories.json` are edited in that file.
 - The spending ledger stores amounts, model names and session ids only, never message text.
 
 

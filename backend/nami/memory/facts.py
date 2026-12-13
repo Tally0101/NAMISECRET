@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL,
     last_used_at REAL,
-    use_count INTEGER NOT NULL DEFAULT 0
+    use_count INTEGER NOT NULL DEFAULT 0,
+    pinned INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS memories_status ON memories(status);
 """
@@ -91,6 +92,7 @@ class Memory:
     updated_at: float
     last_used_at: float | None
     use_count: int
+    pinned: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -102,12 +104,18 @@ class MemoryError_(ValueError):
 
 class MemoryStore:
     DUPLICATE_THRESHOLD = 0.8
+    # Pinned memories go into every prompt, so keep the list short.
+    PIN_LIMIT = 10
 
     def __init__(self, db_path: Path, clock=time.time):
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(db_path), check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(SCHEMA)
+        cols = {r[1] for r in self._db.execute("PRAGMA table_info(memories)")}
+        if "pinned" not in cols:  # databases made before pinning existed
+            self._db.execute("ALTER TABLE memories ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            self._db.commit()
         self._lock = threading.Lock()
         self._clock = clock
 
@@ -116,6 +124,7 @@ class MemoryStore:
     def _row(r: sqlite3.Row) -> Memory:
         d = dict(r)
         d["evidence"] = json.loads(d["evidence"] or "[]")
+        d["pinned"] = bool(d.get("pinned"))
         return Memory(**d)
 
     @staticmethod
@@ -180,11 +189,19 @@ class MemoryStore:
         m = self.get(mem_id)
         if not m:
             raise KeyError(mem_id)
-        allowed = {k: v for k, v in fields.items() if k in ("text", "category", "kind", "status") and v is not None}
+        allowed = {k: v for k, v in fields.items()
+                   if k in ("text", "category", "kind", "status", "pinned") and v is not None}
+        if "text" in allowed:
+            allowed["text"] = " ".join(str(allowed["text"]).split())
         merged = {"text": m.text, "category": m.category, "kind": m.kind, **allowed}
         self._validate(merged["text"], merged["category"], merged["kind"])
         if allowed.get("status", "approved") not in STATUSES:
             raise MemoryError_("bad status")
+        if "pinned" in allowed:
+            pin = bool(allowed["pinned"])
+            allowed["pinned"] = int(pin)
+            if pin and not m.pinned and len(self.pinned(include_pending=True)) >= self.PIN_LIMIT:
+                raise MemoryError_(f"you can pin up to {self.PIN_LIMIT} memories; unpin one first")
         if not allowed:
             return m
         sets = ", ".join(f"{k} = ?" for k in allowed)
@@ -199,6 +216,20 @@ class MemoryStore:
             n = self._db.execute("DELETE FROM memories WHERE id = ?", (mem_id,)).rowcount
             self._db.commit()
         return n > 0
+
+    def pinned(self, include_pending: bool = False) -> list[Memory]:
+        """Pinned memories, oldest pin first. Only approved ones unless asked."""
+        return [m for m in self.list() if m.pinned and (include_pending or m.status == "approved")]
+
+    def forget_all(self, keep_pinned: bool = False) -> int:
+        """Delete every memory except the core file's (which lives in nami_core/). Returns how many."""
+        q = "DELETE FROM memories WHERE origin != 'core'"
+        if keep_pinned:
+            q += " AND pinned = 0"
+        with self._lock:
+            n = self._db.execute(q).rowcount
+            self._db.commit()
+        return n
 
     def sync_core(self, core_memories) -> int:
         """Mirror nami_core/shared_memories.json (already user-approved) into the table."""
@@ -238,12 +269,13 @@ class MemoryStore:
         return s
 
     def retrieve(self, query: str, k: int = 6, exclude_origins: tuple[str, ...] = ("core",)) -> list[Memory]:
-        """Top-k approved memories relevant to `query`. Marks them used."""
+        """Pinned memories, then the top-k approved memories relevant to `query`. Marks them used."""
         q = tokens(query)
         now = self._clock()
-        scored = [(self.score(q, m, now), m) for m in self.list(status="approved")
-                  if m.origin not in exclude_origins]
-        top = [m for s, m in sorted(scored, key=lambda x: -x[0]) if s > 0][:k]
+        approved = [m for m in self.list(status="approved") if m.origin not in exclude_origins]
+        pins = [m for m in approved if m.pinned]
+        scored = [(self.score(q, m, now), m) for m in approved if not m.pinned]
+        top = pins + [m for s, m in sorted(scored, key=lambda x: -x[0]) if s > 0][:k]
         if top:
             with self._lock:
                 self._db.executemany(
