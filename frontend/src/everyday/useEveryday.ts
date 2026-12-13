@@ -245,6 +245,10 @@ export function useEveryday(d: EverydayDeps) {
     }
   }, [speakMoment, focusMusic, stopMusic]);
 
+  // she sits still and leans over her desk while Tally focuses (break: back to normal)
+  useEffect(() => { deps.current.stage.current?.setStudy(focus.phase === "focus" && focus.pausedLeft === null); },
+    [focus.phase, focus.pausedLeft]);
+
   useEffect(() => {
     const id = setInterval(() => {
       const s = focusRef.current;
