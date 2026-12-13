@@ -58,6 +58,29 @@ const GESTURE_LEN: Record<Gesture, number> = {
 
 type Rng = () => number;
 
+/** How fast the mouth follows the lip sync (per second); smooths jitter without lag. */
+const MOUTH_RATE = 22;
+/** Most the visemes may add up to: the avatars' full "aa" is a shout, not speech. */
+export const MAX_MOUTH = 0.7;
+/** Fraction of the smile removed at full mouth openness. */
+const SMILE_WHILE_TALKING_CUT = 0.7;
+
+/**
+ * Turn raw lip-sync shapes into natural speech visemes: mostly "aa" with some
+ * "oh" for roundness, only a little "ee" (it stretches the lips into a flat slit),
+ * and a capped total opening.
+ */
+export function speechMouth(m: MouthShape): MouthShape {
+  if (m.open <= 0) return { open: 0, aa: 0, oh: 0, ee: 0 };
+  let aa = m.aa * 0.55;
+  let oh = m.oh + m.aa * 0.55;
+  let ee = m.ee * 0.3;
+  const sum = aa + oh + ee;
+  const max = MAX_MOUTH * Math.min(1, m.open);
+  if (sum > max) { const k = max / sum; aa *= k; oh *= k; ee *= k; }
+  return { open: Math.min(m.open, 1), aa, oh, ee };
+}
+
 const lerpRate = (current: number, target: number, rate: number, dt: number) =>
   current + (target - current) * (1 - Math.exp(-rate * dt));
 
@@ -149,13 +172,17 @@ export class AnimationDirector {
       p.face[k] = lerpRate(p.face[k], target, 6, dt);
     }
 
-    // --- mouth from lip sync; damp vowel shapes when smiling wide
+    // --- mouth from lip sync, shaped for a rounder, natural opening
+    const target = speechMouth(mouth);
     p.mouth = {
-      open: mouth.open,
-      aa: mouth.aa,
-      oh: mouth.oh * (1 - p.face.happy * 0.5),
-      ee: mouth.ee,
+      open: lerpRate(p.mouth.open, target.open, MOUTH_RATE, dt),
+      aa: lerpRate(p.mouth.aa, target.aa, MOUTH_RATE, dt),
+      oh: lerpRate(p.mouth.oh, target.oh, MOUTH_RATE, dt),
+      ee: lerpRate(p.mouth.ee, target.ee, MOUTH_RATE, dt),
     };
+    // Many models' "happy" morph also opens and widens the mouth; while talking that
+    // stacks into a wide flat slit, so ease the smile's mouth off as the mouth opens.
+    p.face.happy *= 1 - Math.min(p.mouth.open, 1) * SMILE_WHILE_TALKING_CUT;
 
     // --- blinking: random 2-6 s, occasional double blink, ~150 ms close
     this.nextBlink -= dt;

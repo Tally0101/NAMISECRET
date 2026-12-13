@@ -113,3 +113,22 @@ describe("toExpression", () => {
     expect(toExpression(null).emotion).toBe("neutral");
   });
 });
+
+describe("speechMouth", () => {
+  it("caps the opening and keeps the shape round rather than a flat slit", async () => {
+    const { speechMouth, MAX_MOUTH } = await import("./director");
+    const loud = speechMouth({ open: 1, aa: 1, oh: 0, ee: 1 });
+    expect(loud.aa + loud.oh + loud.ee).toBeLessThanOrEqual(MAX_MOUTH + 1e-9);
+    expect(loud.ee).toBeLessThan(loud.aa);
+    expect(loud.oh).toBeGreaterThan(0);
+    expect(speechMouth(CLOSED)).toEqual(CLOSED);
+  });
+
+  it("closes the mouth smoothly instead of snapping", () => {
+    const d = new AnimationDirector();
+    run(d, 0.5, { open: 1, aa: 1, oh: 0, ee: 0 });
+    const next = d.update(1 / 60, CLOSED);
+    expect(next.mouth.aa).toBeGreaterThan(0);
+    expect(run(d, 0.5).mouth.aa).toBeLessThan(0.01);
+  });
+});

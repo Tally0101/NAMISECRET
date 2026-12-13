@@ -1,11 +1,10 @@
 /**
  * 3D mouth interior (dark mouth cavity, upper teeth, lower teeth, tongue) for VRM avatars.
  *
- * Default style "anime": simple flat shapes built in code (a smooth white tooth
- * band, a small tongue and a dark cavity), matching the avatar's anime shading.
- * Style "pack" uses the detailed meshes from nami_mouth.glb (Tally's mouth asset
- * pack, see assets/mouth/README.md), which read as jagged at normal viewing
- * distance. Many VRMs, including VRoid exports, only open the
+ * Default style "pack": the detailed meshes from nami_mouth.glb (Tally's mouth
+ * asset pack, see assets/mouth/README.md). Style "anime" (ANIME_TUNING) builds
+ * simple flat shapes in code instead: a tooth band, a tongue and a dark cavity.
+ * Many VRMs, including VRoid exports, only open the
  * mouth with morph targets and have no jaw bone, so this module:
  *
  *   1. Measures the mouth from the avatar's own "aa" morph target: where the
@@ -157,11 +156,13 @@ export interface MouthTuning {
   jawFollow: number;
   /** Extra retreat when the lips are closed, so teeth never poke through the seam. */
   closedRetreat: number;
-  /** "anime": flat shapes built in code (default). "pack": the detailed glb meshes. */
+  /** "pack": the detailed glb meshes (default). "anime": flat shapes built in code. */
   style?: "anime" | "pack";
 }
 // Tuned visually on the default avatar (ryoko 2) from front and side views.
-export const DEFAULT_TUNING: MouthTuning = { back: -0.002, lift: 0.0004, widthRatio: 0.8, jawFollow: 0.85, closedRetreat: 0.011, style: "anime" };
+export const DEFAULT_TUNING: MouthTuning = { back: 0.002, lift: 0.0012, widthRatio: 0.88, jawFollow: 0.85, closedRetreat: 0.007, style: "pack" };
+/** Tuning for the flat anime-style mouth (style "anime"). */
+export const ANIME_TUNING: MouthTuning = { back: -0.002, lift: 0.0004, widthRatio: 0.8, jawFollow: 0.85, closedRetreat: 0.011, style: "anime" };
 
 export class MouthRig {
   readonly group = new THREE.Group();
