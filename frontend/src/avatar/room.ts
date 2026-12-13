@@ -59,6 +59,16 @@ function glowTexture() {
   });
 }
 
+/** Scale a lit material's output so its brightest channel stays at or below `max` (keeps the hue). */
+export function capBrightness(m: THREE.Material, max = 0.92) {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      `outgoingLight *= min( 1.0, ${max.toFixed(3)} / max( max( outgoingLight.r, outgoingLight.g ), max( outgoingLight.b, 1e-4 ) ) );\n#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `cap${max}`;
+  return m;
+}
+
 /** Soft dark blob used as a contact shadow under things. */
 export function contactShadowTexture() {
   return canvasTexture(64, 64, (g) => {
@@ -387,6 +397,8 @@ export interface Room {
   /** The one light that casts shadows in "high". */
   keyLight: THREE.DirectionalLight;
   update(t: number): void;
+  /** Where Nami stands, so glows right behind her can fade instead of shining through her. */
+  near?(x: number, z: number): void;
 }
 
 export function buildRoom(quality: RoomQuality = "high"): Room {
@@ -404,9 +416,12 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
   const mat = (color: THREE.ColorRepresentation, o: MatOpts = {}): THREE.Material => {
     const common = { color, map: o.map ?? null, side: o.side ?? THREE.FrontSide, transparent: o.transparent ?? false, opacity: o.opacity ?? 1 };
     const em = o.emissive !== undefined ? { emissive: new THREE.Color(o.emissive), emissiveIntensity: o.emissiveIntensity ?? 1 } : {};
-    return hi
-      ? new THREE.MeshStandardMaterial({ ...common, ...em, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0 })
-      : new THREE.MeshLambertMaterial({ ...common, ...em });
+    if (!hi) return new THREE.MeshLambertMaterial({ ...common, ...em });
+    const m = new THREE.MeshStandardMaterial({ ...common, ...em, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0 });
+    // Lit surfaces stay under the bloom threshold (1.0): only the neon (unlit, above 1) glows,
+    // so a lamp or the key light can't blow the bed or the furniture out into a haze.
+    if (o.emissive === undefined) capBrightness(m);
+    return m;
   };
   /** Unlit "light-emitting" material; values above 1 bloom in high quality. */
   const lit = (color: THREE.ColorRepresentation, boost = 1, extra: THREE.MeshBasicMaterialParameters = {}) => {
@@ -431,11 +446,17 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
   const noShadow = <T extends THREE.Object3D>(o: T) => { o.userData.noShadow = true; return o; };
 
   const glowTex = glowTexture();
+  const glows: { s: THREE.Sprite; base: number }[] = [];
+  let herX = 0, herZ = 0;
   const glow = (color: THREE.ColorRepresentation, size: number, x: number, y: number, z: number, opacity = 0.6) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex, color, transparent: true, opacity: hi ? opacity * 0.55 : opacity, blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     s.scale.set(size, size, 1);
+    // Drawn before everything else see-through: her VRoid clothes don't write depth, so a
+    // glow behind her would otherwise be added on top of her (the white blow-out at the CRT).
+    s.renderOrder = -1;
+    glows.push({ s, base: s.material.opacity });
     return noShadow(add(s, x, y, z));
   };
   const shadowTex = contactShadowTexture();
@@ -608,7 +629,7 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
     add(g, x, 1.07, z, ry);
   };
   mon(-1.45, -1.42, 0, true);
-  mon(-2.05, -1.33, 0.5, false);
+  mon(-1.98, -1.2, 0.55, false); // angled in, clear of the left wall (x=-2.3) and in front of the main one
   noShadow(box(1.4, 0.01, 0.01, lit(0xb26bff, 2.4), -1.5, 0.79, -1.57));
   glow(0x9b5cff, 1.2, -1.5, 1.05, -1.45, 0.35);
   // speaker + lava lamp on the drawer side, a figure, mic arm from the left
@@ -890,8 +911,10 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
   deskLight.position.set(-1.5, 1.1, -0.85);
   const windowLight = new THREE.PointLight(0xc25cff, 2.0, 3.5, 1.6);
   windowLight.position.set(winX, 1.5, -1.1);
-  const crtLight = new THREE.PointLight(0x8fa0ff, 1.0, 2, 2);
-  crtLight.position.set(unitX, 1.2, -0.9);
+  // close to the screen, not where she stands at the TV spot (z -0.88): a point light
+  // inside her made her flat white
+  const crtLight = new THREE.PointLight(0x8fa0ff, 0.45, 1.6, 2);
+  crtLight.position.set(unitX, 1.2, -1.2);
   const lampLight = new THREE.PointLight(0xff9ad8, 1.1, 1.6, 2);
   lampLight.position.set(nsX - 0.08, 0.85, -1.25);
   group.add(signLight, deskLight, windowLight, crtLight, lampLight);
@@ -914,6 +937,7 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
   return {
     group,
     keyLight: key,
+    near(x: number, z: number) { herX = x; herZ = z; },
     update(t: number) {
       // neon sign: steady hum with a rare flicker
       const flicker = Math.sin(t * 0.7) > 0.985 ? 0.4 : 1;
@@ -926,8 +950,14 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
         b.position.y = 0.86 + u * 0.16;
         b.scale.setScalar(0.8 + 0.4 * Math.sin(t * 0.5 + i));
       });
-      (lavaGlow.material as THREE.SpriteMaterial).opacity = (hi ? 0.25 : 0.42) + 0.08 * Math.sin(t * 0.8);
-      crtLight.intensity = 0.9 + 0.25 * Math.sin(t * 13) * Math.sin(t * 3.1);
+      const lava = glows.find((g) => g.s === lavaGlow);
+      if (lava) lava.base = (hi ? 0.25 : 0.42) + 0.08 * Math.sin(t * 0.8);
+      for (const g of glows) {
+        const d = Math.hypot(g.s.position.x - herX, g.s.position.z - herZ);
+        const k = Math.min(1, Math.max(0, (d - 0.35) / 0.55));
+        g.s.material.opacity = g.base * k * k * (3 - 2 * k);
+      }
+      crtLight.intensity = 0.4 + 0.1 * Math.sin(t * 13) * Math.sin(t * 3.1);
       if (t - lastDraw < 0.1) return; // redraw the CRT at 10 fps
       lastDraw = t;
       sctx.fillStyle = "#1a0d33";

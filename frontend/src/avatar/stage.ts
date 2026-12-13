@@ -285,6 +285,7 @@ export class Stage {
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
     this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
+    this.room.near?.(w.x, w.z);
     this.room.update(t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);

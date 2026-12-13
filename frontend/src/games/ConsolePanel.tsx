@@ -39,8 +39,8 @@ export function ConsolePanel({ status, onStatus, onClose }: {
   const apply = useCallback((v: GamerView) => {
     setView(v);
     onStatus(v.agent);
-    setGameId((cur) => cur && v.library.games.some((g) => g.id === cur) ? cur
-      : (v.added ?? v.library.last_game ?? v.library.games[0]?.id ?? ""));
+    setGameId((cur) => v.added ?? (cur && v.library.games.some((g) => g.id === cur) ? cur
+      : (v.library.last_game ?? v.library.games[0]?.id ?? "")));
   }, [onStatus]);
 
   const run = useCallback(async (f: () => Promise<GamerView | void>) => {
@@ -67,12 +67,21 @@ export function ConsolePanel({ status, onStatus, onClose }: {
     setErr("");
     try {
       const { path } = await api.gamerBrowse(what);
-      if (path) (what === "game" ? setNewPath : setEmuPath)(path);
+      if (!path) return;
+      if (what === "emulator") { setEmuPath(path); return; }
+      // picking the file is enough: add it and select it straight away
+      await run(async () => { const v = await api.gamerAddGame(path, newEmu); setAdding(false); setNewPath(""); return v; });
     } catch (e) { setErr((e as Error).message); }
   };
 
   const events = useMemo(() => (st?.events ?? []).slice(-6).reverse(), [st?.events]);
   const ready = !!(game && emu?.exe);
+  // why "Let Nami play" can't be pressed yet, in the order to fix things
+  const blocker = !view ? "" : !view.agent.supported ? "it only works when NAMI runs on your Windows PC"
+    : !game ? (newPath ? "press Add game first" : "add a game first: Browse… and pick the game file")
+    : !emu?.exe ? `tell NAMI where ${emu?.label.split(" ")[0] ?? "the emulator"} is (Browse… then Save)`
+    : !view.vision_ready ? "add NVIDIA_API_KEY (free) to .env and restart NAMI so she can see the game"
+    : busy ? "one moment…" : "";
 
   return (
     <div className="game-panel console-panel">
@@ -191,6 +200,7 @@ export function ConsolePanel({ status, onStatus, onClose }: {
             {(st?.status === "paused" || st?.status === "asking") && <button className="pill-btn" onClick={() => api.gamerResume().then(onStatus)}>▶ {st.status === "asking" ? "Keep going without help" : "Resume"}</button>}
             {live && <button className="pill-btn danger" onClick={() => api.gamerStop().then(onStatus)}>■ Stop</button>}
           </div>
+          {!live && blocker && <p className="hint error">To start: {blocker}.</p>}
           <div className="row">
             <input placeholder="Tell her what to do (optional), e.g. find the item shop" value={goal} maxLength={200}
               onChange={(e) => setGoal(e.target.value)}

@@ -38,6 +38,31 @@ export function darkenMouthInterior(root: THREE.Object3D): number {
   return n;
 }
 
+/**
+ * Keep her below the bloom threshold: MToon adds every light, the rim and emission
+ * without a cap, so a white outfit under the room's coloured lights went over 1.0
+ * and the High-quality bloom blew her up into a glow. Scale the colour down (keeps
+ * the hue) so only the room's neon, which is deliberately above 1.0, blooms.
+ */
+export const AVATAR_MAX = 0.9;
+const MTOON_OUT = "gl_FragColor = vec4( col, diffuseColor.a );";
+export function capAvatarBrightness(root: THREE.Object3D, max = AVATAR_MAX): number {
+  let n = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const sm = m as THREE.ShaderMaterial;
+      if (typeof sm.fragmentShader !== "string" || !sm.fragmentShader.includes(MTOON_OUT)) continue;
+      sm.fragmentShader = sm.fragmentShader.replace(MTOON_OUT,
+        `col *= min( 1.0, ${max.toFixed(3)} / max( max( col.r, col.g ), max( col.b, 1e-4 ) ) );\n  ${MTOON_OUT}`);
+      sm.needsUpdate = true;
+      n++;
+    }
+  });
+  return n;
+}
+
 export const MOUTH_PACK_URL = `${import.meta.env.BASE_URL}models/nami_mouth.glb`;
 
 export async function loadVrm(url: string, onProgress?: (p: number) => void): Promise<VrmAvatar> {
@@ -53,6 +78,7 @@ export async function loadVrm(url: string, onProgress?: (p: number) => void): Pr
   VRMUtils.rotateVRM0(vrm); // VRM 0.x faces -Z; make everything face +Z
   vrm.scene.traverse((o) => { o.frustumCulled = false; });
   darkenMouthInterior(vrm.scene);
+  capAvatarBrightness(vrm.scene);
   const avatar = new VrmAvatar(vrm);
   try {
     avatar.mouth = await MouthRig.attach(vrm, MOUTH_PACK_URL);

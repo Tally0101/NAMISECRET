@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Fixed (room visuals, Play panel)
+- The white glow that swallowed Nami near the CRT (High quality): glow sprites behind her were
+  added on top of her see-through VRoid clothes, and the CRT's point light sat where she
+  stands. Glows now draw first and fade when she's close, the CRT light moved to the screen,
+  and lit surfaces (her MToon materials and the room's PBR materials) are capped below the
+  bloom threshold so only the neon blooms.
+- The second desk monitor poked into the left wall; it's angled in on the desk now. A script
+  checks every room prop against the walls.
+- Play panel: picking a game with Browse… adds and selects it right away, and a line under
+  "Let Nami play" says what's still missing when it can't be pressed.
+
 ### Added (NVIDIA free tier)
 - Everything can run on NVIDIA's free endpoint: with NAMI_CHAT_PROVIDER=nvidia, chat, game
   reactions and FF7 vision play (Nemotron 3.5 Super VL reads the frame) use NVIDIA. Thinking is

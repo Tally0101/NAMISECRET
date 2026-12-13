@@ -18,3 +18,15 @@ describe("darkenMouthInterior", () => {
     expect(skin.color.getHex()).toBe(0xffccbb);
   });
 });
+
+describe("capAvatarBrightness", () => {
+  it("keeps MToon output under the bloom threshold, once per material", async () => {
+    const THREE = await import("three");
+    const { capAvatarBrightness } = await import("./vrmAvatar");
+    const m = new THREE.ShaderMaterial({ fragmentShader: "void main(){ vec3 col; gl_FragColor = vec4( col, diffuseColor.a ); }" });
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), [m, new THREE.MeshBasicMaterial()]));
+    expect(capAvatarBrightness(root)).toBe(1);
+    expect(m.fragmentShader).toContain("col *= min( 1.0, 0.900 /");
+  });
+});
