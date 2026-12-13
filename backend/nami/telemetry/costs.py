@@ -49,6 +49,13 @@ class CostBook:
         return round(total / 1_000_000, 6)
 
 
+    def per_1k_chars(self, model: str, chars: int) -> float | None:
+        """Character-priced models (text-to-speech): models.<id>.per_1k_chars."""
+        p = self.prices.get(model)
+        if p is None or "per_1k_chars" not in p:
+            return None
+        return round(float(p["per_1k_chars"]) * chars / 1000, 6)
+
     def per_minute(self, model: str, active_s: float, standby_s: float = 0.0) -> float | None:
         """Cost of per-minute models (GPT-Live): active and standby seconds."""
         p = self.prices.get(model)

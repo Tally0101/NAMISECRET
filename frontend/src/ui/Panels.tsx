@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type MemoryRecord, type SpendTotals } from "../lib/api";
+import { api, type MemoryRecord, type SpendTotals, type TtsVoice } from "../lib/api";
 import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
@@ -41,6 +41,51 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
   );
 }
 
+/** Pick the voice Nami reads text-chat replies with; downloads Piper voices on demand. */
+function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
+  const [voices, setVoices] = useState<TtsVoice[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.ttsVoices().then((r) => setVoices(r.voices)).catch((e) => setError((e as Error).message)); }, []);
+  const current = voices.find((v) => v.id === props.voice);
+  const download = async (id: string) => {
+    setBusy(id); setError(null);
+    try {
+      const r = await api.downloadVoice(id);
+      setVoices(r.voices);
+      props.onVoice(id);
+    } catch (e) { setError((e as Error).message); }
+    setBusy(null);
+  };
+  const group = (engine: TtsVoice["engine"], label: string) => {
+    const vs = voices.filter((v) => v.engine === engine);
+    return vs.length ? (
+      <optgroup label={label}>
+        {vs.map((v) => <option key={v.id} value={v.id}>{v.name}{v.installed ? "" : " (download)"}</option>)}
+      </optgroup>
+    ) : null;
+  };
+  return (
+    <>
+      <h3>Nami's voice (text chat)</h3>
+      <select value={props.voice} onChange={(e) => {
+        const v = voices.find((x) => x.id === e.target.value);
+        if (v && !v.installed) void download(v.id); else props.onVoice(e.target.value);
+      }}>
+        {!current && props.voice && <option value={props.voice}>{props.voice}</option>}
+        {group("piper", "Piper (free, runs on this PC)")}
+        {group("elevenlabs", "ElevenLabs (paid)")}
+        {group("browser", "Built in")}
+      </select>
+      <button className="pill-btn ghost" disabled={!current?.installed || !!busy} onClick={() => props.onPreview(props.voice)}>test voice</button>
+      {busy && <p className="hint">Downloading {busy.replace("piper:", "")} (about 60 MB)…</p>}
+      {error && <p className="hint error">{error}</p>}
+      {current && <p className="hint">{current.description} <span className="muted">Licence: {current.license}.</span></p>}
+      {!voices.some((v) => v.engine === "elevenlabs") && <p className="hint">Add <code>ELEVENLABS_API_KEY</code> to <code>.env</code> for ElevenLabs voices.</p>}
+    </>
+  );
+}
+
 export function SettingsPanel(props: {
   config: BackendConfig | null;
   devices: { input?: string; output?: string };
@@ -51,6 +96,9 @@ export function SettingsPanel(props: {
   onProcedural: () => void;
   avatarStatus: string;
   inCall: boolean;
+  voice: string;
+  onVoice: (id: string) => void;
+  onPreviewVoice: (id: string) => void;
 }) {
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
@@ -71,6 +119,7 @@ export function SettingsPanel(props: {
           {(c?.available_providers ?? []).map((p) => <option key={p} value={p}>{p === "mock" ? "offline (no key)" : p}</option>)}
         </select>
         <p className="hint">Model: {c?.chat_model}. Add keys in <code>.env</code> and restart the backend to unlock providers.</p>
+        <ReplyVoicePicker voice={props.voice} onVoice={props.onVoice} onPreview={props.onPreviewVoice} />
         <h3>Voice call</h3>
         <p className="hint">
           {c?.realtime_available

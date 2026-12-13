@@ -8,6 +8,15 @@ const BASE =
     ? "http://127.0.0.1:8765"
     : "";
 
+export interface TtsVoice {
+  id: string;
+  engine: "piper" | "elevenlabs" | "browser";
+  name: string;
+  description: string;
+  license: string;
+  installed: boolean;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryable = false) {
     super(message);
@@ -92,6 +101,26 @@ export const api = {
       session_id, model, usage,
     }),
   expression: (text: string) => post<{ expression: ExpressionEvent }>("/api/expression", { text }),
+  ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
+  downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
+  /** Synthesize speech; returns the encoded audio (wav or mp3). */
+  tts: async (text: string, voice: string, session_id?: string): Promise<ArrayBuffer> => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/tts", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text, voice, session_id }),
+      });
+    } catch {
+      throw new ApiError(0, "Can't reach the NAMI backend. Is it running?", true);
+    }
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { const d = (await res.json()).detail; msg = typeof d === "string" ? d : d?.message ?? msg; } catch { /* not json */ }
+      throw new ApiError(res.status, msg);
+    }
+    return res.arrayBuffer();
+  },
   avatars: () => call<{ avatars: string[]; default: string | null }>("/api/avatars"),
   avatarUrl: (name: string) => BASE + "/avatars/" + encodeURIComponent(name),
   state: () => call<{ state: CharacterState; mood: string }>("/api/state"),

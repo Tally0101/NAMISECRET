@@ -143,6 +143,7 @@ export function App() {
             onVrmName={(n) => void loadVrm(api.avatarUrl(n), n)}
             onProcedural={() => { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }}
             avatarStatus={avatarStatus}
+            voice={nami.voice} onVoice={nami.setVoice} onPreviewVoice={nami.previewVoice}
           />
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>

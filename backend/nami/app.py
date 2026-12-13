@@ -11,8 +11,9 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -31,6 +32,7 @@ from .personality import CoreCache, build_instructions
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
+from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
 from .world import WorldState, load_world, save_world
 
 log = logging.getLogger("nami")
@@ -52,6 +54,16 @@ class TurnIn(BaseModel):
     role: str = Field(pattern=r"^(user|assistant)$")
     text: str = Field(min_length=1, max_length=8000)
     channel: str = Field(default="voice", pattern=r"^(voice|text)$")
+
+
+class TtsIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    voice: str = Field(min_length=1, max_length=120)
+    session_id: str | None = None
+
+
+class TtsDownloadIn(BaseModel):
+    voice: str = Field(min_length=1, max_length=120)
 
 
 class UsageIn(BaseModel):
@@ -91,7 +103,8 @@ class SessionIn(BaseModel):
 
 
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
-               realtime: RealtimeSessionFactory | None = None) -> FastAPI:
+               realtime: RealtimeSessionFactory | None = None,
+               tts: TtsService | None = None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -125,6 +138,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         settings.realtime_vad,
     )
     session_costs: dict[str, float] = {}
+    tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
     }
@@ -279,6 +293,40 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger.record(cost, kind="voice", model=body.model, session_id=body.session_id)
         return {"cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
                 "spend": ledger.totals()}
+
+    # -- text-to-speech for chat replies (Piper local, ElevenLabs optional) ---
+    def tts_error(e: TtsError) -> HTTPException:
+        return HTTPException(e.status, detail={"engine": e.engine, "message": str(e)})
+
+    @app.get("/api/tts/voices")
+    async def tts_voices():
+        return {"voices": tts.voices(), "default": tts.default_voice,
+                "piper_available": tts.piper.available}
+
+    @app.post("/api/tts/voices/download")
+    async def tts_download(body: TtsDownloadIn):
+        engine, voice = tts.engine(body.voice) if ":" in body.voice else (None, "")
+        if engine is not tts.piper:
+            raise HTTPException(400, "only Piper voices can be downloaded")
+        try:
+            await run_in_threadpool(tts.piper.download, voice)
+        except TtsError as e:
+            raise tts_error(e) from e
+        return {"voices": tts.voices()}
+
+    @app.post("/api/tts")
+    async def speak(body: TtsIn):
+        paid = body.voice.startswith("elevenlabs:")
+        if paid:
+            budget_check()
+        try:
+            audio, mime = await run_in_threadpool(tts.synthesize, body.voice, body.text)
+        except TtsError as e:
+            raise tts_error(e) from e
+        if paid:
+            ledger.record(costs.per_1k_chars(ELEVENLABS_MODEL, len(body.text)), kind="tts",
+                          model=ELEVENLABS_MODEL, session_id=body.session_id)
+        return Response(audio, media_type=mime, headers={"cache-control": "no-store"})
 
     # -- long-term memories (approved facts, jokes, preferences) -------------
     @app.get("/api/memories")

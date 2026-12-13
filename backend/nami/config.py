@@ -34,6 +34,7 @@ class Settings(BaseModel):
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
     nvidia_api_key: str | None = None
+    elevenlabs_api_key: str | None = None
 
     # Text (non-realtime) conversation provider: anthropic | openai | nvidia | mock
     chat_provider: str = "mock"
@@ -42,6 +43,9 @@ class Settings(BaseModel):
     openai_chat_model: str = "gpt-5.4-mini"
     nvidia_chat_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     nvidia_reasoning_effort: str = "none"  # none | low | high (none = fastest replies)
+
+    # Voice for text-chat replies: "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
+    tts_voice: str = "piper:en_US-hfc_female-medium"
 
     # Realtime speech-to-speech
     realtime_model: str = "gpt-realtime-2.1-mini"
@@ -91,6 +95,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         openai_api_key=_env("OPENAI_API_KEY"),
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
         nvidia_api_key=_env("NVIDIA_API_KEY"),
+        elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
     )
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),
@@ -99,6 +104,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "openai_chat_model": _env("NAMI_OPENAI_CHAT_MODEL"),
         "nvidia_chat_model": _env("NAMI_NVIDIA_CHAT_MODEL"),
         "nvidia_reasoning_effort": _env("NAMI_NVIDIA_REASONING_EFFORT"),
+        "tts_voice": _env("NAMI_TTS_VOICE"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),
         "realtime_vad": _env("NAMI_REALTIME_VAD"),

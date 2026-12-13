@@ -7,7 +7,7 @@ import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
 import { api, ApiError } from "../lib/api";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
-import { BrowserSpeech } from "../voice/browserSpeech";
+import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import type { RtAction } from "../voice/realtimeEvents";
 
@@ -54,7 +54,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   });
 
   const callRef = useRef<RealtimeCall | null>(null);
-  const speechRef = useRef(new BrowserSpeech());
+  const speechRef = useRef(new ReplyVoice());
+  const [voice, setVoiceState] = useState<string>(() => localStorage.getItem(VOICE_KEY) ?? "");
   const sessionRef = useRef(newSessionId());
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
@@ -116,7 +117,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
-    s.mouthSource = (dt) => callRef.current?.lipSync?.sample(dt) ?? speechRef.current.lipSync.sample(dt);
+    s.mouthSource = (dt) => callRef.current?.lipSync?.sample(dt) ?? speechRef.current.sample(dt);
   });
 
   const onAction = useCallback((a: RtAction) => {
@@ -268,7 +269,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         sessionCost: r.session_cost_usd ?? d.sessionCost,
         memoriesUsed: (r.memories_used ?? []).map((m) => m.text),
       }));
-      speechRef.current.speak(r.reply, () => setPhase("speaking"), () => setPhase("idle"));
+      speechRef.current.speak(r.reply, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
       if (!speechRef.current.supported) setPhase("idle");
     } catch (e) {
       const msg = (e as Error).message;
@@ -278,6 +279,32 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       setPhase("idle");
     }
   }, [express, setPhase, status]);
+
+  // reply voice: saved choice, else the backend's default (Piper), else the browser voice
+  useEffect(() => {
+    const v = speechRef.current;
+    v.onError = (m) => { pushError(m); logDebug(m); };
+    if (voice) { v.voice = voice; return; }
+    api.ttsVoices().then((r) => {
+      const def = r.voices.find((x) => x.id === r.default && x.installed);
+      v.voice = def ? def.id : "browser";
+    }).catch(() => { v.voice = "browser"; });
+  }, [voice]);
+  useEffect(() => { void speechRef.current.setOutput(devices.output); }, [devices.output]);
+
+  const setVoice = useCallback((id: string) => {
+    localStorage.setItem(VOICE_KEY, id);
+    setVoiceState(id);
+    speechRef.current.voice = id;
+  }, []);
+
+  const previewVoice = useCallback((id: string) => {
+    const v = speechRef.current;
+    const prev = v.voice;
+    v.voice = id;
+    v.speak("Hey! It's me, Nami. Is this voice better?", () => setPhase("speaking"), () => setPhase("idle"));
+    v.voice = prev;
+  }, [setPhase]);
 
   const switchProvider = useCallback(async (name: string) => {
     try {
@@ -290,5 +317,6 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   return {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
+    voice: voice || speechRef.current.voice, setVoice, previewVoice,
   };
 }

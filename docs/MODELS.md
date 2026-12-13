@@ -44,3 +44,21 @@ exactly as for OpenAI and Claude. Voice calls still use OpenAI Realtime.
 Limits: the free trial runs on credits (requests stop with "out of NVIDIA credits" when they run
 out) and about 40 requests a minute. NVIDIA doesn't publish per-token prices for the trial, so
 the spend panel can't estimate NVIDIA costs.
+
+## Voice for text-chat replies (added 2026-12-13)
+
+Voice calls still use OpenAI Realtime. Text-chat replies are read aloud by one of:
+
+| Engine | Cost | Notes |
+|---|---|---|
+| **Piper** (default) | free, runs on your PC | `piper-tts` 1.9.1 (OHF-Voice/piper1-gpl, **GPL-3.0**, has a Windows wheel). Installed as a dependency, not copied into NAMI. Voices download on demand into `data/voices/` (about 60 MB each) |
+| ElevenLabs | $0.04 per 1,000 characters (Starter tier, `eleven_flash_v2_5`) | Set `ELEVENLABS_API_KEY`. Counted in the spend panel and limits |
+| Windows voice | free | Fallback whenever the others fail |
+
+Piper voices offered (young female English; licences from each voice's MODEL_CARD):
+- `en_US-hfc_female-medium` (default): dataset CC BY-NC-SA 4.0, so personal, non-commercial use only
+- `en_US-kristin-medium`: public domain
+- `en_US-amy-medium`: see github.com/MycroftAI/mimic3-voices
+- `en_GB-jenny_dioco-medium`: see github.com/dioco-group/jenny-tts-dataset
+
+Pick one in Settings → "Nami's voice". Lip sync follows the real audio (WebAudio analyser).

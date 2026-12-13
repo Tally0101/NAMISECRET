@@ -1,10 +1,11 @@
 {
-  "$comment": "USD per 1M tokens (per minute for *_per_min). Used for ESTIMATED costs and spending limits. Prices change: re-check the sources before relying on them.",
+  "$comment": "USD per 1M tokens (per minute for *_per_min). Used for ESTIMATED costs and spending limits. Prices change: re-check the sources before relying on them. per_1k_chars: USD per 1,000 characters (text-to-speech).",
   "checked": "2026-12-13",
   "sources": [
     "https://developers.openai.com/api/docs/pricing (read 2026-12-13)",
     "https://developers.openai.com/api/docs/models/all (read 2026-12-13)",
-    "Anthropic model table (claude-api reference, cached 2026-11-03)"
+    "Anthropic model table (claude-api reference, cached 2026-11-03)",
+    "https://elevenlabs.io/pricing/api (read 2026-12-13; Starter tier Flash rate)"
   ],
   "models": {
     "gpt-realtime-2.1-mini": {
@@ -56,6 +57,9 @@
     "gpt-live-1.1": {
       "active_per_min": 0.05,
       "standby_per_min": 0.02
+    },
+    "eleven_flash_v2_5": {
+      "per_1k_chars": 0.04
     }
   }
 }

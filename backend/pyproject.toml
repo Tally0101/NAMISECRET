@@ -9,6 +9,10 @@ dependencies = [
     "pydantic>=2.14",
     "anthropic>=2.20",
     "openai>=3.68",
+    "httpx>=0.28",
+    # Local text-to-speech for chat replies. GPL-3.0 (OHF-Voice/piper1-gpl): fine for personal use;
+    # keep it an installed dependency, don't copy its code into NAMI.
+    "piper-tts>=1.9.1",
 ]
 
 [dependency-groups]

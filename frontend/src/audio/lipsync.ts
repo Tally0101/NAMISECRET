@@ -60,22 +60,17 @@ export function shapeFrom(open: number, lowEnergy: number, highEnergy: number): 
   };
 }
 
-/** WebAudio analyser bound to a MediaStream (e.g. the remote WebRTC track). */
-export class StreamLipSync {
-  private ctx: AudioContext;
-  private analyser: AnalyserNode;
-  private source: MediaStreamAudioSourceNode;
+/** Lip sync from a WebAudio analyser on any audio node. */
+export class AnalyserLipSync {
+  readonly analyser: AnalyserNode;
   private time: Float32Array<ArrayBuffer>;
   private freq: Uint8Array<ArrayBuffer>;
   private env = new EnvelopeFollower();
 
-  constructor(stream: MediaStream) {
-    this.ctx = new AudioContext();
-    this.analyser = this.ctx.createAnalyser();
+  constructor(readonly ctx: AudioContext) {
+    this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 1024;
     this.analyser.smoothingTimeConstant = 0.3;
-    this.source = this.ctx.createMediaStreamSource(stream);
-    this.source.connect(this.analyser); // not to destination: an <audio> element plays it
     this.time = new Float32Array(this.analyser.fftSize);
     this.freq = new Uint8Array(this.analyser.frequencyBinCount);
   }
@@ -95,6 +90,17 @@ export class StreamLipSync {
       else if (hz >= 1800 && hz < 4500) high += this.freq[i];
     }
     return shapeFrom(open, low, high);
+  }
+}
+
+/** WebAudio analyser bound to a MediaStream (e.g. the remote WebRTC track). */
+export class StreamLipSync extends AnalyserLipSync {
+  private source: MediaStreamAudioSourceNode;
+
+  constructor(stream: MediaStream) {
+    super(new AudioContext());
+    this.source = this.ctx.createMediaStreamSource(stream);
+    this.source.connect(this.analyser); // not to destination: an <audio> element plays it
   }
 
   close() {
