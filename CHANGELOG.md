@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed (after merging all 20 features)
+- The bottom toolbar (16 buttons now) no longer runs off both sides of windows narrower than
+  about 970 px, which hid 📷/🖥 and ⚙. It shrinks the buttons a little and wraps to a second row.
+- The M (mute) hotkey no longer fires while typing in a text box during a call (for example the
+  companion's "how they talk" box); before, only one-line inputs were ignored.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

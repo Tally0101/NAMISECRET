@@ -72,6 +72,13 @@ code { background: rgba(255,255,255,.1); padding: 0 4px; border-radius: 4px; fon
   position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
   padding: 10px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--edge);
   backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.4);
+  /* 16 buttons after all features: never wider than the window, wrap to a second row instead of clipping */
+  width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box; flex-wrap: wrap; justify-content: center; row-gap: 8px;
+}
+@media (max-width: 1020px) {
+  .controls { gap: 6px; padding: 8px 10px; border-radius: 28px; }
+  .controls .round-btn { width: 42px; height: 42px; font-size: 17px; }
+  .controls .round-btn.call, .controls .round-btn.end { width: 50px; height: 50px; font-size: 21px; }
 }
 .controls .sep { width: 1px; height: 30px; background: var(--edge); }
 .round-btn, .icon-btn {
