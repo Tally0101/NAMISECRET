@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
@@ -6,6 +6,8 @@ import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { MinecraftPanel } from "../games/MinecraftPanel";
+import { GameOverlay } from "./GameOverlay";
+import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
 type Panel = "chat" | "settings" | "memory" | null;
 
@@ -31,6 +33,18 @@ export function App() {
   const [quality, setQuality] = useState<"high" | "low">(savedQuality());
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
+  // game overlay: Nami in a small always-on-top window while Tally plays
+  const [overlay, setOverlay] = useState<OverlayWindow | null>(null);
+  const [overlaySize, setOverlaySize] = useState(savedOverlaySize());
+  const closeOverlay = useCallback(() => {
+    setOverlay((o) => { try { o?.win.close(); } catch { /* already closed */ } return null; });
+  }, []);
+  const openOverlay = async () => {
+    if (overlay) { closeOverlay(); return; }
+    const o = await openOverlayWindow(overlaySize);   // straight from the click: browsers need the gesture
+    if (o) setOverlay(o);
+  };
+  useEffect(() => () => { try { overlay?.win.close(); } catch { /* gone */ } }, [overlay]);
   const clock = useClock(nami.callStart);
   const live = nami.status === "live";
   const inCall = live || nami.status === "connecting";
@@ -95,6 +109,17 @@ export function App() {
   return (
     <div className="app">
       <div className="viewport" ref={host} />
+      {overlay && (
+        <>
+          <GameOverlay win={overlay.win} onTop={overlay.onTop} stage={stage.current} nami={nami}
+            size={overlaySize} onSize={setOverlaySize} onClose={closeOverlay} />
+          <div className="overlay-away">
+            <p>Nami is in the game overlay {overlay.onTop ? "(always on top)" : ""}.</p>
+            <p className="hint">Drag it to any corner of your screen; it opens there next time. For games, use borderless or windowed mode: exclusive fullscreen hides every overlay.</p>
+            <button className="pill-btn" onClick={closeOverlay}>bring her back</button>
+          </div>
+        </>
+      )}
 
       <header className="topbar">
         <div className="title"><span className="logo">NAMI</span><span className="sparkle">✦</span></div>
@@ -173,6 +198,8 @@ export function App() {
           title="Play together: Minecraft with Nami, or let her play a console game while you watch"
           onClick={() => (nami.game === "console" || nami.game === "minecraft" ? nami.closeGame()
             : nami.setGame(mcPlaying || !gameView ? "minecraft" : "console"))}>🕹</button>
+        <button className={`round-btn ${overlay ? "active" : ""}`} onClick={() => void openOverlay()}
+          title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
         <span className="sep" />
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
