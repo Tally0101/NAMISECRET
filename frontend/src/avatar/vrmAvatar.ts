@@ -10,6 +10,7 @@ import type { AvatarPose } from "./director";
 import type { AvatarRig } from "./rig";
 import type { BoneName, Vec3 } from "./body";
 import { MouthRig } from "./mouthRig";
+import { VrmaPlayer } from "./vrmaLibrary";
 
 /** 3D teeth + tongue pack, served from frontend/public/models. */
 /** Colour of the inside of the mouth: a dark wine red, like anime mouths. */
@@ -99,8 +100,11 @@ export class VrmAvatar implements AvatarRig {
   private basePos: THREE.Vector3;
   /** 3D teeth and tongue, if the pack fitted this model. */
   mouth: MouthRig | null = null;
+  /** Hand-made .vrma moves from assets/animations (replace procedural moves of the same name). */
+  readonly vrma: VrmaPlayer;
 
   constructor(private vrm: VRM) {
+    this.vrma = new VrmaPlayer(vrm);
     this.root = vrm.scene;
     this.basePos = this.root.position.clone();
     this.available = new Set(Object.keys(vrm.expressionManager?.expressionMap ?? {}));
@@ -172,12 +176,17 @@ export class VrmAvatar implements AvatarRig {
     this.lookTarget.position.y += p.gaze.y * 0.2;
   }
 
+  /** The VRM itself, for outfit tints and similar (read-only use). */
+  get model(): VRM { return this.vrm; }
+
   update(dt: number) {
+    this.vrma.update(dt);
     this.vrm.update(dt);
     this.mouth?.update(); // after expressions resolve, so the jaw matches the lips
   }
 
   dispose() {
+    this.vrma.dispose();
     this.mouth?.dispose();
     VRMUtils.deepDispose(this.root);
   }

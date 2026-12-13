@@ -42,6 +42,30 @@
 - New 😊 button opens the Life panel (mood, routine, friendship, birthdays, diary).
   `/api/life`, `/api/life/birthday`, `/api/life/journal`; `/api/game/result` takes `outcome`.
 
+### Added (outfits, decorating, new rooms, moves, pets: plan features 11-15)
+- 👗 panel with four tabs. **Outfits**: seven colour looks (Original, Midnight, Sakura, Mint,
+  Gothic, Arcade neon, Holiday) that recolour her clothes in memory (the .vrm file is never
+  changed), plus whole-model outfits from `assets/avatars/outfits/*.vrm`. She twirls into the
+  new outfit and says what she thinks; the choice is remembered.
+- **Moves**: hand-made full-body moves: idol dance, groove, victory jump, playful sulk, twirl,
+  bow and crouch-to-pet. The AI can ask for them (gestures `dance/victory/sulk/spin/bow`,
+  action `move`, voice tool `move`). She does the victory jump when she wins Neon Rally and a
+  short sulk when she loses. A `.vrma` file with the same name in `assets/animations/` replaces
+  a built-in move (loaded with @pixiv/three-vrm-animation).
+- **Decorate**: edit mode with an overhead view; 12 low-poly items (beanbag, floor cushion,
+  plant, floor lamp, star rug, plush bear, side table, bookshelf, wardrobe, pet bed, mini arcade,
+  holiday tree). Click to place, move, turn or remove; walls, furniture and every path she
+  walks are kept clear. Layouts are saved per room in `data/decor.json`. She comments on new
+  things, can sit on beanbags and floor cushions, and her pet naps in a pet bed.
+- **Pet**: a cat (4 colours) or a little robot (3 colours) with a name. It wanders, naps on
+  the bed (or pet bed), follows her when she walks and comes over to be petted (action `pet`,
+  voice tool `pet_pet`). No hunger, sickness or sadness, ever.
+- **New rooms** in Settings: beach at sunset, café on a rainy evening, retro arcade (one cabinet
+  plays a Neon Rally demo). Each has its own walk spots (shore, bonfire, counter, table,
+  cabinets, prizes) and seats. All procedural original art.
+- Her prompt now says what she's wearing, her pet and what it's doing, the decorations in the
+  room and the moves she can do.
+
 ### Added (Minecraft)
 - Nami plays Minecraft Java with Tally as a real player (Mineflayer bot in `minecraft/`, run by
   the backend). Her chat brain (NVIDIA free tier, OpenAI, Anthropic) gets the live game status

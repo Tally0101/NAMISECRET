@@ -54,6 +54,12 @@ class Gesture(str, Enum):
     think = "think"
     cheer = "cheer"
     recoil = "recoil"
+    # full-body moves (frontend/src/avatar/moves.ts; a .vrma file of the same name replaces one)
+    dance = "dance"
+    victory = "victory"
+    sulk = "sulk"
+    spin = "spin"
+    bow = "bow"
 
 
 class ExpressionEvent(BaseModel):

@@ -203,7 +203,27 @@ hook), and the frontend only reads `/api/life`. Data stays local: `data/life.jso
 tables in `nami.sqlite3` (`journal`, `bond_log`). Rejected: letting the model rate the
 relationship or pick moods (manipulable, and against the fairness rules in the plan doc).
 
-## ADR-020: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
+## ADR-021: Outfits, decorating, rooms, moves and pets stay procedural and local (2026-12-13)
+- **Outfits** are colour looks applied to VRoid `*_CLOTH` materials in memory (originals kept in
+  `userData`, so looks never stack) or whole outfit `.vrm` files swapped mid-twirl. Runtime only;
+  the model file is never written, which keeps the "no modification" VRM licence intact.
+- **Moves** are keyframed clips in the existing body-layer format (`moves.ts`), with a hip
+  `drop` channel for knee bends and hops. Leg offsets from walking are now additive. A `.vrma`
+  file of the same name overrides a move (AnimationMixer after the procedural pose, slerp
+  blend in/out). The AI can only pick from the closed lists (gesture enum, `move` action).
+- **Decorating** uses floor maps per room (`floor.ts`: bounds + furniture rectangles) and
+  refuses anything within 22 cm of her walk routes, so walking needs no path-finding. Layouts
+  are a small JSON file in `data/` (validated server-side) rather than SQLite: simple, local,
+  easy to back up. Items are primitives with Lambert materials and no shadows.
+- **Pets** reuse the floor maps (straight-line wandering between free points, hop onto the
+  bed to nap). There is deliberately no hunger, health or sadness: nothing decays while the app
+  is closed (fairness rules in the feature plan and CLAUDE.md).
+- **Rooms** (beach, café, arcade) are procedural modules with their own spots, seats, floor
+  map, background and fog. Place and Seat enums grew (`shore`, `bonfire`, `counter`, `table`,
+  `cabinets`, `prizes`; `beanbag`, `cushion`); a backend test keeps them in step with the frontend.
+- Tier badges (free / earned / seasonal) are labels only: no shop, payments or locks yet.
+
+## ADR-022: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
 Players make companions in 👤: a JSON profile (name, pronouns, one-line description,
 six closed-set sliders, interests, how they talk, relationship, reply voice, call voice, VRM).
 The prompt is built from a generated Identity block, the *behaviour* sections of the composed
@@ -214,7 +234,7 @@ edited by the creator. VRM licences are read from the GLB JSON chunk; author-onl
 an explicit confirmation; exports never include the model file. Rejected: free-form system
 prompts per companion (would let players remove safety rules).
 
-## ADR-021: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
+## ADR-023: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
 The phone gets its own tiny FastAPI app on 0.0.0.0:8766, started inside the backend's event
 loop only after the player ticks the box, so the main API never leaves 127.0.0.1. Private-range
 allow-list, 6-digit one-use pairing codes, hashed 256-bit device tokens, rate limits, no CORS,

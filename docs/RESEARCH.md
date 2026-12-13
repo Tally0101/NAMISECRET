@@ -112,6 +112,16 @@ Sprint 4.
   failure handling. flying-squid doesn't send other players' entities or valid dig sounds, so
   following, mining, fighting and building are NOT verified in a real world yet.
 
+## 2026-12-13: Outfits, moves, decorating, pets
+- @pixiv/three-vrm-animation 3.6.1 (MIT; npm view + installed `types/`): `VRMAnimationLoaderPlugin`
+  for GLTFLoader puts `gltf.userData.vrmAnimations`; `createVRMAnimationClip(vrmAnimation, vrm)`
+  returns a THREE.AnimationClip on the normalized bones. No .vrma file was available here to play,
+  so the file path is untested; the procedural moves are checked by screenshots.
+- VRoid material names on the user's model (read in headless Chromium): `N00_010_01_Onepiece_00_CLOTH_01/02`,
+  `N00_002_03_Tops_01_CLOTH_01..04`, `N00_008_01_Shoes_01_CLOTH_01/02`; MToon `litFactor` /
+  `shadeColorFactor` uniforms are what the looks tint.
+- Not measured: fps of the new rooms on an integrated GPU (the cloud browser is software-rendered).
+
 ## 2026-12-13: character creator + phone page
 - Realtime voices: installed openai 3.68.0 SDK type literal for realtime output voice is
   alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar (companions pick from these).

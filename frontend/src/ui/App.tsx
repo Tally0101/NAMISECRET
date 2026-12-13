@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
+import { StylePanel } from "./StylePanel";
 import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
@@ -14,7 +15,7 @@ import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | "life" | "companions" | "phone" | null;
+type Panel = "chat" | "settings" | "memory" | "style" | "life" | "companions" | "phone" | null;
 const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
 
 function useClock(start: number | null) {
@@ -106,6 +107,8 @@ export function App() {
     catch (e) { setAvatarStatus(`load failed: ${(e as Error).message}`); }
   };
 
+  // leaving the 👗 panel ends decorating (and saves the layout)
+  useEffect(() => { if (panel !== "style" && stage.current?.decorating) stage.current.stopDecorating(); }, [panel]);
   // switching companions: their look, their reply voice, their name everywhere
   const applyCompanion = async (c: Companion | null) => {
     if (c) {
@@ -239,6 +242,7 @@ export function App() {
           title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
           {life.life?.mood.emoji ?? "📔"}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
+        <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
         <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title="Companions: make your own character">👤</button>
         <button className={`round-btn ${panel === "phone" ? "active" : ""}`} onClick={() => toggle("phone")} title="Phone: text your companion from your phone">📱</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
@@ -267,6 +271,11 @@ export function App() {
       {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} /></Drawer>}
       {panel === "phone" && <Drawer title="phone" onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
+      {panel === "style" && (
+        <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
+          <StylePanel stage={stage.current} notice={(k, d, f) => void nami.notice(k, d, f)} onDecorating={() => {}} />
+        </Drawer>
+      )}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
           <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} />

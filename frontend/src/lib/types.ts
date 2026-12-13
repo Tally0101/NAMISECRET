@@ -10,6 +10,7 @@ export type Emotion = (typeof EMOTIONS)[number];
 export const GESTURES = [
   "none", "nod", "head_tilt", "head_shake", "laugh", "lean_in", "shrug", "wave",
   "facepalm", "eye_roll", "smirk", "explain", "sheepish", "think", "cheer", "recoil",
+  "dance", "victory", "sulk", "spin", "bow",
 ] as const;
 export type Gesture = (typeof GESTURES)[number];
 
