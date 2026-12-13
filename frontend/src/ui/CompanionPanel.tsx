@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, type TtsVoice } from "../lib/api";
 import {
-  BUILTIN_ID, blankCompanion, companionsApi, formOf, parseInterests, sliderWords,
+  BUILTIN_ID, applyArchetype, blankCompanion, companionsApi, formOf, parseInterests, sliderWords,
   type Companion, type CompanionForm, type CompanionLicense, type CompanionList,
 } from "../lib/companions";
 
@@ -138,6 +138,14 @@ function CompanionEditor(props: {
       </label>
 
       <h3>Personality</h3>
+      {list.archetypes && (
+        <label>Personality type
+          <select value={form.archetype ?? "none"} onChange={(e) => setForm((f) => applyArchetype(f, e.target.value, list.archetypes))}>
+            {Object.entries(list.archetypes).map(([k, a]) => <option key={k} value={k}>{a.label}</option>)}
+          </select>
+          {list.archetypes[form.archetype ?? "none"]?.blurb && <span className="hint">{list.archetypes[form.archetype ?? "none"].blurb}</span>}
+        </label>
+      )}
       {Object.entries(list.sliders).map(([k, ends]) => (
         <label key={k} className="slider">
           <span className="slider-ends"><span>{ends[0]}</span><b>{sliderWords(form.sliders[k] ?? 50, ends)}</b><span>{ends[1]}</span></span>

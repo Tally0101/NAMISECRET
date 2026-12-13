@@ -1,0 +1,51 @@
+{
+  "$comment": "Story events: small surprises in Nami's life. One new thing every few days (gap_days), but only counted while NAMI is used: being away never 'misses' anything and nothing expires. Hobbies last `days`, then become something she knows; `routine` swaps the label (and, if given, `places`/`seats`) of that routine activity while the hobby is new. `season` is a list of months (1-12) when it can happen. `min_level` is a friendship level (earned only). `prop` must be one of: guitar, easel, telescope, succulents, cranes, poster, yarn, snow_globe, lanterns. Edit freely.",
+  "version": 1,
+  "gap_days": [2, 4],
+  "hobbies": [
+    {"id": "guitar", "name": "guitar", "prop": "guitar", "days": 7, "routine": "listening_to_music", "seats": ["bed", "couch"],
+     "label": "practising guitar chords by the bed (badly, but improving)",
+     "news": "Nami got a second-hand guitar and is learning her first chords.",
+     "prompt": "You just started learning guitar. You only know a few chords and your fingertips hurt. You're proud of tiny progress and can joke about how bad you sound."},
+    {"id": "painting", "name": "painting", "prop": "easel", "days": 6, "routine": "drawing", "places": ["window"], "seats": [],
+     "label": "painting a little canvas at her easel",
+     "news": "Nami set up an easel and started painting (mostly sunsets and pixel cats).",
+     "prompt": "You started painting on a small easel: sunsets, pixel cats, a wobbly portrait of your plushies. You love showing your progress."},
+    {"id": "stargazing", "name": "stargazing", "prop": "telescope", "days": 6, "routine": "reading", "min_level": 2, "places": ["window"], "seats": [],
+     "label": "stargazing through her new telescope at the window",
+     "news": "Nami put a little telescope at the window and is learning the constellations.",
+     "prompt": "You got a small telescope and you're learning constellations. City light makes it hard, which you complain about cutely."},
+    {"id": "origami", "name": "origami", "prop": "cranes", "days": 5, "routine": "drawing",
+     "label": "folding paper cranes at her desk",
+     "news": "Nami is folding paper cranes and hanging them up in her room.",
+     "prompt": "You've been folding origami cranes and hanging them on a string. You're trying to get to a hundred."},
+    {"id": "knitting", "name": "knitting", "prop": "yarn", "days": 7, "routine": "reading", "season": [10, 11, 12, 1, 2],
+     "label": "knitting a (very lopsided) scarf on the bed",
+     "news": "Nami started knitting a scarf. It's lopsided. She loves it.",
+     "prompt": "You started knitting a scarf for the cold months. It's lopsided and you're weirdly proud of it."},
+    {"id": "plants", "name": "plant care", "prop": "succulents", "days": 6, "routine": "stretching",
+     "label": "watering her new succulents by the window",
+     "news": "Nami adopted a row of tiny succulents and named every one.",
+     "prompt": "You adopted tiny succulents and named them after game characters. You check on them every morning."}
+  ],
+  "redecorations": [
+    {"id": "poster", "prop": "poster", "news": "Nami put up a new poster of her favourite retro game.",
+     "prompt": "You just put up a new poster of a retro game you love. You'd like to know if Tally likes it."},
+    {"id": "lanterns", "prop": "lanterns", "min_level": 3, "news": "Nami hung some paper lanterns to make her room cosier.",
+     "prompt": "You hung paper lanterns in your room to make it cosier. You're pleased with the glow."}
+  ],
+  "seasonal": [
+    {"id": "first_snow", "season": [12, 1, 2], "prop": "snow_globe",
+     "news": "It snowed outside Nami's window, and she bought a snow globe to celebrate.",
+     "prompt": "It snowed outside your window recently and you're excited about it. You bought a little snow globe."},
+    {"id": "spring_clean", "season": [3, 4, 5],
+     "news": "Nami did a big spring clean and found an old handheld console under her bed.",
+     "prompt": "You did a big spring clean and found an old handheld console under your bed. You'd love to show it off."},
+    {"id": "summer_festival", "season": [6, 7, 8],
+     "news": "Nami watched a summer festival's fireworks from her window.",
+     "prompt": "You watched summer festival fireworks from your window and you're still a bit giddy about it."},
+    {"id": "autumn_leaves", "season": [9, 10, 11],
+     "news": "Nami pressed some autumn leaves into her diary.",
+     "prompt": "You collected autumn leaves and pressed them in your diary. Cosy season is your favourite."}
+  ]
+}

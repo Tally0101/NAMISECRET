@@ -289,3 +289,76 @@ encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-s
 - The mirror samples the mouth itself when the app window draws no frames (hidden behind the
   game); Chromium doesn't throttle timers while the page plays audio, which is when it matters.
 - Exclusive fullscreen still covers every window; borderless/windowed works.
+
+## ADR-026: Auto-clips use a local hype meter, not an AI judge (2026-12-13)
+**Context:** Tally wants Nami to save funny/hype moments herself, ready to post.
+**Decision:** `frontend/src/play/hype.ts` scores events already on the play bus (chat lines,
+game moments, her expressions) with fixed weights that fade (8 s half-life); crossing a
+threshold (by sensitivity) saves the clip buffer after a 4 s post-roll. Captions come from
+templates per moment kind. Cooldown 60-180 s, max 8 per hour, manual clips reset the meter.
+**Why:** no extra model cost or latency, works offline and with any provider, predictable and
+testable. **Trade-off:** misses visual-only moments and quiet funny ones; an AI judge or audio
+loudness could be added later behind the same `HypeMeter.feed` interface.
+
+## ADR-027: Personality types ("-dere" archetypes) are fixed, safety-rewritten tone recipes (2026-12-13)
+The character creator offers a closed list of anime personality types: deredere, tsundere,
+kuudere, dandere, yandere (playful), himedere, oujidere, kamidere, bakadere. Each is a
+server-side prompt paragraph plus a slider preset the UI applies (sliders stay editable). The
+paragraphs are written by us, not players, and sit before the locked Ground rules, which gained
+a line that these types are light tropes: no real hostility, possessiveness, jealousy of real
+people, threats or talk of harm. Yandere is explicitly a comedy bit (mock-jealousy of game
+characters, dramatic gasps) that drops the act if the user is upset. Left out: types whose core
+is violence or cruelty (yandere-as-written, bodere, sadodere) or agreeing with everything
+(undere, which contradicts "don't blindly agree"). Old profiles default to "none".
+
+## ADR-028: Sing mode = original lyrics + in-browser formant voice (2026-12-13)
+
+**Context.** Tally asked for Nami to sing along to her radio, beyond humming. Real singing
+voices need a singing-synthesis model (large download, GPU, and voice-bank licences that
+often forbid commercial use), and real songs' lyrics are copyrighted.
+
+**Decision.** Lyrics are original, written for NAMI, stored in `frontend/src/everyday/lyrics.ts`
+(two 4-line verses per station). The vocal line is composed from the words (pure, unit-tested)
+and sung by a WebAudio formant synth in `music.ts` (detuned saws through three vowel band-pass
+filters, consonant noise/onsets, portamento, delayed vibrato). Only built-in stations get words;
+song files stay instrumental. The prompt says she sings only her own lyrics.
+
+**Consequences.** Free, offline, light on CPU, safe to sell. It sounds like a vocal synth, not
+a person. A better voice later (e.g. a licensed singing model) can replace `sing()` without
+changing lyrics, timing, karaoke line or mouth shapes.
+
+## ADR-029: Games she watches get data-driven reaction profiles; the farming game is ours (2026-12-13)
+Context: Tally wants Nami to "play" more games (Roblox reactions, Stardew-style farming). She can
+only control the emulator and Minecraft; for everything else she watches the shared screen.
+Decision: per-game reaction profiles in config/game_reactions.json (what to notice, how to react,
+what to avoid, minimum seconds between comments), loaded by backend/nami/gaming/reactions.py and
+added to the screen-watching prompt. The vision answer gains a "game" field; detection uses it
+first, then whole-word keywords; Tally's pick in the 🎮 menu overrides detection. Watch-party
+mode ignores profiles. The farming mini-game (Moonpatch Garden) is an original design in
+src/play/games (no names, art or mechanics lifted from an existing game), runs in the browser,
+and follows the no-punishment rule: crops wait when dry, never die.
+Consequences: new games are a JSON edit. Detection depends on the vision model naming the game;
+loose keywords were left out to avoid false matches. Profiles shape talk only, never input.
+
+## ADR-030: Story events are paced by days the app is open, from a fixed catalogue (2026-12-13)
+`life/story.py` picks at most one event per open day once `gap_days` (2-4, seeded) have passed,
+from `nami_core/story.json`, filtered by month and friendship level. The model never chooses
+events; it only hears about them in the prompt. Pacing counts calendar days but only acts when
+NAMI is opened, so being away gives one fresh surprise on return instead of a backlog or a
+"you missed it" list (fairness rules: no FOMO, guilt or streaks). Seasonal events count once per
+June-to-May "story year" so a winter crossing New Year happens once. Props are a closed set
+drawn by the frontend; Tally can hide any of them (`data/life.json` → story.hidden).
+Rejected: real-time timed events (pressure), letting the model invent events (unbounded).
+
+## ADR-031: Discord voice calls via Nami's own bot account in Node (2026-12-13)
+**Context.** Tally wants Nami in Discord calls with friends. discord.py has no supported voice
+receive and Discord now requires DAVE E2EE; @discordjs/voice supports both.
+**Decision.** `discord/bot.mjs` (discord.js + @discordjs/voice, opusscript) is a child process of
+`backend/nami/voice/discord_call.py`, like the Minecraft body: JSON lines over stdin/stdout, the token
+only in the child's environment. The bot cuts each speaker's audio at a 0.9 s pause and sends 16 kHz
+WAV; the backend reuses local Whisper, the chat provider and Piper (resampled to 48 kHz stereo, no
+ffmpeg). She answers when her name is said (+12 s follow-up window), "chatty" mode optional.
+Only the bot owner can summon her; she announces herself; leave/ignore-me for everyone; no audio stored,
+call text RAM-only. Bot commands are a closed set validated on both sides.
+**Consequences.** Needs Node 22.12+ and a one-time npm install (~30 packages). Receive isn't officially
+documented by Discord and may break with Discord changes. Not tested against real Discord yet.

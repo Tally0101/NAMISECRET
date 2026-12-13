@@ -37,6 +37,8 @@ class Settings(BaseModel):
     elevenlabs_api_key: str | None = None
     # Stream co-host: read YouTube live chat (Twitch chat needs no key)
     youtube_api_key: str | None = None
+    # Discord voice calls: Nami's own bot account (Developer Portal -> Bot -> Reset Token)
+    discord_bot_token: str | None = None
 
     # Text (non-realtime) conversation provider: anthropic | openai | nvidia | mock
     chat_provider: str = "mock"
@@ -108,6 +110,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         nvidia_api_key=_env("NVIDIA_API_KEY"),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         youtube_api_key=_env("YOUTUBE_API_KEY"),
+        discord_bot_token=_env("DISCORD_BOT_TOKEN"),
     )
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),

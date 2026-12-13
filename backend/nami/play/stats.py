@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS play_achievements (
 );
 """
 
-GAMES = ("rally", "trivia", "rhythm", "cards", "knowme", "console")
+GAMES = ("rally", "trivia", "rhythm", "cards", "knowme", "console", "garden")
 RESULTS = ("win", "loss", "draw", "finished")
 MAX_SECONDS = 6 * 3600     # one report can't add more than this (keeps a bug from faking ten hours)
 

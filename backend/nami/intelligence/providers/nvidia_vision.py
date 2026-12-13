@@ -149,6 +149,6 @@ class NvidiaLook:
         except ValueError as e:
             raise ScreenError("the answer wasn't JSON") from e
         u = resp.usage
-        return Look(seen=str(data.get("seen", "")), speak=bool(data.get("speak")), line=str(data.get("line", "")),
+        return Look(seen=str(data.get("seen", "")), game=str(data.get("game", "") or ""), speak=bool(data.get("speak")), line=str(data.get("line", "")),
                     model=getattr(resp, "model", None) or self.model,
                     input_tokens=(u.prompt_tokens if u else 0) or 0, output_tokens=(u.completion_tokens if u else 0) or 0)
