@@ -30,8 +30,9 @@ Every build runs `check_release.py` (blocks avatars, personal files, Piper, GPL 
   (Tauri: `bundle.windows.certificateThumbprint` or a `signCommand`). Not set up yet.
 - **Version**: bump `version` in `frontend/src-tauri/tauri.conf.json` and `backend/pyproject.toml`.
 - **Updates**: no auto-updater yet; players download the new installer from the account page.
-- **Not in the packaged app yet**: the Minecraft body (needs Node.js on the player's PC) and the
-  Piper voice (licence).
+- **Not in the packaged app yet**: the Minecraft body (needs Node.js on the player's PC), the
+  see-through game overlay (`desk-overlay/`, an Electron app; the picture-in-picture window still
+  works) and the Piper voice (licence).
 
 ## Verified so far
 

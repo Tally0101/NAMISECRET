@@ -273,7 +273,24 @@ both sides get a 12-hour recap of the other conversation. Plain HTTP on the LAN;
 encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-signed HTTPS
 (scary certificate warnings on phones), native store apps (see docs/PHONE.md for what they need).
 
-## ADR-025: Selling NAMI: Tauri installer + Cloudflare/Stripe site + licence-key cloud brain (2026-12-13)
+## ADR-025: Nami on the game = Electron see-through window mirroring the app (2026-12-13)
+- Tally wanted Nami drawn right on the game with no box. Browsers can't make a see-through,
+  click-through window (ADR-017), and Tally doesn't build the Tauri shell (needs Rust + MSVC).
+  Electron needs only Node, which NAMI already requires: `desk-overlay/` is a ~150-line app
+  (transparent, frameless, always on top at "screen-saver" level, setIgnoreMouseEvents, tray
+  menu, Ctrl+Alt+N move mode, Ctrl+Alt+H hide). Transparent windows can't be resized reliably,
+  so sizes are presets. The backend starts it (POST /api/desk/start: npm install and the
+  Electron download on first use, then the Electron binary directly so stop really stops it).
+- The window shows /desk: a transparent Stage (no room) capped at 30 fps. The NAMI app stays
+  the only brain and voice and mirrors Nami to it through the backend: POST /api/desk/mirror,
+  GET /api/desk/stream (server-sent events, no extra Python dependency). Mouth samples go at
+  20 Hz only while her mouth is open and only while an overlay listens; the overlay smooths
+  them and closes the mouth if samples stop. Expressions are re-validated server-side; RAM only.
+- The mirror samples the mouth itself when the app window draws no frames (hidden behind the
+  game); Chromium doesn't throttle timers while the page plays audio, which is when it matters.
+- Exclusive fullscreen still covers every window; borderless/windowed works.
+
+## ADR-026: Selling NAMI: Tauri installer + Cloudflare/Stripe site + licence-key cloud brain (2026-12-13)
 
 **Context.** tally asked to package NAMI as a sellable app and build the website that sells it,
 with higher-priced tiers for stronger AI. Blockers: the default avatar's licence forbids

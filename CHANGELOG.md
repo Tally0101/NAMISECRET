@@ -16,6 +16,18 @@
 - Piper voice is now an optional extra (`uv sync --extra piper`; the start scripts include it).
   Without Piper the default reply voice is the computer's own voice.
 
+### Added (Nami on the game, see-through)
+- 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
+  right on top of your game, in a screen corner, and clicks go straight through her to the
+  game. It's a small transparent, always-on-top window (desk-overlay/, Electron) that NAMI
+  starts for you; the first time it downloads the overlay app (about 100 MB). She copies what
+  Nami does in the app: lip sync while she talks, listening/thinking, moods, gestures and a
+  speech bubble with her lines; the app keeps her voice. Ctrl+Alt+N turns move mode on (drag
+  her, then Ctrl+Alt+N again), Ctrl+Alt+H hides her. Right-click the NAMI tray icon for corner,
+  size (S/M/L), head-and-shoulders or full body, speech bubble on/off, and quit. Draws at most
+  30 frames a second. Exclusive-fullscreen games hide it: use borderless or windowed mode.
+  "Little window" is the picture-in-picture overlay from before.
+
 ### Fixed (after merging all 20 features)
 - The bottom toolbar (16 buttons now) no longer runs off both sides of windows narrower than
   about 970 px, which hid 📷/🖥 and ⚙. It shrinks the buttons a little and wraps to a second row.
