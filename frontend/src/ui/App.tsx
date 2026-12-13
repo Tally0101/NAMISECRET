@@ -8,20 +8,22 @@ import { PlayLayer } from "../play/PlayLayer";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { useEveryday } from "../everyday/useEveryday";
-import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
+import { EverydayPanel, FocusPill, LyricLine, RingingCard } from "../everyday/EverydayPanel";
 import { useLife } from "../life/useLife";
 import { LifePanel } from "../life/LifePanel";
 import { CompanionPanel } from "./CompanionPanel";
 import { PhonePanel } from "./PhonePanel";
+import { DiscordPanel } from "./DiscordPanel";
 import { companionAvatarUrl, companionsApi, type Companion } from "../lib/companions";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
+import { GamePick } from "./GamePick";
 import { DeskButton } from "../desk/DeskButton";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 import { Onboarding } from "../onboarding/Onboarding";
 import { ONBOARDED_KEY, ONBOARDING_VERSION, shouldAutoOpen } from "../onboarding/steps";
 
-type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | null;
+type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
 const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
 
 function useClock(start: number | null) {
@@ -196,6 +198,7 @@ export function App() {
           ) : (
             <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
           )}
+          {nami.sharing === "game" && <GamePick title={nami.screenGame} onTitle={nami.setScreenGame} />}
           <FocusPill ev={everyday} />
           {everyday.now && <span className="indicator on" title={`Playing: ${everyday.now.title}`}>🎵 {everyday.now.title}</span>}
           {mcPlaying && (
@@ -220,6 +223,7 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      <LyricLine ev={everyday} />
       <RingingCard ev={everyday} />
       {nami.game === "console" && (
         <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} onSwitch={() => nami.setGame("minecraft")} />
@@ -268,11 +272,12 @@ export function App() {
         <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title="Mini-games, clips, watch party, stream co-host and trophies">✨</button>
         <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
           title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
-          {life.life?.mood.emoji ?? "📔"}</button>
+          {life.life?.mood.emoji ?? "📔"}{life.life?.story?.news.length ? <i className="news-dot" title="Nami has news" /> : null}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
         <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title="Companions: make your own character">👤</button>
         <button className={`round-btn ${panel === "phone" ? "active" : ""}`} onClick={() => toggle("phone")} title="Phone: text your companion from your phone">📱</button>
+        <button className={`round-btn ${panel === "discord" ? "active" : ""}`} onClick={() => toggle("discord")} title="Discord: Nami joins your voice calls with friends">🎧</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
 
@@ -301,6 +306,7 @@ export function App() {
       {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
       {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} /></Drawer>}
       {panel === "phone" && <Drawer title="phone" onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
+      {panel === "discord" && <Drawer title="discord calls" onClose={() => setPanel(null)}><DiscordPanel /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {panel === "style" && (
         <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>

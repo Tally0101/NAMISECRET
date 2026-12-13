@@ -30,7 +30,12 @@ export interface McView {
   status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
 }
 
-export interface ScreenState { active: boolean; seen: string | null; vision_provider: string | null }
+export interface ScreenState {
+  active: boolean; seen: string | null; vision_provider: string | null;
+  /** game mode: Tally's pick ("auto" = detect), the profile she recognised, and the game's name */
+  game?: string; detected?: string | null; game_title?: string | null;
+}
+export interface ScreenGame { id: string; title: string }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryable = false) {
@@ -174,7 +179,9 @@ export const api = {
   mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   screen: () => call<ScreenState>("/api/screen"),
-  screenStart: (mode: "game" | "watch" = "game") => post<ScreenState>("/api/screen/start", { mode }),
+  screenStart: (mode: "game" | "watch" = "game", game?: string) => post<ScreenState>("/api/screen/start", game ? { mode, game } : { mode }),
+  screenGames: () => call<{ games: ScreenGame[]; game: string }>("/api/screen/games"),
+  screenGame: (game: string) => post<ScreenState>("/api/screen/game", { game }),
   screenStop: () => post<ScreenState>("/api/screen/stop", {}),
   screenLook: (image: string, session_id?: string) =>
     post<ScreenState & { skipped: boolean; speak?: boolean; line?: string; expression?: ExpressionEvent | null }>(
@@ -203,7 +210,7 @@ export const api = {
   saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
   /** A big moment in a game (or a failed room action): her own line, or fallback=true. */
-  gameMoment: (m: { game: "rally" | "console" | "room" | "notice" | "trivia" | "rhythm" | "cards" | "knowme" | "watch"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
+  gameMoment: (m: { game: "rally" | "console" | "room" | "notice" | "trivia" | "rhythm" | "cards" | "knowme" | "watch" | "garden"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),
   /** Save a finished game's result as one of her memories. */
   gameResult: (game: "rally" | "console", summary: string, outcome?: "nami_won" | "nami_lost" | "together_won" | "together_lost" | "draw") =>

@@ -34,7 +34,9 @@ few minutes is saved as an approved game memory (visible and deletable in 🧠 M
 Screen watching stores nothing: frames are sent once and dropped (never written to disk),
 her reactions aren't saved as chat turns or memories, and her one-line notes of what she saw
 live in RAM only while sharing is on (stopping clears them). In a voice call her spoken
-reaction is transcribed like any other call line.
+reaction is transcribed like any other call line. The game she recognises is kept in RAM the same way; only
+your 🎮 menu pick ("auto", "roblox"...) is remembered, in this browser's localStorage. Game
+profiles tell her never to read other players' names or chat out loud.
 
 ## Indicators and controls
 
@@ -79,6 +81,9 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
 - **Clips:** off until you tick the clip buffer. It records Nami's 3D view, the shared screen only
   while 🖥 watching is on, captions of chat lines and her voice. Never your microphone. Pieces stay
   in memory (about the last 40 s) and are written only when you save, to Videos\NAMI.
+  Auto-clips (on while the buffer is on, can be unticked) save the same picture by themselves on
+  hype moments, judged on this PC from chat lines, game events and her expressions; each auto-clip
+  shows a toast with "delete it", and nothing is uploaded or posted.
 - **Watch party:** same opt-in picker and pill as screen watching. The tab's sound is turned into
   text locally (Whisper) and only the text (last 6 lines) is kept in RAM for her prompt; cleared on stop.
 - **Stream co-host:** chat is read only while co-hosting is on and isn't saved (only the settings
@@ -86,6 +91,18 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   things about you; chat is filtered before she or the overlay sees it.
 - **"How well do you know me?":** questions are made from approved memories in the prompt only and
   are never cached or written to disk (trivia batches are cached; they hold nothing personal).
+
+## Discord voice calls (2026-12-13)
+- Off until you add your own bot token to `.env`, bring her online and bring her into a call.
+  Only the bot's owner can bring her in. She announces herself in the channel's chat and out loud
+  as an AI that is listening; anyone can make her leave ("Nami, leave", `/nami leave`) or stop
+  hearing them (`/nami ignore-me`).
+- Audio is never written to disk. Speech is turned into text locally (Whisper); the last ~16 lines
+  of text are kept in RAM for that call only and dropped when she leaves. Nothing is added to chat
+  history. After a call of 2+ minutes she keeps one memory without names or anything anyone said.
+- The text goes to your chat provider so she can answer. Her prompt tells her not to share private
+  things about you in front of friends. The bot token is read only by config.py and passed to the
+  bot process's environment; no endpoint returns it.
 
 ## Custom companions and the phone page (2026-12-13)
 - Custom companions (👤) are stored in `data/companions/` (git-ignored). An imported VRM is

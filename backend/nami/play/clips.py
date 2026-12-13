@@ -25,6 +25,7 @@ MAX_PART_BYTES = 40_000_000      # one ~10 s piece at the app's bitrate is far s
 MAX_PARTS = 8
 MAX_PENDING = 3                  # unfinished clips kept at once
 CLIP_SECONDS = 30
+MAX_CAPTION = 600
 _ID = re.compile(r"^[a-f0-9]{12}$")
 
 
@@ -51,6 +52,14 @@ def find_ffmpeg() -> str | None:
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:  # noqa: BLE001 - optional dependency
         return None
+
+
+def clean_caption(text: str | None) -> str | None:
+    """Plain text only (it goes into a .txt beside the clip): no control characters, bounded."""
+    if not text:
+        return None
+    t = "".join(ch for ch in text if ch in "\n" or ch.isprintable())[:MAX_CAPTION].strip()
+    return t or None
 
 
 @dataclass
@@ -107,15 +116,20 @@ class ClipStore:
         for f in (p.parts.values() if p else []):
             f.unlink(missing_ok=True)
 
-    def finish(self, cid: str, seconds: float = CLIP_SECONDS, total_seconds: float | None = None) -> dict:
-        """Join the pieces into one MP4 (last `seconds`). Returns {file, mp4, seconds}."""
+    def finish(self, cid: str, seconds: float = CLIP_SECONDS, total_seconds: float | None = None,
+               auto: bool = False, caption: str | None = None) -> dict:
+        """Join the pieces into one MP4 (last `seconds`). Returns {file, mp4, seconds}.
+
+        `auto` marks a clip Nami saved herself (file name ends in _auto); `caption` is written
+        beside it as a .txt, ready to paste when posting."""
         with self._lock:
             p = self._pending.pop(cid, None)
         if p is None or not p.parts:
             raise ClipError("nothing to save", 404)
         parts = [p.parts[i] for i in sorted(p.parts)]
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        stamp = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(self.clock()))
+        stamp = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(self.clock())) + ("_auto" if auto else "")
+        text = clean_caption(caption)
         try:
             if not self._ffmpeg:
                 saved = []
@@ -123,10 +137,14 @@ class ClipStore:
                     dest = self.out_dir / f"NAMI_{stamp}_part{i + 1}.webm"
                     shutil.move(str(f), dest)
                     saved.append(dest.name)
-                return {"file": saved[-1], "files": saved, "mp4": False, "folder": str(self.out_dir)}
+                self._write_caption(self.out_dir / saved[-1], text)
+                return {"file": saved[-1], "files": saved, "mp4": False, "folder": str(self.out_dir),
+                        "auto": auto, "caption": text}
             dest = self.out_dir / f"NAMI_{stamp}.mp4"
             self._join(parts, dest, seconds, total_seconds)
-            return {"file": dest.name, "files": [dest.name], "mp4": True, "folder": str(self.out_dir)}
+            self._write_caption(dest, text)
+            return {"file": dest.name, "files": [dest.name], "mp4": True, "folder": str(self.out_dir),
+                    "auto": auto, "caption": text}
         finally:
             for f in parts:
                 f.unlink(missing_ok=True)
@@ -155,12 +173,39 @@ class ClipStore:
             listing.unlink(missing_ok=True)
         raise ClipError(f"ffmpeg failed: {err.strip() or 'unknown error'}", 500)
 
+    @staticmethod
+    def _write_caption(clip: Path, text: str | None) -> None:
+        if text:
+            clip.with_suffix(".txt").write_text(text + "\n", encoding="utf-8")
+
+    @staticmethod
+    def _read_caption(clip: Path) -> str | None:
+        side = clip.with_suffix(".txt")
+        try:
+            return side.read_text(encoding="utf-8")[:MAX_CAPTION].strip() or None if side.is_file() else None
+        except OSError:
+            return None
+
     def list(self, limit: int = 30) -> list[dict]:
         if not self.out_dir.is_dir():
             return []
         files = [f for f in self.out_dir.iterdir() if f.suffix in (".mp4", ".webm") and f.name.startswith("NAMI_")]
         files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
-        return [{"file": f.name, "bytes": f.stat().st_size, "at": f.stat().st_mtime} for f in files[:limit]]
+        return [{"file": f.name, "bytes": f.stat().st_size, "at": f.stat().st_mtime,
+                 "auto": "_auto" in f.stem, "caption": self._read_caption(f)} for f in files[:limit]]
+
+    def delete(self, name: str) -> list[str]:
+        """Remove one saved clip and its caption (only our own NAMI_ files in the clips folder)."""
+        p = self.path(name)
+        if p is None:
+            raise ClipError("no such clip", 404)
+        gone = [p.name]
+        p.unlink()
+        side = p.with_suffix(".txt")
+        if side.is_file():
+            side.unlink()
+            gone.append(side.name)
+        return gone
 
     def path(self, name: str) -> Path | None:
         if not re.match(r"^NAMI_[\w.-]+\.(mp4|webm)$", name or ""):

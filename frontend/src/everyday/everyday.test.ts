@@ -98,3 +98,57 @@ describe("focus timer", () => {
     expect(pick(["round {n}!"], { n: 3 })).toBe("round 3!");
   });
 });
+
+// ---- sing mode -----------------------------------------------------------------
+import { LYRICS, lineAt, mouthFor, syllables, vocalBar, vocalPhrase, vowelOf } from "./lyrics";
+
+
+describe("sing mode lyrics", () => {
+  it("has original words for every station", () => {
+    for (const st of STATIONS) {
+      expect(LYRICS[st.id]?.length).toBeGreaterThan(0);
+      for (const verse of LYRICS[st.id]) expect(verse).toHaveLength(4);
+    }
+  });
+
+  it("splits syllables and picks a mouth vowel", () => {
+    const s = syllables("star-light on the win-dow");
+    expect(s.map((x) => x.text)).toEqual(["star", "light", "on", "the", "win", "dow"]);
+    expect(s.map((x) => x.wordEnd)).toEqual([false, true, true, true, false, true]);
+    expect(["me", "we", "tea", "need"].map(vowelOf)).toEqual(["i", "i", "i", "i"]);
+    expect(["you", "blue", "roof", "lose"].map(vowelOf)).toEqual(["u", "u", "u", "u"]);
+    expect(["slow", "go", "glow"].map(vowelOf)).toEqual(["o", "o", "o"]);
+    expect(["light", "try", "drive", "out"].map(vowelOf)).toEqual(["a", "a", "a", "a"]);
+    expect(["way", "rain", "late"].map(vowelOf)).toEqual(["e", "e", "e"]);
+  });
+
+  it("sings only in the sung sections, one lyric line per two bars", () => {
+    for (const st of STATIONS) {
+      for (let bar = 0; bar < 48; bar++) {
+        const notes = vocalBar(st, bar, 5);
+        if (!sectionOf(bar).hummed) { expect(notes).toEqual([]); expect(lineAt(st, bar)).toBeNull(); continue; }
+        const phrase = vocalPhrase(st, bar, 5);
+        expect(phrase.length).toBe(lineAt(st, bar)!.length);   // every syllable gets a note
+        for (const n of phrase) {
+          expect(n.note).toBeGreaterThanOrEqual(57);
+          expect(n.note).toBeLessThanOrEqual(76);
+          expect(n.step).toBeGreaterThanOrEqual(0);
+          expect(n.step + n.len).toBeLessThanOrEqual(32);
+        }
+        for (let i = 1; i < phrase.length; i++) expect(phrase[i].step).toBeGreaterThan(phrase[i - 1].step);
+        for (const n of notes) { expect(n.step).toBeGreaterThanOrEqual(0); expect(n.step).toBeLessThan(16); }
+      }
+    }
+  });
+
+  it("is deterministic for a song seed", () => {
+    const st = STATIONS[1];
+    expect(vocalPhrase(st, 10, 42)).toEqual(vocalPhrase(st, 10, 42));
+  });
+
+  it("shapes the mouth per vowel and scales with level", () => {
+    expect(mouthFor("a", 1).aa).toBeGreaterThan(mouthFor("i", 1).aa);
+    expect(mouthFor("i", 1).ee).toBeGreaterThan(0.5);
+    expect(mouthFor("o", 0).open).toBe(0);
+  });
+});
