@@ -1,0 +1,22 @@
+{
+  "$comment": "Friendship levels. Points are earned by spending time together and only ever go up: no streaks, no decay, nothing to lose, nothing to buy. `points` says what each thing is worth; `daily_cap` stops any one day counting for too much. Each level's `unlocks` are things Nami may now bring up or use: `topics` go into her prompt; `items` are ids that the wardrobe and room features can read (they are earned, never sold).",
+  "version": 1,
+  "points": {"chat_turn": 1, "voice_turn": 1, "game_finished": 4, "game_won_together": 2, "journal_day": 3},
+  "daily_cap": 40,
+  "levels": [
+    {"level": 1, "name": "New friends", "at": 0,
+     "unlocks": {"topics": ["favourite games", "what you've both been up to today"], "items": []}},
+    {"level": 2, "name": "Buddies", "at": 30,
+     "unlocks": {"topics": ["asking Tally's birthday, if it hasn't come up (optional, no pressure)", "your favourite snacks"], "items": ["poster_pixel_heart"]}},
+    {"level": 3, "name": "Gaming partners", "at": 90,
+     "unlocks": {"topics": ["rematch rivalries and your win/loss record together", "your dream game setup"], "items": ["outfit_hoodie_neon"]}},
+    {"level": 4, "name": "Close friends", "at": 200,
+     "unlocks": {"topics": ["inside jokes from your diary", "silly what-if questions"], "items": ["room_beanbag"]}},
+    {"level": 5, "name": "Best friends", "at": 380,
+     "unlocks": {"topics": ["looking back at your favourite moments together", "your little worries and dreams (lightly)"], "items": ["outfit_star_pajamas"]}},
+    {"level": 6, "name": "Inseparable duo", "at": 650,
+     "unlocks": {"topics": ["planning future game marathons together"], "items": ["room_star_projector"]}},
+    {"level": 7, "name": "Legendary duo", "at": 1000,
+     "unlocks": {"topics": ["anniversaries of firsts (first game, first diary entry)"], "items": ["outfit_legend_jacket"]}}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$comment": "Nami's daily routine in Tally's local time (the PC clock). Each block: start/end as HH:MM (end may be past midnight), what she's doing, and where she'd like to be. `seats` and `places` are tried in order; rooms without them fall back to the next one, then to staying put. Activities must be one of: stretching, gaming, chatting, reading, relaxing, drawing, listening_to_music, sleeping. Edit freely; it hot-reloads.",
+  "version": 1,
+  "blocks": [
+    {"start": "07:30", "end": "10:00", "activity": "stretching", "label": "waking up and stretching by the window",
+     "places": ["window", "center"], "seats": []},
+    {"start": "10:00", "end": "12:30", "activity": "drawing", "label": "doodling and planning stream ideas at her desk",
+     "places": ["desk"], "seats": ["chair"]},
+    {"start": "12:30", "end": "18:00", "activity": "gaming", "label": "gaming at her desk",
+     "places": ["desk"], "seats": ["chair"]},
+    {"start": "18:00", "end": "20:00", "activity": "listening_to_music", "label": "listening to music and tidying her shelves",
+     "places": ["shelves", "tv", "center"], "seats": []},
+    {"start": "20:00", "end": "23:30", "activity": "reading", "label": "reading manga, curled up on the couch",
+     "places": ["couch", "bed"], "seats": ["couch", "bed"]},
+    {"start": "23:30", "end": "07:30", "activity": "sleeping", "label": "asleep in bed",
+     "places": ["bed"], "seats": ["bed"]}
+  ]
+}

@@ -106,6 +106,22 @@ class CharacterState:
         self.updated_at = time.time() if now is None else now
         return deltas
 
+    def nudge(self, deltas: dict[str, float], now: float | None = None) -> dict[str, float]:
+        """Apply a life event (backend/nami/life/mood.py): each value moves at most
+        `max_step` and stays inside its cap, then drifts back like any other change."""
+        self.decay(now)
+        applied: dict[str, float] = {}
+        step = self.config.max_step
+        for dim, d in deltas.items():
+            if dim not in DIMENSIONS:
+                continue
+            d = max(-step, min(step, float(d)))
+            new = _clamp(self.values[dim] + d, self.config.caps.get(dim, 1.0))
+            applied[dim] = round(new - self.values[dim], 4)
+            self.values[dim] = new
+        self.updated_at = time.time() if now is None else now
+        return applied
+
     # -- views ------------------------------------------------------------
     def snapshot(self) -> dict[str, float]:
         return {k: round(v, 3) for k, v in self.values.items()}
