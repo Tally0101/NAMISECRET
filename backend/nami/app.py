@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 import uuid
 from pathlib import Path
@@ -19,6 +20,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import REPO_ROOT, Settings, load_settings
+from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN, DecorLayout, DecorStore
+from .everyday import Everyday, make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
@@ -153,7 +156,7 @@ class BrowseIn(BaseModel):
 
 
 class MomentIn(BaseModel):
-    game: str = Field(pattern="^(rally|console|room|trivia|rhythm|cards|knowme|watch)$")
+    game: str = Field(pattern="^(rally|console|room|notice|trivia|rhythm|cards|knowme|watch)$")
     kind: str = Field(max_length=40)
     detail: str = Field(max_length=300)
     important: bool = False
@@ -234,6 +237,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     )
     session_costs: dict[str, float] = {}
     scene = SceneStatus()
+    everyday = Everyday(settings.data_dir / "nami.sqlite3", start_thread=True)  # reminders, focus, music
+    scene.extras.append(everyday.describe)
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
@@ -265,6 +270,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app = FastAPI(title="NAMI backend", version="0.1.0")
     app.state.settings = settings
     app.state.store = store
+    app.state.everyday = everyday
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
@@ -356,6 +362,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                    for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
         history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
+        reminder = everyday.on_user_text(body.text)   # "remind me at 6 to ..." sets it before she answers
         life.on_user_turn("text")
         used = memories.retrieve(body.text)
         instructions = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
@@ -389,6 +396,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
             "action": result.action.model_dump() if result.action else None,
             "refused_action": refused.model_dump() if refused else None,
+            "reminder": reminder,
             "provider": result.provider, "model": result.model,
             "latency_ms": round(result.latency_ms, 1),
             "usage": {"input_tokens": result.usage.input_tokens,
@@ -400,6 +408,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     # -- voice turn logging + expression -------------------------------------
     @app.post("/api/turns")
     async def add_turn(body: TurnIn):
+        reminder = everyday.on_user_text(body.text) if body.role == "user" else None
         expr = classify_text(body.text)
         if body.role == "user":
             life.on_user_turn(body.channel)
@@ -412,7 +421,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                   model=settings.realtime_model if body.channel == "voice" else None,
                   personality_version=core.get().personality.version if body.role == "assistant" else None,
                   expression=expr.model_dump() if body.role == "assistant" else None)
-        return {"expression": expr.model_dump(), "state": state.snapshot()}
+        return {"expression": expr.model_dump(), "state": state.snapshot(), "reminder": reminder}
 
     @app.post("/api/expression")
     async def expression(body: TextIn):
@@ -953,6 +962,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         settings=settings, provider=lambda: holder["provider"], personality=lambda: current_core().personality,
         mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
         ledger=ledger, costs=costs, watch=watch))
+    # -- everyday helper: reminders and alarms, study buddy, music -------------
+    app.include_router(everyday_router(everyday))
     app.include_router(life_router(life, diary_writer))
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------
@@ -963,8 +974,33 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.get("/api/avatars")
     async def list_avatars():
         files = sorted(p.name for p in avatars_dir.glob("*.vrm")) if avatars_dir.is_dir() else []
+        # whole-model outfits for the wardrobe: assets/avatars/outfits/*.vrm
+        outfits = sorted(p.name for p in (avatars_dir / "outfits").glob("*.vrm")) if avatars_dir.is_dir() else []
         return {"avatars": files, "default": "nami.vrm" if "nami.vrm" in files else
-                (files[0] if files else None)}
+                (files[0] if files else None), "outfits": outfits}
+
+    # -- room decorating layouts (data/decor.json) -----------------------------
+    decor_store = DecorStore(settings.data_dir / "decor.json")
+
+    @app.get("/api/decor")
+    async def decor_all():
+        return {"rooms": decor_store.all()}
+
+    @app.put("/api/decor/{room}")
+    async def decor_put(room: str, body: DecorLayout):
+        if not re.match(DECOR_ROOM_PATTERN, room):
+            raise HTTPException(400, "bad room name")
+        return {"room": room, "items": decor_store.put(room, body)}
+
+    # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
+    anims_dir = settings.animations_dir
+    if anims_dir.is_dir():
+        app.mount("/animations", StaticFiles(directory=anims_dir), name="animations")
+
+    @app.get("/api/animations")
+    async def list_animations():
+        names = sorted(p.stem for p in anims_dir.glob("*.vrma")) if anims_dir.is_dir() else []
+        return {"animations": names}
 
     # -- extra rooms (user-supplied models in assets/rooms/<name>/room.fbx) ----
     rooms_dir = settings.rooms_dir

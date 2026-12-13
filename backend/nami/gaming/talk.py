@@ -18,7 +18,7 @@ from ..intelligence.providers import ChatMessage, ProviderError
 MIN_GAP_S = 6.0          # ordinary moments: at most one model line every few seconds
 MAX_LINE = 160
 
-GAME_NAMES = {"rally": "Neon Rally", "console": "the console game", "room": "your room", "trivia": "trivia night",
+GAME_NAMES = {"rally": "Neon Rally", "console": "the console game", "room": "your room", "notice": "your room", "trivia": "trivia night",
               "rhythm": "Neon Beat (a rhythm game)", "cards": "Neon Eights (a card game)",
               "knowme": "\"How well do you know me?\" quiz", "watch": "the watch party"}
 
@@ -33,6 +33,10 @@ class TalkResult:
 
 
 def moment_prompt(game: str, kind: str, detail: str) -> str:
+    if game == "notice":
+        return (f"[app: something changed around you, Tally didn't type this] {kind.replace('_', ' ')}: {detail}\n"
+                "Say what you think to Tally in ONE short, natural line (max 20 words), in character. "
+                "Be genuine; no action.")
     if game == "room":
         return (f"[app: something just happened, Tally didn't type this] {kind.replace('_', ' ')}: {detail}\n"
                 "Tell Tally in ONE short, natural line (max 20 words), in character. If you said you'd do "

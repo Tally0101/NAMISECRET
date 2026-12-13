@@ -12,6 +12,11 @@ copied. Rooms and props use original, look-alike-free art.
 | Mouth pack (teeth, tongue) | Made for Nami, provided by the user | The user's own asset | `frontend/public/models/nami_mouth.glb` |
 | Gestures and idle moves | Written in code (`frontend/src/avatar/body.ts`), arm poses solved with IK against the avatar's arm lengths | Ours | — |
 | Room, props, neon signs | Procedural three.js geometry | Ours | `frontend/src/avatar/room.ts` |
+| Beach, café, arcade rooms | Procedural three.js geometry and canvas textures | Ours | `frontend/src/avatar/rooms/` |
+| Decorating items, pets (cat, robot) | Procedural primitives | Ours | `frontend/src/avatar/decor.ts`, `pets.ts` |
+| Moves (dance, groove, victory, sulk, twirl, bow, pet) | Keyframed in code | Ours | `frontend/src/avatar/moves.ts` |
+| Outfit colour looks | Runtime tints of the user's model | Ours (model untouched) | `frontend/src/avatar/outfits.ts` |
+| Optional `.vrma` moves, outfit `.vrm` files | Supplied by the user | Per file: list each one here before shipping | `assets/animations/`, `assets/avatars/outfits/` (git-ignored) |
 
 ## Needed for later sprints
 
@@ -23,7 +28,7 @@ copied. Rooms and props use original, look-alike-free art.
 | Outfits (2) | VRoid Studio outfit textures made by the user; BOOTH VRoid outfits | User-made outfits are fine. BOOTH items are per-licence (many personal-use only) |
 | Furniture: bed, desk, beanbag, chair (3) | Kenney Furniture Kit, Quaternius furniture | Both CC0 |
 | Cat for the pet (5) | Quaternius animals (CC0) or original low-poly cat | CC0. The "fat chaotic black cat" can be a re-proportioned CC0 base |
-| Music for the music player (4) | The user's own tracks; Free Music Archive CC-BY/CC0 | Show attribution for CC-BY tracks in the player |
+| Music for the music player (4) | Built-in stations are generated live by our own code (frontend/src/everyday/stations.ts): original, no licence needed. The user's own tracks play locally and are never bundled. Free Music Archive CC-BY/CC0 later | Show attribution for CC-BY tracks in the player |
 | Sound effects (4–6) | Kenney audio packs; freesound.org CC0 | Check each freesound file (CC0 vs CC-BY) |
 
 The Mixamo, BOOTH and VRoid licences were read from their store pages in Sprint 0.

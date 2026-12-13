@@ -203,7 +203,41 @@ hook), and the frontend only reads `/api/life`. Data stays local: `data/life.jso
 tables in `nami.sqlite3` (`journal`, `bond_log`). Rejected: letting the model rate the
 relationship or pick moods (manipulable, and against the fairness rules in the plan doc).
 
-## ADR-020: Play-together features live in nami/play and src/play (2026-12-13)
+## ADR-020: Everyday helper (reminders, study buddy, music) (2026-12-13)
+- Reminders are parsed from Tally's own words by a deterministic parser (backend/nami/everyday),
+  not requested by the model: no schema change, works offline, and the AI can't invent one.
+  The reply prompt gets "the app just set ..." so she confirms what really happened.
+- Firing: the app polls every 5 s, rings (card, chime, notification, her Piper voice). A
+  backend thread shows a Windows toast (PowerShell, text via env vars) if a reminder rang
+  unseen for 60 s. No Tauri notification plugin yet.
+- Music is generated, not recorded: stations.ts composes bars from a seed, music.ts plays
+  them on a handful of WebAudio oscillators. Zero licensing for a paid app and cheap on CPU.
+  User files stay local; a small onset/tempo tracker (beat.ts) finds their beat for dancing.
+- Dancing is additive and procedural (avatar/dance.ts), separate from hand-made clips.
+- Focus timer runs in the page (localStorage), the backend keeps status for the prompt and a
+  minutes-per-session log; totals only, no streaks (fairness rules).
+
+## ADR-021: Outfits, decorating, rooms, moves and pets stay procedural and local (2026-12-13)
+- **Outfits** are colour looks applied to VRoid `*_CLOTH` materials in memory (originals kept in
+  `userData`, so looks never stack) or whole outfit `.vrm` files swapped mid-twirl. Runtime only;
+  the model file is never written, which keeps the "no modification" VRM licence intact.
+- **Moves** are keyframed clips in the existing body-layer format (`moves.ts`), with a hip
+  `drop` channel for knee bends and hops. Leg offsets from walking are now additive. A `.vrma`
+  file of the same name overrides a move (AnimationMixer after the procedural pose, slerp
+  blend in/out). The AI can only pick from the closed lists (gesture enum, `move` action).
+- **Decorating** uses floor maps per room (`floor.ts`: bounds + furniture rectangles) and
+  refuses anything within 22 cm of her walk routes, so walking needs no path-finding. Layouts
+  are a small JSON file in `data/` (validated server-side) rather than SQLite: simple, local,
+  easy to back up. Items are primitives with Lambert materials and no shadows.
+- **Pets** reuse the floor maps (straight-line wandering between free points, hop onto the
+  bed to nap). There is deliberately no hunger, health or sadness: nothing decays while the app
+  is closed (fairness rules in the feature plan and CLAUDE.md).
+- **Rooms** (beach, café, arcade) are procedural modules with their own spots, seats, floor
+  map, background and fog. Place and Seat enums grew (`shore`, `bonfire`, `counter`, `table`,
+  `cabinets`, `prizes`; `beanbag`, `cushion`); a backend test keeps them in step with the frontend.
+- Tier badges (free / earned / seasonal) are labels only: no shop, payments or locks yet.
+
+## ADR-022: Play-together features live in nami/play and src/play (2026-12-13)
 - **Context:** clips, co-host, mini-games, watch party and achievements were built while four other
   threads edited app.py, App.tsx and useNami.ts.
 - **Decision:** backend routes in `backend/nami/play/` registered once via `register_play()`;

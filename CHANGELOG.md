@@ -27,6 +27,23 @@
 - 🏆 Trophies: stats in SQLite (games together, wins/losses, hours played, clips, watch hours)
   and 18 earned-only achievements in config/achievements.json (some name a free reward and a
   Steam API name for later). Toast when one unlocks.
+### Added (everyday helper: reminders, study buddy, music)
+- ⏰ Reminders and alarms in Nami's voice. Just say or type it: "remind me at 6 to take the
+  bins out", "remind me in 20 minutes to stretch", "wake me up at 7 every day". The app reads
+  Tally's own words (never the model's), saves the reminder in SQLite and Nami confirms it.
+  When it's due she waves and says it in her reply voice (Piper, free), with a pop-up card and
+  a browser notification; alarms keep chiming until "I'm up" (snooze 5/10). If the window is
+  asleep or closed, the backend shows a Windows notification after a minute. The ⏰ drawer
+  lists, adds and deletes them.
+- 📚 Study buddy: pomodoro timer (25/5, 50/10, 15/3 or custom). Nami sits at her desk, keeps
+  replies short while you focus, cheers you on at breaks (an AI line when a model is set up,
+  canned lines offline) and celebrates at the end. Optional calm music while focusing, and an
+  opt-in nudge if your shared screen drifts off task. Focus minutes per day for the week, no
+  streaks.
+- 🎵 Music: four built-in stations (Starlight Lo-fi, Neon Drift, Pixel Party, Cozy Rain)
+  composed live on the PC from chord progressions and a seed, so there's no licensed music
+  at all; or play a song file from your PC (stays local). She dances to the beat (moves change
+  every 8 beats; head bops when sitting) and hums the melody on the radio with a small round mouth.
 ### Added (her life: moods, routine, diary, friendship, birthdays)
 - **Moods**: cheerful, excited, sleepy, focused, playfully grumpy, named from the bounded
   character state plus the clock (`backend/nami/life/mood.py`). Wins, a 3-loss streak in Neon
@@ -49,6 +66,30 @@
   banner, hearts) and a prompt note.
 - New 😊 button opens the Life panel (mood, routine, friendship, birthdays, diary).
   `/api/life`, `/api/life/birthday`, `/api/life/journal`; `/api/game/result` takes `outcome`.
+
+### Added (outfits, decorating, new rooms, moves, pets: plan features 11-15)
+- 👗 panel with four tabs. **Outfits**: seven colour looks (Original, Midnight, Sakura, Mint,
+  Gothic, Arcade neon, Holiday) that recolour her clothes in memory (the .vrm file is never
+  changed), plus whole-model outfits from `assets/avatars/outfits/*.vrm`. She twirls into the
+  new outfit and says what she thinks; the choice is remembered.
+- **Moves**: hand-made full-body moves: idol dance, groove, victory jump, playful sulk, twirl,
+  bow and crouch-to-pet. The AI can ask for them (gestures `dance/victory/sulk/spin/bow`,
+  action `move`, voice tool `move`). She does the victory jump when she wins Neon Rally and a
+  short sulk when she loses. A `.vrma` file with the same name in `assets/animations/` replaces
+  a built-in move (loaded with @pixiv/three-vrm-animation).
+- **Decorate**: edit mode with an overhead view; 12 low-poly items (beanbag, floor cushion,
+  plant, floor lamp, star rug, plush bear, side table, bookshelf, wardrobe, pet bed, mini arcade,
+  holiday tree). Click to place, move, turn or remove; walls, furniture and every path she
+  walks are kept clear. Layouts are saved per room in `data/decor.json`. She comments on new
+  things, can sit on beanbags and floor cushions, and her pet naps in a pet bed.
+- **Pet**: a cat (4 colours) or a little robot (3 colours) with a name. It wanders, naps on
+  the bed (or pet bed), follows her when she walks and comes over to be petted (action `pet`,
+  voice tool `pet_pet`). No hunger, sickness or sadness, ever.
+- **New rooms** in Settings: beach at sunset, café on a rainy evening, retro arcade (one cabinet
+  plays a Neon Rally demo). Each has its own walk spots (shore, bonfire, counter, table,
+  cabinets, prizes) and seats. All procedural original art.
+- Her prompt now says what she's wearing, her pet and what it's doing, the decorations in the
+  room and the moves she can do.
 
 ### Added (Minecraft)
 - Nami plays Minecraft Java with Tally as a real player (Mineflayer bot in `minecraft/`, run by

@@ -2,17 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
+import { StylePanel } from "./StylePanel";
 import { useNami } from "./useNami";
 import { PlayLayer } from "../play/PlayLayer";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
+import { useEveryday } from "../everyday/useEveryday";
+import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
 import { useLife } from "../life/useLife";
 import { LifePanel } from "../life/LifePanel";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | "play" | "life" | null;
+type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | null;
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -49,10 +52,14 @@ export function App() {
   };
   useEffect(() => () => { try { overlay?.win.close(); } catch { /* gone */ } }, [overlay]);
   const clock = useClock(nami.callStart);
+  const everyday = useEveryday({ stage, say: nami.say, runAction: nami.runAction, sessionId: nami.sessionId,
+                                 offline: nami.config?.chat_provider === "mock" });
   const live = nami.status === "live";
   const inCall = live || nami.status === "connecting";
   // her life: mood on her face, holiday decorations, and her daily routine when it's quiet
-  const life = useLife(stage, inCall || !!nami.game || nami.phase !== "idle", nami.lines.length);
+  const life = useLife(stage, inCall || !!nami.game || nami.phase !== "idle"
+    || everyday.focus.phase === "focus" || everyday.focus.phase === "break" || !!everyday.now,   // studying or dancing: no wandering off
+    nami.lines.length);
 
   useEffect(() => {
     if (!host.current) return;
@@ -94,6 +101,9 @@ export function App() {
     try { await stage.current.loadVrm(url, (p) => setAvatarStatus(`loading ${label}… ${Math.round(p * 100)}%`)); setAvatarStatus(label); }
     catch (e) { setAvatarStatus(`load failed: ${(e as Error).message}`); }
   };
+
+  // leaving the 👗 panel ends decorating (and saves the layout)
+  useEffect(() => { if (panel !== "style" && stage.current?.decorating) stage.current.stopDecorating(); }, [panel]);
 
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
@@ -142,6 +152,8 @@ export function App() {
           ) : (
             <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
           )}
+          <FocusPill ev={everyday} />
+          {everyday.now && <span className="indicator on" title={`Playing: ${everyday.now.title}`}>🎵 {everyday.now.title}</span>}
           {mcPlaying && (
             <span className="indicator on" title="Nami is in your Minecraft world as a player. Leave from the Minecraft panel (🕹).">
               ⛏ in Minecraft
@@ -164,6 +176,7 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      <RingingCard ev={everyday} />
       {nami.game === "console" && (
         <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} onSwitch={() => nami.setGame("minecraft")} />
       )}
@@ -206,12 +219,15 @@ export function App() {
         <button className={`round-btn ${overlay ? "active" : ""}`} onClick={() => void openOverlay()}
           title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
         <span className="sep" />
+        <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
+          onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
         <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title="Mini-games, clips, watch party, stream co-host and trophies">✨</button>
         <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
           title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
           {life.life?.mood.emoji ?? "📔"}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
+        <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
 
@@ -235,8 +251,14 @@ export function App() {
         </Drawer>
       )}
       <PlayLayer nami={nami} stage={stage.current} open={panel === "play"} onClose={() => setPanel(null)} />
+      {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
       {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
+      {panel === "style" && (
+        <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
+          <StylePanel stage={stage.current} notice={(k, d, f) => void nami.notice(k, d, f)} onDecorating={() => {}} />
+        </Drawer>
+      )}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
           <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} />

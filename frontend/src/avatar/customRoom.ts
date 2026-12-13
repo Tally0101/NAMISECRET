@@ -14,6 +14,7 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import type { Room, RoomQuality } from "./room";
 import { NEON_SPOTS, type RoomSpots } from "./locomotion";
 import { NEON_SEATS, type RoomSeats } from "./sitting";
+import { BUILTIN_ROOMS } from "./rooms";
 
 export interface RoomLayout {
   /** Uniform scale applied to the model (FBX from Unity is often in cm). */
@@ -65,12 +66,14 @@ export const ROOM_LAYOUTS: Record<string, RoomLayout> = {
 /** A room's walk spots: the neon bedroom's, a custom room's map, or just its center mark. */
 export function roomSpots(name: string, builtin: string): RoomSpots {
   if (name === builtin) return NEON_SPOTS;
+  if (BUILTIN_ROOMS[name]) return BUILTIN_ROOMS[name].spots;
   return ROOM_LAYOUTS[name]?.spots ?? { center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] } };
 }
 
 /** A room's seats: the neon bedroom's, a custom room's, or none. */
 export function roomSeats(name: string, builtin: string): RoomSeats {
   if (name === builtin) return NEON_SEATS;
+  if (BUILTIN_ROOMS[name]) return BUILTIN_ROOMS[name].seats;
   return ROOM_LAYOUTS[name]?.seats ?? {};
 }
 

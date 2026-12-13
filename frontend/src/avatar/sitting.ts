@@ -9,8 +9,9 @@
 import type { BonePose, Vec3 } from "./body";
 import type { Place } from "./locomotion";
 
-export type SeatName = "bed" | "chair" | "couch";
-export const SEAT_NAMES: SeatName[] = ["bed", "chair", "couch"];
+export type SeatName = "bed" | "chair" | "couch" | "beanbag" | "cushion";
+/** beanbag / cushion exist only where they've been placed with room decorating. */
+export const SEAT_NAMES: SeatName[] = ["bed", "chair", "couch", "beanbag", "cushion"];
 
 export interface Seat {
   /** The walk spot this seat belongs to (routes back out go through it). */

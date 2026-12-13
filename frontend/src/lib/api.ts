@@ -1,4 +1,5 @@
 import type { PersistentWorld } from "../state/characterStore";
+import type { DecorItem } from "../avatar/decor";
 import type { BackendConfig, CharacterState, ExpressionEvent, Turn } from "./types";
 
 // Same-origin when served by the backend or proxied by Vite. In the Tauri shell
@@ -113,10 +114,11 @@ export interface ChatReply {
   refused_action?: SceneAction | null;
 }
 
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "move" | "pet" | "none"; target: string }
 export interface SceneReport {
   location?: string; camera?: string; walking?: boolean; playing?: string; room?: string; places?: string[];
   seats?: string[]; sitting?: string; standing?: boolean;
+  outfit?: string; pet?: { kind: string; name: string; doing: string } | null; decor?: string[];
   event?: { type: SceneAction["type"]; target: string; ok: boolean; detail: string };
 }
 
@@ -152,7 +154,7 @@ export const api = {
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
   turn: (session_id: string, role: "user" | "assistant", text: string, channel: "voice" | "text") =>
-    post<{ expression: ExpressionEvent; state: CharacterState }>("/api/turns", {
+    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null }>("/api/turns", {
       session_id, role, text, channel,
     }),
   usage: (session_id: string, model: string, usage: unknown) =>
@@ -196,10 +198,12 @@ export const api = {
     }
     return res.arrayBuffer();
   },
-  avatars: () => call<{ avatars: string[]; default: string | null }>("/api/avatars"),
+  avatars: () => call<{ avatars: string[]; default: string | null; outfits?: string[] }>("/api/avatars"),
+  decor: () => call<{ rooms: Record<string, DecorItem[]> }>("/api/decor"),
+  saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
   /** A big moment in a game (or a failed room action): her own line, or fallback=true. */
-  gameMoment: (m: { game: "rally" | "console" | "room" | "trivia" | "rhythm" | "cards" | "knowme" | "watch"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
+  gameMoment: (m: { game: "rally" | "console" | "room" | "notice" | "trivia" | "rhythm" | "cards" | "knowme" | "watch"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),
   /** Save a finished game's result as one of her memories. */
   gameResult: (game: "rally" | "console", summary: string, outcome?: "nami_won" | "nami_lost" | "together_won" | "together_lost" | "draw") =>

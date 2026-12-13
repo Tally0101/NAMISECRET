@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
+import { savedPet } from "../avatar/pets";
 import { api, ApiError, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
 import { loadMcSettings } from "../games/MinecraftPanel";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
@@ -159,7 +160,14 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const s = stage.current;
     if (!s) return;
     s.onScene = (u) => { api.scene(u).catch(() => {}); };
-    if (!roomReported.current) { roomReported.current = true; s.reportRoom(); }
+    if (!roomReported.current) {
+      roomReported.current = true;
+      // her pet and this room's decorations come back from last time
+      s.setPet(savedPet());
+      s.onDecorSave = (room, items) => { api.saveDecor(room, items).catch((e) => pushError(`couldn't save decorations: ${(e as Error).message}`)); };
+      api.decor().then((r) => s.setDecorLayouts(r.rooms)).catch(() => {});
+      s.reportRoom();
+    }
   });
 
   /** Perform a validated room action, then report the real result (Nami only learns it from there). */
@@ -224,7 +232,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       : name === "tour" ? { type: "tour", target: "none" }
       : name === "play_game" ? { type: "play", target: String(args.game ?? "") }
       : name === "sit" ? { type: "sit", target: String(args.seat ?? "") }
-      : name === "stand_up" ? { type: "stand", target: "none" } : { type: "none", target: "none" };
+      : name === "stand_up" ? { type: "stand", target: "none" }
+      : name === "move" ? { type: "move", target: String(args.move ?? "") }
+      : name === "pet_pet" ? { type: "pet", target: "none" } : { type: "none", target: "none" };
     const { action } = await api.validateAction(raw).catch(() => ({ action: null }));
     if (!action) { call?.sendToolResult(callId, { ok: false, detail: `can't ${name} ${JSON.stringify(args)}` }); return; }
     if (action.type === "tour") {
@@ -263,7 +273,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       case "userTranscript":
         addLine("user", a.text, "voice");
         if (gamerRef.current?.status === "asking") void api.gamerAnswer(a.text).then(setGamer).catch(() => {});
-        api.turn(sessionRef.current, "user", a.text, "voice").catch(() => {});
+        api.turn(sessionRef.current, "user", a.text, "voice").then((r) => {
+          // "remind me at 6 to ..." said out loud: the app set it; let her confirm it
+          if (r.reminder) callRef.current?.sendSystemNote(`[app] Reminder set for Tally: "${r.reminder.text}" at ${r.reminder.due_local}${r.reminder.repeat === "daily" ? " (every day)" : ""}. Confirm it briefly.`);
+        }).catch(() => {});
         break;
       case "assistantDelta": {
         captionRef.current += a.delta;
@@ -417,6 +430,18 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     addLine("assistant", line, "text");
     speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
   }, [addLine]);
+
+  /** Something changed around her (new outfit, new furniture, new pet): she comments in her own words. */
+  const notice = useCallback(async (kind: string, detail: string, fallback: string) => {
+    if (callRef.current) { callRef.current.sendSystemNote(`[app] ${kind}: ${detail}. Comment briefly, in character.`); return; }
+    let line = fallback;
+    try {
+      const m = await api.gameMoment({ game: "notice", kind, detail, important: true, session_id: sessionRef.current });
+      if (m.line) { line = m.line; if (m.expression) express(m.expression); }
+    } catch { /* offline: her canned line */ }
+    addLine("assistant", line, "text");
+    speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+  }, [addLine, express, setPhase]);
 
   const sendText = useCallback(async (text: string, channel: "text" | "voice" = "text") => {
     const t = text.trim();
@@ -666,6 +691,17 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, [onScreenFrame, stopScreen]);
   useEffect(() => () => { screenRef.current?.stop(); }, []);
 
+  /** Nami says something herself (reminders, study buddy): chat line, face, and her reply voice. */
+  const say = useCallback((text: string, e?: ExpressionEvent) => {
+    addLine("assistant", text, "text");
+    if (e) express(e);
+    if (callRef.current && status === "live") {   // in a realtime call she says it in her own words
+      callRef.current.sendSystemNote(`[app] Say this to Tally now, briefly, in your own words: "${text}"`);
+      return;
+    }
+    speechRef.current.speak(text, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current);
+  }, [express, setPhase, status]);
+
   const closeGame = useCallback(() => {
     // the console game keeps going with the panel closed (stop it from the panel)
     setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
@@ -676,11 +712,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
-    sharing, startScreen, stopScreen, setClockWindow, mcView, setMcView,
+    sharing, startScreen, stopScreen, setClockWindow, mcView, setMcView, notice,
+    say, runAction, sessionId: sessionRef.current,
     // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
     express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),
     screenStream: () => screenRef.current?.mediaStream ?? null, voiceStream: () => speechRef.current.tap(),
     inCallNote: (note: string) => { if (!callRef.current) return false; callRef.current.sendSystemNote(note); return true; },
-    sessionId: () => sessionRef.current,
   };
 }

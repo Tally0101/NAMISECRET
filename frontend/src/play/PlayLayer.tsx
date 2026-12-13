@@ -22,7 +22,8 @@ import { TabListener } from "./watchParty";
 type Tab = "games" | "clips" | "watch" | "cohost" | "trophies";
 type MiniGame = "trivia" | "knowme" | "rhythm" | "cards";
 
-export interface PlayHost extends PlayNami {
+export interface PlayHost extends Omit<PlayNami, "sessionId"> {
+  sessionId: string;
   sharing: false | "game" | "watch";
   startScreen: (mode?: "game" | "watch") => Promise<void>;
   stopScreen: (why?: string) => void;
@@ -192,7 +193,7 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
 
   const playNami: PlayNami = {
     express: (e) => host.current.express(e), sayLine: (l) => host.current.sayLine(l),
-    inCallNote: (n) => host.current.inCallNote(n), sessionId: () => host.current.sessionId(),
+    inCallNote: (n) => host.current.inCallNote(n), sessionId: () => host.current.sessionId,
     sendText: (t) => host.current.sendText(t),
   };
   const openGame = (g: MiniGame) => {

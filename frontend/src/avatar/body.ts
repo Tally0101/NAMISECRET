@@ -14,6 +14,7 @@
  * via `mirror()` (left-arm pose -> right arm).
  */
 import type { CallPhase, Gesture } from "../lib/types";
+import { MOVES, MOVE_GESTURES } from "./moves";
 
 export type Vec3 = [number, number, number];
 export type BoneName =
@@ -23,7 +24,7 @@ export type BoneName =
   | "leftUpperLeg" | "leftLowerLeg" | "rightUpperLeg" | "rightLowerLeg";
 export type BonePose = Partial<Record<BoneName, Vec3>>;
 export interface HeadOffset { pitch: number; yaw: number; roll: number }
-export interface FaceOffset { happy?: number; surprised?: number; relaxed?: number; angry?: number; blush?: number }
+export interface FaceOffset { happy?: number; surprised?: number; relaxed?: number; angry?: number; blush?: number; sad?: number }
 
 export interface Key {
   t: number; // 0..1 of the clip
@@ -32,6 +33,8 @@ export interface Key {
   face?: FaceOffset;
   gaze?: { x: number; y: number };
   lean?: number;
+  /** Lower the hips by this much (metres; negative = hop up). Used by knee bends and jumps. */
+  drop?: number;
 }
 
 export interface Clip {
@@ -191,10 +194,12 @@ const CLIPS: Record<string, Clip> = {
       bones: { leftUpperArm: [-1.48, -0.25, -0.64], leftLowerArm: [0, -2.6, 0.03], leftHand: [0, 0.95, 0.03] },
     }],
   },
+  // --- full-body moves: dances, victory, sulk, twirl, bow, petting (moves.ts)
+  ...MOVES,
 };
 
 /** Gestures that map to a body clip (the rest are head-only, handled by the director). */
-export const BODY_GESTURES = ["wave", "shrug", "facepalm", "think", "cheer", "explain", "sheepish", "recoil", "eye_roll", "smirk"] as const;
+export const BODY_GESTURES = ["wave", "shrug", "facepalm", "think", "cheer", "explain", "sheepish", "recoil", "eye_roll", "smirk", ...MOVE_GESTURES] as const;
 export const IDLE_CLIPS = ["look_around", "posture_shift", "stretch", "hair_tuck"] as const;
 export type IdleClip = (typeof IDLE_CLIPS)[number];
 
@@ -210,7 +215,7 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const lerp3 = (a: Vec3, b: Vec3, u: number): Vec3 => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
 
-interface Sample { bones: BonePose; head: HeadOffset; face: FaceOffset; gaze: { x: number; y: number } | null; lean: number }
+interface Sample { bones: BonePose; head: HeadOffset; face: FaceOffset; gaze: { x: number; y: number } | null; lean: number; drop: number }
 
 /**
  * Sample a clip at local time u (0..1). Keys hold "absolute" bone targets;
@@ -234,14 +239,15 @@ export function sampleClip(clip: Clip, u: number, base: BonePose): Sample {
   const h = (k: Key, f: keyof HeadOffset) => k.head?.[f] ?? 0;
   const head = { pitch: lerp(h(a, "pitch"), h(b, "pitch"), w), yaw: lerp(h(a, "yaw"), h(b, "yaw"), w), roll: lerp(h(a, "roll"), h(b, "roll"), w) };
   const face: FaceOffset = {};
-  for (const f of ["happy", "surprised", "relaxed", "angry", "blush"] as const) {
+  for (const f of ["happy", "surprised", "relaxed", "angry", "blush", "sad"] as const) {
     const v = lerp(a.face?.[f] ?? 0, b.face?.[f] ?? 0, w);
     if (v) face[f] = v;
   }
   const gaze = a.gaze || b.gaze
     ? { x: lerp(a.gaze?.x ?? 0, b.gaze?.x ?? 0, w), y: lerp(a.gaze?.y ?? 0, b.gaze?.y ?? 0, w) } : null;
   const lean = lerp(a.lean ?? 0, b.lean ?? 0, w);
-  return { bones, head, face, gaze, lean };
+  const drop = lerp(a.drop ?? 0, b.drop ?? 0, w);
+  return { bones, head, face, gaze, lean, drop };
 }
 
 interface Playing { clip: Clip; t: number }
@@ -252,6 +258,7 @@ export interface BodyFrame {
   face: FaceOffset;
   gaze: { x: number; y: number } | null; // overrides the director's gaze when set
   lean: number;
+  drop: number; // hips lowered by knee bends (metres; negative = in the air)
   active: string | null; // name of the clip on top, for debug
 }
 
@@ -315,8 +322,17 @@ export class BodyLayers {
     this.playIdle(options[Math.floor(this.rng() * options.length)]);
   }
 
+  /** Debug/authoring: hold a clip at one point (0..1) instead of playing it. null = normal playback. */
+  scrub: { name: string; u: number } | null = null;
+
   update(dt: number, phase: CallPhase): BodyFrame {
     this.now += dt;
+    if (this.scrub && CLIPS[this.scrub.name]) {
+      const clip = CLIPS[this.scrub.name];
+      this.gesture = { clip, t: Math.min(Math.max(this.scrub.u, 0.001), 0.999) * clip.duration };
+      this.gesture.t = Math.max(clip.fade, Math.min(clip.duration - clip.fade, this.gesture.t));
+      this.idle = null;
+    }
     if (this.gesture) {
       this.gesture.t += dt;
       if (this.gesture.t >= this.gesture.clip.duration) this.gesture = null;
@@ -336,7 +352,7 @@ export class BodyLayers {
     }
 
     const frame: BodyFrame = {
-      bones: { ...REST }, head: { pitch: 0, yaw: 0, roll: 0 }, face: {}, gaze: null, lean: 0, active: null,
+      bones: { ...REST }, head: { pitch: 0, yaw: 0, roll: 0 }, face: {}, gaze: null, lean: 0, drop: 0, active: null,
     };
     for (const layer of [this.idle, this.gesture]) {
       if (!layer) continue;
@@ -352,6 +368,7 @@ export class BodyLayers {
       for (const [f, v] of Object.entries(s.face) as [keyof FaceOffset, number][]) frame.face[f] = (frame.face[f] ?? 0) + v * w;
       if (s.gaze) frame.gaze = { x: s.gaze.x * w, y: s.gaze.y * w };
       frame.lean += s.lean * w;
+      frame.drop += s.drop * w;
       frame.active = clip.name;
     }
     return frame;
