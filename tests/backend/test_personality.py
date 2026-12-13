@@ -65,25 +65,22 @@ def test_memories_are_recalled_not_invented(core_dir: Path):
     assert "Never invent memories" in mem
 
 
-# Private names are checked by hash so the names themselves never appear in the repo.
-_PRIVATE_NAME_HASHES = {'2732a22be6f27634fd4d2af843eac57e3b63c460d01456a511be6dc0c58a2221', '8c981f6306a145c823762db9bda42f78b36d6e0b10d51097922c8b0235aa1911'}
+# Private names and details are checked by hash so the names themselves never appear in the repo.
+_PRIVATE_NAME_HASHES = {'2732a22be6f27634fd4d2af843eac57e3b63c460d01456a511be6dc0c58a2221', '8c981f6306a145c823762db9bda42f78b36d6e0b10d51097922c8b0235aa1911', '9f2608067816e38c85edfb0c3985feff32def8b5dc17bb522ffc2e877e9b386b', '95bc2c6ce62f968619f10d59ab48ef7e7aff5e8f608263a0e3eb72b8abd9272e', 'c376fd2986b3920eaf8783174e7520050041f13a4aef400c6933e472bd0e0fc2', '9710f77ae88663ec4c2181934bb1d5553c0d89e0c1add39aa66df722b9128102'}
 
 
 def _has_hashed_marker(text: str) -> bool:
-    words = {w.strip(".,;:!?'\"()[]{}").lower() for w in text.split()}
-    words |= {w.removesuffix("'s") for w in words}
-    return any(hashlib.sha256(w.encode()).hexdigest() in _PRIVATE_NAME_HASHES for w in words)
+    words = [w.strip(".,;:!?'\"()[]{}").lower().removesuffix("'s") for w in text.split()]
+    grams = {" ".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1)}
+    return any(hashlib.sha256(g.encode()).hexdigest() in _PRIVATE_NAME_HASHES for g in grams)
 
 
 def test_shared_core_files_hold_no_personal_details():
     """The tracked files must stay shareable: the user's details live only in
     the git-ignored personal files and are filled in at load time."""
-    personal_markers = []
     for name in SHARED_FILES + tuple(f"{n.removesuffix('.json')}.example.json" for n in PERSONAL_FILES):
         text = (SHIPPED / name).read_text(encoding="utf-8")
-        for marker in personal_markers:
-            assert marker not in text, f"{marker!r} found in {name}"
-        assert not _has_hashed_marker(text), f"a private name was found in {name}"
+        assert not _has_hashed_marker(text), f"a private detail was found in {name}"
 
 
 @pytest.mark.skipif(shutil.which("git") is None or not (REPO_ROOT / ".git").exists(), reason="needs git checkout")
