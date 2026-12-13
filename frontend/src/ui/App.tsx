@@ -13,12 +13,13 @@ import { useLife } from "../life/useLife";
 import { LifePanel } from "../life/LifePanel";
 import { CompanionPanel } from "./CompanionPanel";
 import { PhonePanel } from "./PhonePanel";
+import { DiscordPanel } from "./DiscordPanel";
 import { companionAvatarUrl, companionsApi, type Companion } from "../lib/companions";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | null;
+type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
 const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
 
 function useClock(start: number | null) {
@@ -258,6 +259,7 @@ export function App() {
         <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
         <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title="Companions: make your own character">👤</button>
         <button className={`round-btn ${panel === "phone" ? "active" : ""}`} onClick={() => toggle("phone")} title="Phone: text your companion from your phone">📱</button>
+        <button className={`round-btn ${panel === "discord" ? "active" : ""}`} onClick={() => toggle("discord")} title="Discord: Nami joins your voice calls with friends">🎧</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
 
@@ -285,6 +287,7 @@ export function App() {
       {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
       {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} /></Drawer>}
       {panel === "phone" && <Drawer title="phone" onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
+      {panel === "discord" && <Drawer title="discord calls" onClose={() => setPanel(null)}><DiscordPanel /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {panel === "style" && (
         <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>

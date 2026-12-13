@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added (Discord voice calls)
+- 🎧 Discord: Nami joins your Discord voice calls with friends as her own bot. Make a bot in the
+  Discord Developer Portal, put its token in `.env` as DISCORD_BOT_TOKEN, then bring her online
+  and press "join my call" (or `/nami join`). She answers when someone says her name, speaks with
+  your Piper voice, and leaves when asked ("Nami, leave" / `/nami leave`) or when everyone's gone.
+  She announces that she's an AI and listening; anyone can use `/nami ignore-me`. No audio is
+  saved. Guide: docs/DISCORD.md.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

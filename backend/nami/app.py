@@ -58,6 +58,7 @@ from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
+from .voice.discord_call import DiscordCall, DiscordError
 from .voice.realtime import RealtimeSessionFactory
 from .voice.stt import LocalTranscriber, SttError, Transcriber
 from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
@@ -197,6 +198,19 @@ class McDoIn(BaseModel):
     command: str = Field(min_length=1, max_length=80)
 
 
+class DcJoinIn(BaseModel):
+    channel_id: str | None = Field(default=None, pattern=r"^[0-9]{5,25}$")
+
+
+class DcModeIn(BaseModel):
+    mode: str = Field(pattern="^(name|chatty)$")
+
+
+class DcIgnoreIn(BaseModel):
+    user_id: str = Field(pattern=r"^[0-9]{5,25}$")
+    on: bool = True
+
+
 class ScreenLookIn(BaseModel):
     image: str = Field(min_length=30, max_length=2_100_000)
     session_id: str | None = Field(default=None, max_length=64)
@@ -213,7 +227,8 @@ class SessionIn(BaseModel):
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
-               stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None) -> FastAPI:
+               stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
+               discord_spawn=None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -941,6 +956,81 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return await mc.act(action)
         except MinecraftError as e:
             raise mc_error(e) from e
+
+    # -- Discord: Nami joins Tally's voice calls with friends (voice/discord_call.py) ----
+    # Her own bot account; the token goes to the bot process only, never into a response.
+    def record_dc_cost(result) -> float | None:
+        cost = costs.estimate(UsageReport(
+            model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+            text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+        ledger.record(cost, kind="discord", model=result.model)
+        return cost
+
+    def remember_call(text: str) -> None:
+        memories.add(text, category="conversation_history", kind="fact", origin="game",
+                     source="reported by the app", status="approved")
+
+    def dc_instructions(query: str) -> str:
+        return build_instructions(persona(), mode="text", mood=state.mood_summary(),
+                                  memories=format_for_prompt(memories.retrieve(query, k=4)))
+
+    dc = DiscordCall(REPO_ROOT, settings.discord_bot_token, get_provider=lambda: holder["provider"],
+                     instructions=dc_instructions, transcriber=stt, tts=tts, budget_check=ledger.check,
+                     record_cost=record_dc_cost, voice=settings.tts_voice,
+                     on_call=lambda label: scene.report(SceneReport(playing=label)),
+                     remember=remember_call, spawn=discord_spawn)
+    app.state.discord = dc
+
+    async def dc_shutdown():   # never leave her sitting in someone's call
+        await dc.stop()
+    app.router.on_shutdown.append(dc_shutdown)
+
+    def dc_error(e: Exception) -> HTTPException:
+        return HTTPException(400, detail={"message": str(e)})
+
+    @app.get("/api/discord")
+    async def dc_status(since: int = 0):
+        return dc.snapshot(since)
+
+    @app.post("/api/discord/install")
+    async def dc_install():
+        try:
+            return await dc.install()
+        except (DiscordError, TimeoutError) as e:
+            raise dc_error(e) from e
+
+    @app.post("/api/discord/start")
+    async def dc_start():
+        try:
+            return await dc.start()
+        except DiscordError as e:
+            raise dc_error(e) from e
+
+    @app.post("/api/discord/stop")
+    async def dc_stop():
+        return await dc.stop()
+
+    @app.post("/api/discord/join")
+    async def dc_join(body: DcJoinIn):
+        try:
+            return await dc.join(body.channel_id)
+        except DiscordError as e:
+            raise dc_error(e) from e
+
+    @app.post("/api/discord/leave")
+    async def dc_leave():
+        return await dc.leave()
+
+    @app.post("/api/discord/mode")
+    async def dc_mode(body: DcModeIn):
+        return dc.set_mode(body.mode)
+
+    @app.post("/api/discord/ignore")
+    async def dc_ignore(body: DcIgnoreIn):
+        try:
+            return dc.ignore(body.user_id, body.on)
+        except DiscordError as e:
+            raise dc_error(e) from e
 
     # -- screen watching: Tally shares a window/screen, Nami watches along --------
     # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once

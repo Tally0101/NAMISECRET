@@ -87,6 +87,18 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
 - **"How well do you know me?":** questions are made from approved memories in the prompt only and
   are never cached or written to disk (trivia batches are cached; they hold nothing personal).
 
+## Discord voice calls (2026-12-13)
+- Off until you add your own bot token to `.env`, bring her online and bring her into a call.
+  Only the bot's owner can bring her in. She announces herself in the channel's chat and out loud
+  as an AI that is listening; anyone can make her leave ("Nami, leave", `/nami leave`) or stop
+  hearing them (`/nami ignore-me`).
+- Audio is never written to disk. Speech is turned into text locally (Whisper); the last ~16 lines
+  of text are kept in RAM for that call only and dropped when she leaves. Nothing is added to chat
+  history. After a call of 2+ minutes she keeps one memory without names or anything anyone said.
+- The text goes to your chat provider so she can answer. Her prompt tells her not to share private
+  things about you in front of friends. The bot token is read only by config.py and passed to the
+  bot process's environment; no endpoint returns it.
+
 ## Custom companions and the phone page (2026-12-13)
 - Custom companions (👤) are stored in `data/companions/` (git-ignored). An imported VRM is
   copied there and never uploaded; exporting a companion to share it includes only the

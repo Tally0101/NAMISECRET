@@ -272,3 +272,17 @@ strict CSP. Phone chat calls the same chat function as the PC (session `phone-<d
 both sides get a 12-hour recap of the other conversation. Plain HTTP on the LAN; Tailscale for
 encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-signed HTTPS
 (scary certificate warnings on phones), native store apps (see docs/PHONE.md for what they need).
+
+## ADR-026: Discord voice calls via Nami's own bot account in Node (2026-12-13)
+**Context.** Tally wants Nami in Discord calls with friends. discord.py has no supported voice
+receive and Discord now requires DAVE E2EE; @discordjs/voice supports both.
+**Decision.** `discord/bot.mjs` (discord.js + @discordjs/voice, opusscript) is a child process of
+`backend/nami/voice/discord_call.py`, like the Minecraft body: JSON lines over stdin/stdout, the token
+only in the child's environment. The bot cuts each speaker's audio at a 0.9 s pause and sends 16 kHz
+WAV; the backend reuses local Whisper, the chat provider and Piper (resampled to 48 kHz stereo, no
+ffmpeg). She answers when her name is said (+12 s follow-up window), "chatty" mode optional.
+Only the bot owner can summon her; she announces herself; leave/ignore-me for everyone; no audio stored,
+call text RAM-only. Bot commands are a closed set validated on both sides.
+**Consequences.** Needs Node 22.12+ and a one-time npm install (~30 packages). Receive isn't officially
+documented by Discord and may break with Discord changes. Not tested against real Discord yet.
+(ADR-025 is taken by the see-through desk overlay in PR #11.)
