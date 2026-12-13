@@ -166,3 +166,16 @@ A test fails if personal markers appear in tracked core files.
 - Same vision provider choice as game play (NVIDIA when chat runs on NVIDIA, else OpenAI).
   The model answers {seen, speak, line}; repeats are dropped. The last few `seen` notes are
   RAM-only context (scene describe) and are cleared on stop. Nothing is persisted.
+
+## ADR-017: Game overlay is a Document Picture-in-Picture window (2026-12-13)
+- Tally runs NAMI in an Edge/Chrome app window (run.ps1 -App), not the Tauri shell. The only
+  always-on-top window a web page can open there is Document Picture-in-Picture (Chromium 116+);
+  it can't be transparent or click-through, and only the user can move it (the browser
+  remembers where). Fallback: a normal popup, not on top.
+- The app's one Stage moves its canvas into the overlay (Stage.attach/detach) and takes frames
+  from the overlay window, capped at 30 fps, instead of running a second renderer. The app
+  window draws nothing meanwhile. Same JS realm, so voice, lip sync, captions and screen
+  watching need no new plumbing; their timers move to the overlay window because Chromium
+  throttles timers in a window hidden behind a game.
+- A transparent, click-through overlay needs a native window (Tauri: transparent,
+  alwaysOnTop, setIgnoreCursorEvents). Possible later if Tally switches to the desktop build.

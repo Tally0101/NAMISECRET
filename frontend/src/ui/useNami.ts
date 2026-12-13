@@ -73,6 +73,15 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const sessionRef = useRef(newSessionId());
   const screenRef = useRef<ScreenShare | null>(null);   // Tally's shared screen (opt-in, RAM only)
   const [sharing, setSharing] = useState(false);
+  /** Game overlay window while it's open: its timers keep watching/polling going while
+   *  the app window sits hidden behind a game (browsers slow hidden windows' timers). */
+  const [clockWin, setClockWinState] = useState<Window | null>(null);
+  const clockWinRef = useRef<Window | null>(null);
+  const setClockWindow = useCallback((w: Window | null) => {
+    clockWinRef.current = w;
+    setClockWinState(w);
+    screenRef.current?.useClock(w);
+  }, []);
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
 
@@ -529,9 +538,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       } catch { /* backend restarting; try again */ }
     };
     void tick();
-    const id = window.setInterval(tick, 1000);
-    return () => { stop = true; window.clearInterval(id); };
-  }, [game, active, onGamerEvents]);
+    const clock = clockWin ?? window;
+    const id = clock.setInterval(tick, 1000);
+    return () => { stop = true; try { clock.clearInterval(id); } catch { /* overlay closed */ } };
+  }, [game, active, onGamerEvents, clockWin]);
 
   // ---- screen watching: Tally shares a window/screen; Nami watches along and reacts
   const stopScreen = useCallback((why?: string) => {
@@ -571,6 +581,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       await api.screenStart();          // needs a vision key (NVIDIA or OpenAI)
     } catch (e) { share.stop(); addLine("system", `🖥 ${(e as Error).message}`, "text"); return; }
     screenRef.current = share;
+    share.useClock(clockWinRef.current);
     share.begin();
     setSharing(true);
     addLine("system", "🖥 Nami is watching your screen. Press 🖥 again (or Stop sharing) to stop.", "text");
@@ -588,6 +599,6 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
-    sharing, startScreen, stopScreen,
+    sharing, startScreen, stopScreen, setClockWindow,
   };
 }

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added (game overlay)
+- 🪟 puts Nami in a small always-on-top window while you play: her face, a speech bubble
+  with what she's saying (live captions in a call, her last line otherwise), and a
+  listening / thinking tag. Hover it for controls: call, mute, stop talking, size S/M/L, and
+  ⤢ to bring her back to her room. It opens in a screen corner; drag it to any corner and it
+  reopens there. Uses Edge/Chrome's Document Picture-in-Picture (other browsers get a plain
+  popup that isn't on top). Draws at most 30 frames a second and the app window stops drawing,
+  so the GPU is left to the game. Screen watching and the game poll run on the overlay's
+  timers, so they keep going while the app window sits behind the game. Exclusive fullscreen
+  games hide it; use borderless or windowed mode.
+
 ### Added (screen watching)
 - 🖥 now works: pick a window, a tab or your whole screen in the browser's picker and Nami
   watches along. She comments in chat and out loud (or in her own voice during a call) when
