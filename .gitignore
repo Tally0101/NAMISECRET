@@ -10,6 +10,9 @@ assets/avatars/*.vrm
 # user-supplied extra rooms (e.g. a friend's world shared for personal use only)
 assets/rooms/*
 !assets/rooms/README.md
+# user-supplied moves and outfits (check each file's license before shipping)
+assets/animations/*.vrma
+assets/avatars/outfits/*.vrm
 
 # python
 __pycache__/

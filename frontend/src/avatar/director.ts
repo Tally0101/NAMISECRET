@@ -54,6 +54,7 @@ const GESTURE_LEN: Record<Gesture, number> = {
   none: 0, nod: 0.9, head_tilt: 1.8, head_shake: 1.0, laugh: 1.6, lean_in: 2.0,
   // body gestures: timing lives in their clips (body.ts)
   shrug: 0, wave: 0, facepalm: 0, eye_roll: 0, smirk: 0, explain: 0, sheepish: 0, think: 0, cheer: 0, recoil: 0,
+  dance: 0, victory: 0, sulk: 0, spin: 0, bow: 0,
 };
 
 type Rng = () => number;
@@ -98,6 +99,14 @@ export class AnimationDirector {
   private pose: AvatarPose;
   private nextBeat = 2;
   readonly body: BodyLayers;
+  /** Set by the stage: plays a move from a .vrma file when one exists; returns true if it did. */
+  override: ((name: string) => boolean) | null = null;
+
+  /** Play any body clip by name (moves menu, pet, outfit twirl). */
+  playMove(name: string): boolean {
+    if (this.override?.(name)) return true;
+    return this.body.play(name, { force: true });
+  }
 
   constructor(private rng: Rng = Math.random) {
     this.pose = AnimationDirector.restPose();
@@ -134,6 +143,7 @@ export class AnimationDirector {
 
   /** Returns whether the gesture started (body gestures obey priority and cooldown). */
   playGesture(g: Gesture, opts: { force?: boolean } = {}): boolean {
+    if (this.override?.(g)) return true; // a .vrma file plays this move instead
     if (isBodyGesture(g)) return this.body.play(g, opts);
     this.gesture = g;
     this.gestureT = 0;
@@ -268,7 +278,7 @@ export class AnimationDirector {
     p.lean = lerpRate(p.lean, lean, 3, dt);
     p.spine.pitch = p.lean * 0.08 + (p.breath - 0.5) * 0.01;
     p.spine.roll = sway(0.31, 0.012);
-    p.bounce = bounce;
+    p.bounce = bounce - frame.drop;
     return p;
   }
 }

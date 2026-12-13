@@ -184,10 +184,13 @@ export function walkPose(phase: number, weight: number): { bones: BonePose; bob:
   };
 }
 
-/** Add walk offsets onto a body pose (arms are additive; legs are owned by walking). */
+/** Add walk offsets onto a body pose (additive: dances bend the knees, walking swings the legs). */
 export function mergeWalk(bones: BonePose, walk: BonePose): BonePose {
   const out: BonePose = { ...bones };
-  for (const k of ["leftUpperLeg", "rightUpperLeg", "leftLowerLeg", "rightLowerLeg"] as const) out[k] = walk[k] ?? [0, 0, 0];
+  for (const k of ["leftUpperLeg", "rightUpperLeg", "leftLowerLeg", "rightLowerLeg"] as const) {
+    const b = bones[k] ?? [0, 0, 0], d = walk[k] ?? [0, 0, 0];
+    out[k] = [b[0] + d[0], b[1] + d[1], b[2] + d[2]];
+  }
   for (const k of ["leftUpperArm", "rightUpperArm"] as const) {
     const b = bones[k], d = walk[k];
     if (b && d) out[k] = [b[0] + d[0], b[1] + d[1], b[2] + d[2]];

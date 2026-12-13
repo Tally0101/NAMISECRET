@@ -65,6 +65,7 @@ class Settings(BaseModel):
     avatars_dir: Path = Field(default=REPO_ROOT / "assets" / "avatars")
     # extra rooms (user-supplied 3D models, may carry their own licences; git-ignored)
     rooms_dir: Path = Field(default=REPO_ROOT / "assets" / "rooms")
+    animations_dir: Path = Field(default=REPO_ROOT / "assets" / "animations")
     frontend_dist: Path = Field(default=REPO_ROOT / "frontend" / "dist")
 
     # Spending limits (estimated USD). None = no limit. "off" in .env disables one.
