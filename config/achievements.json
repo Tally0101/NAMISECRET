@@ -11,6 +11,7 @@
     {"id": "trivia_brain", "title": "Big Brain", "description": "Win 3 trivia nights", "icon": "🧠", "stat": "wins:trivia", "goal": 3, "steam": "ACH_TRIVIA"},
     {"id": "rhythm_star", "title": "On Beat", "description": "Clear a rhythm song", "icon": "🎵", "stat": "finished:rhythm", "goal": 1, "steam": "ACH_RHYTHM"},
     {"id": "card_shark", "title": "Card Shark", "description": "Win 3 games of Neon Eights", "icon": "🃏", "stat": "wins:cards", "goal": 3, "steam": "ACH_CARDS"},
+    {"id": "green_thumb", "title": "Green Thumb", "description": "Pick crops in Moonpatch Garden on 3 visits", "icon": "🌱", "stat": "finished:garden", "goal": 3, "steam": "ACH_GARDEN"},
     {"id": "know_me", "title": "Best Friends", "description": "Play \"How well do you know me?\"", "icon": "💞", "stat": "finished:knowme", "goal": 1, "steam": "ACH_KNOW_ME"},
     {"id": "one_hour", "title": "Hang Time", "description": "Play games together for an hour", "icon": "⏱", "stat": "play_seconds", "goal": 3600, "steam": "ACH_ONE_HOUR"},
     {"id": "ten_hours", "title": "Ten Hours In", "description": "Play games together for ten hours", "icon": "⌛", "stat": "play_seconds", "goal": 36000, "reward": "outfit:gamer_hoodie", "steam": "ACH_TEN_HOURS"},

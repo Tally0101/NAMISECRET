@@ -19,13 +19,23 @@ export interface LifeStatus {
   upcoming: { id: string; name: string; date: string; in_days: number }[];
   bond: BondInfo;
   user_birthday: string | null;
+  /** Older backends don't send it. */
+  story?: StoryView;
   nami_birthday: string | null;
+}
+export interface StoryItem { id: string; kind: "hobby" | "redecorate" | "seasonal"; day: string; seen: boolean; prop: string | null; news: string }
+export interface StoryView {
+  news: StoryItem[]; history: StoryItem[];
+  hobby: { id: string; name: string; since: string } | null;
+  props: string[]; all_props: string[]; hidden: string[];
 }
 export interface DiaryEntry { day: string; created_at: number; text: string; doodles: string[]; source: "model" | "template"; model: string | null }
 
 export const lifeApi = {
   status: () => call<LifeStatus>("/api/life"),
   setBirthday: (mmdd: string | null) => post<LifeStatus>("/api/life/birthday", { birthday: mmdd }),
+  storySeen: () => post<LifeStatus>("/api/life/story/seen", {}),
+  storyProp: (prop: string, hidden: boolean) => post<LifeStatus>("/api/life/story/prop", { prop, hidden }),
   journal: () => call<{ entries: DiaryEntry[]; written: number }>("/api/life/journal"),
   writeToday: () => post<{ entry: DiaryEntry; entries: DiaryEntry[] }>("/api/life/journal/today", {}),
   deleteEntry: (day: string) => call<{ deleted: string }>(`/api/life/journal/${encodeURIComponent(day)}`, { method: "DELETE" }),

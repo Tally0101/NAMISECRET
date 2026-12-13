@@ -139,3 +139,14 @@ def test_music_status_reaches_the_prompt(client):
     assert "Neon Drift" in text and "humming" in text
     client.post("/api/music", json={"playing": False})
     assert client.app.state.everyday.describe() is None
+
+
+def test_sing_mode_reaches_the_prompt(client):
+    client.post("/api/music", json={"playing": True, "title": "Cozy Rain", "source": "station", "bpm": 64,
+                                    "humming": True, "singing": True})
+    text = client.app.state.everyday.describe()
+    assert "singing along" in text and "never words from real songs" in text
+    # a song file from Tally's PC: never claims to sing its lyrics
+    client.post("/api/music", json={"playing": True, "title": "x", "source": "file", "singing": True})
+    assert "singing along" not in client.app.state.everyday.describe()
+    client.post("/api/music", json={"playing": False})

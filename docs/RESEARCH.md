@@ -151,6 +151,20 @@ Sprint 4.
   (mock provider): pair from the QR link, send, history after reload. NOT tested on a real
   phone, on Windows Firewall, or over Tailscale.
 
+## 2026-12-13: Discord voice calls
+- npm registry: discord.js 14.28.1, @discordjs/voice 0.19.2 (node >=22.12; depends on
+  @snazzah/davey for DAVE E2EE, prebuilt for win32-x64), prism-media 1.3.5 (peer opusscript ^0.0.8,
+  so opusscript is pinned to 0.0.8, pure JS: no build tools on Windows). generateDependencyReport():
+  native aes-256-gcm, davey 0.1.12, opusscript 0.0.8.
+- @discordjs/voice README: audio receive works but "is not documented by Discord so stable support is
+  not guaranteed". d.ts: daveEncryption defaults to true; receiver.subscribe with EndBehaviorType.AfterSilence.
+- Discord requires DAVE for calls since March 1, 2026 (discord.com/blog/bringing-dave-to-all-discord-platforms;
+  May 2026 "every voice and video call is end-to-end encrypted").
+- Discord Developer Policy: no self-bots; don't collect user data without consent -> she announces
+  herself, offers /nami ignore-me and stores no audio.
+- Verified here: Opus encode->decode round trip, raw 48 kHz PCM -> Opus resource without ffmpeg,
+  bot exits cleanly without a token and reports a network error with a fake one. discord.com is
+  blocked from the cloud container, so joining a real call is NOT verified yet.
 ## Electron for the see-through overlay (checked 2026-12-13)
 - npm registry: electron latest 45.7.0, engines node >= 22.12.0. Pinned 45.7.0 in desk-overlay.
 - Docs at tag v45.7.0 (docs/api/browser-window.md, structures/base-window-options.md,

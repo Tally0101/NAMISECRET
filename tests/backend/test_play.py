@@ -326,3 +326,27 @@ def test_play_endpoints(play_client):
     assert c.post("/api/play/watch/heard", json={"text": "hello"}).status_code == 409
     assert c.get("/api/cohost").json()["youtube_ready"] is False
     assert "SECRET" not in c.get("/api/cohost").text
+
+
+def test_auto_clip_keeps_caption_and_can_be_deleted(tmp_path):
+    store = ClipStore(tmp_path / "out", ffmpeg=False)
+    cid = store.begin()
+    store.add_part(cid, 0, b"\x1a\x45\xdf\xa3" + b"\0" * 100)
+    out = store.finish(cid, auto=True, caption="Nami vs Minecraft 💀\x07\n\n#NAMI")
+    assert out["auto"] is True and "_auto" in out["file"]
+    listed = store.list()[0]
+    assert listed["auto"] is True
+    assert listed["caption"] == "Nami vs Minecraft 💀\n\n#NAMI"     # control characters dropped
+    assert sorted(store.delete(out["file"])) == sorted([out["file"], out["file"].rsplit(".", 1)[0] + ".txt"])
+    assert store.list() == []
+    with pytest.raises(ClipError):
+        store.delete("../secret.mp4")
+
+
+def test_manual_clip_has_no_caption_file(tmp_path):
+    store = ClipStore(tmp_path / "out", ffmpeg=False)
+    cid = store.begin()
+    store.add_part(cid, 0, b"\x1a\x45\xdf\xa3" + b"\0" * 100)
+    out = store.finish(cid)
+    assert out["auto"] is False and out["caption"] is None
+    assert not list((tmp_path / "out").glob("*.txt"))

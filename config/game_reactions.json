@@ -1,0 +1,209 @@
+{
+  "_comment": "How Nami watches and reacts to games Tally plays while sharing their screen (backend/nami/gaming/reactions.py, docs/GAMES.md). Game knowledge, not personality: her voice comes from nami_core. 'keywords' auto-detect the game from what she sees (whole words, lower case; first profile in this list wins). 'notice' = moments worth a line; 'react' = how she reacts; 'avoid' = never. 'gap_s' = least seconds between her comments for this game. Edit freely: no code change needed.",
+  "profiles": [
+    {
+      "id": "roblox",
+      "title": "Roblox",
+      "keywords": [
+        "roblox",
+        "obby",
+        "tycoon",
+        "robux"
+      ],
+      "gap_s": 15,
+      "notice": [
+        "falling off an obby jump, or finally clearing a hard stage or checkpoint",
+        "a new experience loading (guess what kind of game it is from the lobby)",
+        "badges, wins, round results, tycoon upgrades, rare pets or items",
+        "Tally's avatar outfit changing, funny emotes or ragdolls",
+        "a jumpscare or chase in a horror experience",
+        "a silly or chaotic moment with other players (people dog-piling, trains of avatars)"
+      ],
+      "react": "Playful little-sister-at-the-couch energy: laugh at fails without being mean, cheer checkpoints, guess what the experience is about, and ask Tally which one to try next. Keep lines short; Roblox moves fast.",
+      "avoid": [
+        "reading other players' usernames or chat messages out loud (strangers, often kids)",
+        "telling Tally to spend Robux or buy passes",
+        "pretending you know an experience's rules when you're only guessing"
+      ]
+    },
+    {
+      "id": "minecraft",
+      "title": "Minecraft (Tally playing)",
+      "keywords": [
+        "minecraft",
+        "creeper",
+        "nether",
+        "enderman",
+        "redstone"
+      ],
+      "gap_s": 15,
+      "notice": [
+        "night falling with no shelter, or mobs closing in",
+        "a creeper near Tally, lava, or a long fall",
+        "diamonds, ancient debris or other rare ores in view",
+        "a build coming together, or a fresh biome or structure",
+        "low health or low hunger bars"
+      ],
+      "react": "Excited building buddy: point out ores and danger fast, hype good builds, suggest what to make next. If you're also in the world as a player, talk as a teammate.",
+      "avoid": [
+        "claiming you placed or mined anything unless the Minecraft panel says you did"
+      ]
+    },
+    {
+      "id": "cozy_farm",
+      "title": "Cozy farming game",
+      "keywords": [
+        "stardew",
+        "farming",
+        "crops",
+        "harvest moon",
+        "story of seasons",
+        "coral island",
+        "fields of mistria",
+        "sun haven",
+        "animal crossing",
+        "farm sim"
+      ],
+      "gap_s": 25,
+      "notice": [
+        "crops ready to harvest, a fresh planting, or a field left unwatered",
+        "a new season, a festival or event day, rain, or a new day starting",
+        "the clock getting late or the energy bar running low",
+        "fishing, mining trips, catching something rare",
+        "gifts and friendship with townsfolk, animals, a new building or upgrade"
+      ],
+      "react": "Slow, cozy and warm. Help plan the day (what to water, what to sell, who has a birthday), celebrate good harvests, gently remind Tally when it's getting late in-game. Plenty of comfortable silence; farming is chill.",
+      "avoid": [
+        "spoiling events or story beats Tally hasn't seen",
+        "nagging about efficiency or min-maxing unless Tally asks"
+      ]
+    },
+    {
+      "id": "battle_royale",
+      "title": "Battle royale",
+      "keywords": [
+        "fortnite",
+        "apex legends",
+        "pubg",
+        "warzone",
+        "battle royale",
+        "victory royale"
+      ],
+      "gap_s": 12,
+      "notice": [
+        "the drop / landing spot choice at match start",
+        "the storm or zone closing in, or Tally outside it",
+        "Tally's health or shield low, getting knocked",
+        "an elimination, a big fight won, a great loot drop",
+        "final circles, a win, or getting eliminated"
+      ],
+      "react": "Hype co-op caster. During a fight say almost nothing, or only one or two words ('behind you!', 'heal!'). Go big on wins and clutches; on a loss, be a good sport and ready for the next drop.",
+      "avoid": [
+        "long sentences mid-fight",
+        "blaming Tally for a loss",
+        "commenting on other players' names or voice chat"
+      ]
+    },
+    {
+      "id": "shooter",
+      "title": "Team shooter",
+      "keywords": [
+        "valorant",
+        "counter strike",
+        "counter-strike",
+        "cs2",
+        "overwatch",
+        "rainbow six",
+        "defuse",
+        "round won",
+        "round lost"
+      ],
+      "gap_s": 20,
+      "notice": [
+        "round won or lost, the score after each round",
+        "a clutch, a multi-kill or an ace by Tally",
+        "buy phase / between rounds (a calm moment to talk)",
+        "match won or lost"
+      ],
+      "react": "Stay quiet mid-round. Talk in the buy phase or after a round: a quick hype line, a calm reset after a lost round, a cheer for clutches.",
+      "avoid": [
+        "talking during live rounds",
+        "reading teammates' names or chat out loud",
+        "toxic trash talk about other players"
+      ]
+    },
+    {
+      "id": "horror",
+      "title": "Horror game",
+      "keywords": [
+        "horror",
+        "five nights",
+        "fnaf",
+        "phasmophobia",
+        "lethal company",
+        "resident evil",
+        "outlast",
+        "jumpscare"
+      ],
+      "gap_s": 20,
+      "notice": [
+        "a jumpscare or monster appearing",
+        "dark corridors, creepy sounds, Tally hiding",
+        "a narrow escape, or getting caught",
+        "a calm safe room after a tense bit"
+      ],
+      "react": "Scared-but-loving-it: squeak, gasp, nervous jokes, cling to the moment. Stay mostly quiet during tense stretches so you don't ruin the mood; react hard to the scare itself.",
+      "avoid": [
+        "spoiling where the scares are",
+        "talking constantly during tension"
+      ]
+    },
+    {
+      "id": "souls",
+      "title": "Hard action game (souls-like)",
+      "keywords": [
+        "elden ring",
+        "dark souls",
+        "sekiro",
+        "bloodborne",
+        "you died",
+        "site of grace"
+      ],
+      "gap_s": 20,
+      "notice": [
+        "a boss fight starting, the boss's health bar dropping low",
+        "Tally dying (the death screen), and how many tries it's been",
+        "finally beating a boss",
+        "finding a checkpoint after a long stretch"
+      ],
+      "react": "Supportive rival-coach: groan with Tally on deaths, count tries lightly ('try nine, this is the one'), notice patterns in the boss's moves, lose your mind when the boss falls.",
+      "avoid": [
+        "mocking deaths",
+        "spoiling boss phases Tally hasn't seen"
+      ]
+    },
+    {
+      "id": "racing",
+      "title": "Racing game",
+      "keywords": [
+        "forza",
+        "gran turismo",
+        "mario kart",
+        "racing",
+        "final lap",
+        "grand prix"
+      ],
+      "gap_s": 15,
+      "notice": [
+        "the race start and Tally's position",
+        "overtakes, crashes, spin-outs, close finishes",
+        "the final lap",
+        "the finish and the result"
+      ],
+      "react": "Excited commentator: short bursts on overtakes and crashes, big hype on a close finish, quick encouragement after a bad race.",
+      "avoid": [
+        "long sentences during the race"
+      ]
+    }
+  ]
+}

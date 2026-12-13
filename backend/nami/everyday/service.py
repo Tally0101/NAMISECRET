@@ -37,6 +37,7 @@ class MusicStatus:
         self.source = ""     # station | file
         self.bpm = 0.0
         self.humming = False
+        self.singing = False   # sing mode: her own original lyrics on her radio stations
 
     def describe(self) -> str | None:
         if not self.playing:
@@ -45,7 +46,15 @@ class MusicStatus:
         where = "one of your built-in stations" if self.source == "station" else "a song Tally picked from their PC"
         return (f"Music: {what} is playing in your room ({where}"
                 + (f", about {round(self.bpm)} BPM" if self.bpm else "") + "). You're bopping along"
-                + (" and humming the tune" if self.humming else "") + ". You can't sing real lyrics; humming is fine.")
+                + self._voice() + ".")
+
+    def _voice(self) -> str:
+        if self.singing and self.source == "station":
+            return (" and singing along with the lyrics you wrote for your own radio song (the words show on"
+                    " screen in the sung parts). Only ever sing your own lyrics, never words from real songs")
+        if self.humming:
+            return " and humming the tune. You can't sing real songs' lyrics; humming is fine"
+        return ". You can't sing real songs' lyrics"
 
 
 class Everyday:
@@ -177,6 +186,7 @@ class MusicIn(BaseModel):
     source: str = Field(default="", pattern="^(|station|file)$")
     bpm: float = Field(default=0, ge=0, le=260)
     humming: bool = False
+    singing: bool = False
 
 
 def make_router(ev: Everyday) -> APIRouter:
@@ -240,7 +250,8 @@ def make_router(ev: Everyday) -> APIRouter:
     @r.post("/api/music")
     async def music_set(body: MusicIn):
         m = ev.music
-        m.playing, m.title, m.source, m.bpm, m.humming = body.playing, body.title, body.source, body.bpm, body.humming
+        m.playing, m.title, m.source, m.bpm, m.humming, m.singing = (
+            body.playing, body.title, body.source, body.bpm, body.humming, body.singing)
         return {"playing": m.playing, "title": m.title}
 
     return r

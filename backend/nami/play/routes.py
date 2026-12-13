@@ -55,6 +55,8 @@ class BumpIn(BaseModel):
 class ClipFinishIn(BaseModel):
     seconds: float = Field(default=30, ge=3, le=120)
     total_seconds: float | None = Field(default=None, ge=0, le=600)
+    auto: bool = False                      # Nami saved it herself (auto-clips)
+    caption: str | None = Field(default=None, max_length=600)
 
 
 class TriviaIn(BaseModel):
@@ -151,10 +153,10 @@ def register_play(app: FastAPI, d: PlayDeps) -> dict:
     @app.post("/api/clips/{cid}/finish")
     async def clips_finish(cid: str, body: ClipFinishIn):
         try:
-            out = await run_in_threadpool(clips.finish, cid, body.seconds, body.total_seconds)
+            out = await run_in_threadpool(clips.finish, cid, body.seconds, body.total_seconds, body.auto, body.caption)
         except ClipError as e:
             raise clip_error(e) from e
-        new = stats.bump("clips_made")
+        new = [] if body.auto else stats.bump("clips_made")   # trophies count the clips Tally saves
         return {**out, "new": unlocked_view(new)}
 
     @app.get("/api/clips/file/{name}")
@@ -163,6 +165,13 @@ def register_play(app: FastAPI, d: PlayDeps) -> dict:
         if p is None:
             raise HTTPException(404, "no such clip")
         return FileResponse(p)
+
+    @app.delete("/api/clips/file/{name}")
+    async def clips_delete(name: str):
+        try:
+            return {"deleted": await run_in_threadpool(clips.delete, name)}
+        except ClipError as e:
+            raise clip_error(e) from e
 
     @app.post("/api/clips/open-folder")
     async def clips_open():
