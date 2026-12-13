@@ -131,8 +131,14 @@ export class Stage {
   /** The 3D canvas (the clip recorder captures it). */
   get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
 
-  constructor(private host: HTMLElement, opts: { transparent?: boolean } = {}) {
+  /** The mouth shape of the last frame drawn, and when (the desk overlay mirror reads it). */
+  lastMouth: MouthShape = CLOSED;
+  lastMouthAt = 0;
+  private baseCap = 0;
+
+  constructor(private host: HTMLElement, opts: { transparent?: boolean; fps?: number } = {}) {
     this.transparent = !!opts.transparent;
+    this.baseCap = this.frameCap = opts.fps ?? 0;
     if (this.transparent) this.quality = "low";   // bloom/post-processing would paint over the alpha
     this.homeHost = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default", alpha: this.transparent });
@@ -223,7 +229,7 @@ export class Stage {
     this.win.cancelAnimationFrame(this.raf);
     this.win = window;
     this.host = this.homeHost;
-    this.frameCap = 0;
+    this.frameCap = this.baseCap;
     this.host.appendChild(this.renderer.domElement);
     this.ro.observe(this.host);
     if (this.overlayShot && this.overlayShot !== "face") this.setShot(this.overlayShot);
@@ -720,7 +726,10 @@ export class Stage {
       this.sinceFrame = 0;
     }
     const t = this.clock.elapsedTime;
-    const pose = this.director.update(dt, this.mouthOverride ?? this.mouthSource(dt));
+    const mouth = this.mouthOverride ?? this.mouthSource(dt);
+    this.lastMouth = mouth;
+    this.lastMouthAt = performance.now();
+    const pose = this.director.update(dt, mouth);
     const w = this.walker.update(dt);
     const walk = walkPose(w.phase, Math.min(w.speed / 0.5, 1));
     pose.bones = mergeWalk(pose.bones, walk.bones);

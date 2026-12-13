@@ -1,0 +1,14 @@
+{
+  "name": "nami-desk-overlay",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nami see-through on top of your game: a transparent, always-on-top, click-through window showing the /desk page of the NAMI backend.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test layout.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}
