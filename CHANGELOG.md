@@ -10,6 +10,34 @@
   She announces that she's an AI and listening; anyone can use `/nami ignore-me`. No audio is
   saved. Guide: docs/DISCORD.md.
 
+### Added (Nami on the game, see-through)
+- 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
+  right on top of your game, in a screen corner, and clicks go straight through her to the
+  game. It's a small transparent, always-on-top window (desk-overlay/, Electron) that NAMI
+  starts for you; the first time it downloads the overlay app (about 100 MB). She copies what
+  Nami does in the app: lip sync while she talks, listening/thinking, moods, gestures and a
+  speech bubble with her lines; the app keeps her voice. Ctrl+Alt+N turns move mode on (drag
+  her, then Ctrl+Alt+N again), Ctrl+Alt+H hides her. Right-click the NAMI tray icon for corner,
+  size (S/M/L), head-and-shoulders or full body, speech bubble on/off, and quit. Draws at most
+  30 frames a second. Exclusive-fullscreen games hide it: use borderless or windowed mode.
+  "Little window" is the picture-in-picture overlay from before.
+
+### Fixed (after merging all 20 features)
+- The bottom toolbar (16 buttons now) no longer runs off both sides of windows narrower than
+  about 970 px, which hid 📷/🖥 and ⚙. It shrinks the buttons a little and wraps to a second row.
+- Nami's arm no longer glows white when she stands next to the bedside lamp (the window spot).
+  Room point lights now dim as she gets close to them (avatar/lightFade.ts), so a lamp 30 cm away
+  can light her softly but never blow her out. Works in every room (lamp, CRT, campfire, café).
+- The M (mute) hotkey no longer fires while typing in a text box during a call (for example the
+  companion's "how they talk" box); before, only one-line inputs were ignored.
+- Imported VRM 0.x companions (for example a Miku model) stood with their arms raised over their
+  head, because every pose was mirrored for them. Poses now flip X/Z rotations for VRM 0.x models.
+
+### Fixed (study buddy)
+- During focus Nami now sits still and leans in over her desk: head turns and tilts are damped,
+  the music bop is down to a tiny nod, and no side-to-side sway while seated. Leaning forward
+  keeps her hair off the gaming chair's back (it was clipping through it).
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

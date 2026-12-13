@@ -165,3 +165,13 @@ Sprint 4.
 - Verified here: Opus encode->decode round trip, raw 48 kHz PCM -> Opus resource without ffmpeg,
   bot exits cleanly without a token and reports a network error with a fake one. discord.com is
   blocked from the cloud container, so joining a real call is NOT verified yet.
+## Electron for the see-through overlay (checked 2026-12-13)
+- npm registry: electron latest 45.7.0, engines node >= 22.12.0. Pinned 45.7.0 in desk-overlay.
+- Docs at tag v45.7.0 (docs/api/browser-window.md, structures/base-window-options.md,
+  tutorial/custom-window-styles.md): `transparent`, `backgroundColor` "#00000000",
+  `setAlwaysOnTop(flag, level)`, `setIgnoreMouseEvents(ignore[, options])`, `focusable: false`
+  implies skipTaskbar on Windows, and "transparent windows are not resizable".
+- Electron 45's package downloads its binary on first run (index.js -> install.js), not in
+  postinstall; the launcher runs install.js itself during "installing".
+- Tried here: the window under Xvfb (swiftshader) loads /desk, connects to the mirror stream,
+  and capturePage() has alpha 0 around her. Not tried on Windows over a real game yet.

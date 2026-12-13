@@ -17,6 +17,7 @@ import { DiscordPanel } from "./DiscordPanel";
 import { companionAvatarUrl, companionsApi, type Companion } from "../lib/companions";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
+import { DeskButton } from "../desk/DeskButton";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
@@ -99,7 +100,8 @@ export function App() {
   // hotkeys: M mute, Esc interrupt, Ctrl+Shift+D debug
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      const t = e.target as HTMLElement | null;   // typing anywhere (chat, companion persona, reminders): no hotkeys
+      if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
       if (e.key === "Escape") nami.interrupt();
       else if (e.key.toLowerCase() === "m" && inCall) nami.setMuted(!nami.muted);
       else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "d") setShowDebug((v) => !v);
@@ -245,8 +247,7 @@ export function App() {
           title="Play together: Minecraft with Nami, or let her play a console game while you watch"
           onClick={() => (nami.game === "console" || nami.game === "minecraft" ? nami.closeGame()
             : nami.setGame(mcPlaying || !gameView ? "minecraft" : "console"))}>🕹</button>
-        <button className={`round-btn ${overlay ? "active" : ""}`} onClick={() => void openOverlay()}
-          title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
+        <DeskButton stage={stage} lines={nami.lines} caption={nami.caption} pipOpen={!!overlay} onPip={() => void openOverlay()} />
         <span className="sep" />
         <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
           onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>
