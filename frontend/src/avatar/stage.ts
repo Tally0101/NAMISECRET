@@ -862,13 +862,16 @@ export class Stage {
   /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
   private holidayDecor: THREE.Group | null = null;
   private decorKinds: string[] = [];
-  setDecorations(kinds: string[]) {
-    const key = kinds.join(",");
-    if (this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
+  private storyProps: string[] = [];
+  /** Holiday decorations plus the things she added herself (story events: guitar, easel...). */
+  setDecorations(kinds: string[], storyProps: string[] = this.storyProps) {
+    const key = kinds.join(",") + "|" + storyProps.join(",");
+    if (this.holidayDecor && key === this.decorKinds.join(",") + "|" + this.storyProps.join(",") && this.holidayDecor.userData.room === this.roomName) return;
     this.decorKinds = [...kinds];
+    this.storyProps = [...storyProps];
     if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
-    if (!kinds.length) return;
-    this.holidayDecor = buildDecorations(kinds, this.roomName);
+    if (!kinds.length && !storyProps.length) return;
+    this.holidayDecor = buildDecorations(kinds, this.roomName, storyProps);
     this.holidayDecor.userData.room = this.roomName;
     this.scene.add(this.holidayDecor);
   }
@@ -919,7 +922,7 @@ export class Stage {
     fog.color.set(next.fog?.color ?? 0x1a0f2e);
     fog.near = next.fog?.near ?? 4.5;
     fog.far = next.fog?.far ?? 9;
-    if (this.decorKinds.length) this.setDecorations(this.decorKinds);
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps);
     this.applyQuality();
     return true;
   }

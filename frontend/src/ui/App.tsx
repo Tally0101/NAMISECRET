@@ -257,7 +257,7 @@ export function App() {
         <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title="Mini-games, clips, watch party, stream co-host and trophies">✨</button>
         <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
           title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
-          {life.life?.mood.emoji ?? "📔"}</button>
+          {life.life?.mood.emoji ?? "📔"}{life.life?.story?.news.length ? <i className="news-dot" title="Nami has news" /> : null}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
         <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title="Companions: make your own character">👤</button>

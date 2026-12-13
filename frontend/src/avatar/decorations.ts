@@ -5,6 +5,7 @@
  * dozen low-segment meshes, shared materials, no shadows, no lights.
  */
 import * as THREE from "three";
+import { buildStoryProps } from "./storyProps";
 
 export const DECOR_KINDS = ["birthday", "halloween", "christmas", "new_year", "valentine"] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
@@ -152,7 +153,7 @@ function confetti(l: Layout): THREE.Group {
 }
 
 /** Build the props for today's decorations. Returns an empty group for nothing. */
-export function buildDecorations(kinds: string[], room: string): THREE.Group {
+export function buildDecorations(kinds: string[], room: string, storyProps: string[] = []): THREE.Group {
   const root = new THREE.Group();
   root.name = "decorations";
   const l = room === "neon" ? NEON : COMPACT;
@@ -182,6 +183,7 @@ export function buildDecorations(kinds: string[], room: string): THREE.Group {
         break;
     }
   }
+  if (storyProps.length) root.add(buildStoryProps(storyProps, room));   // things she added (story events)
   return root;
 }
 
@@ -192,6 +194,7 @@ export function animateDecorations(root: THREE.Object3D | null, t: number): void
     const u = o.userData;
     if (u.bob !== undefined) o.position.y = u.baseY + Math.sin(t * 1.1 + u.bob) * 0.025;
     if (u.flicker !== undefined) o.scale.setScalar(0.85 + 0.25 * Math.abs(Math.sin(t * 9 + u.flicker * 2)));
+    if (u.sway !== undefined) o.rotation.x = Math.sin(t * 0.8 + u.sway) * 0.15;
     if (u.twinkle !== undefined) o.visible = Math.sin(t * 1.7 + u.twinkle * 1.9) > -0.85;
   });
 }

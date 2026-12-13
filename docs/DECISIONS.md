@@ -339,3 +339,13 @@ src/play/games (no names, art or mechanics lifted from an existing game), runs i
 and follows the no-punishment rule: crops wait when dry, never die.
 Consequences: new games are a JSON edit. Detection depends on the vision model naming the game;
 loose keywords were left out to avoid false matches. Profiles shape talk only, never input.
+
+## ADR-030: Story events are paced by days the app is open, from a fixed catalogue (2026-12-13)
+`life/story.py` picks at most one event per open day once `gap_days` (2-4, seeded) have passed,
+from `nami_core/story.json`, filtered by month and friendship level. The model never chooses
+events; it only hears about them in the prompt. Pacing counts calendar days but only acts when
+NAMI is opened, so being away gives one fresh surprise on return instead of a backlog or a
+"you missed it" list (fairness rules: no FOMO, guilt or streaks). Seasonal events count once per
+June-to-May "story year" so a winter crossing New Year happens once. Props are a closed set
+drawn by the frontend; Tally can hide any of them (`data/life.json` → story.hidden).
+Rejected: real-time timed events (pressure), letting the model invent events (unbounded).

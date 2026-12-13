@@ -66,6 +66,18 @@
 - During focus Nami now sits still and leans in over her desk: head turns and tilts are damped,
   the music bop is down to a tiny nod, and no side-to-side sway while seated. Leaning forward
   keeps her hair off the gaming chair's back (it was clipping through it).
+### Added (story events)
+- Small surprises in Nami's life every few days (`nami_core/story.json`, `backend/nami/life/story.py`):
+  new hobbies (guitar, painting, stargazing, origami, knitting, succulents), redecorating
+  (a retro poster, paper lanterns) and seasonal moments (first snow, spring clean, summer
+  fireworks, autumn leaves). A hobby takes over part of her daily routine while it's new,
+  she brings news up once in conversation, and later it's just something she knows.
+- Her new things appear in her room (`frontend/src/avatar/storyProps.ts`, low-poly, no lights)
+  and can be put away from Life panel → Nami's news. A pink dot on the 😊 button means news.
+- Fair by design: only happens while NAMI is open (time away never piles up or "misses"
+  anything), nothing expires, no timers or streaks, never bought; telescope and lanterns wait
+  for friendship level 2/3 (earned only). `/api/life` has `story`; `/api/life/story/seen`,
+  `/api/life/story/prop`.
 
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
