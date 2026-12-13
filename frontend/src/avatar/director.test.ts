@@ -132,3 +132,20 @@ describe("speechMouth", () => {
     expect(run(d, 0.5).mouth.aa).toBeLessThan(0.01);
   });
 });
+
+describe("life moods", () => {
+  const settle = (d: AnimationDirector) => { let p = d.update(0.016, { open: 0, aa: 0, oh: 0, ee: 0 }); for (let i = 0; i < 300; i++) p = d.update(0.016, { open: 0, aa: 0, oh: 0, ee: 0 }); return p; };
+  it("sleepy has heavy lids and a lower head, grumpy pouts, unknown moods are ignored", () => {
+    const base = settle(new AnimationDirector(() => 0.5));
+    const sleepy = new AnimationDirector(() => 0.5); sleepy.setMood("sleepy");
+    const s = settle(sleepy);
+    expect(s.blink).toBeGreaterThan(0.3);
+    expect(s.face.relaxed).toBeGreaterThan(base.face.relaxed + 0.2);
+    const grumpy = new AnimationDirector(() => 0.5); grumpy.setMood("grumpy");
+    const g = settle(grumpy);
+    expect(g.face.angry).toBeGreaterThan(0.15);
+    expect(g.face.happy).toBeLessThan(base.face.happy);
+    const odd = new AnimationDirector(() => 0.5); odd.setMood("evil");
+    expect(odd.mood).toBe("cheerful");
+  });
+});

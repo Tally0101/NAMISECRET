@@ -47,8 +47,8 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share ✅ 2026-12-13, game overlay ✅ 2026-12-13, Minecraft co-op ✅ 2026-12-13, commentary, later a controller) | 🟡 |
 | v3-8 Integration | OpenAI tool calls mapped to store actions (validated, confirmed when they matter), perf pass on the iGPU, end-to-end tests | ⬜ |
 
-Plan doc features 19-20 (2026-12-13): **character creator** ✅ (👤, ADR-019) and **phone
-companion v1** ✅ (📱 home-network page with pairing, ADR-020, docs/PHONE.md). Next for the
+Plan doc features 19-20 (2026-12-13): **character creator** ✅ (👤, ADR-020) and **phone
+companion v1** ✅ (📱 home-network page with pairing, ADR-021, docs/PHONE.md). Next for the
 phone: push notifications and reminders, voice notes, a native Tauri mobile build and a relay
 for use away from home. Next for the creator: Steam Workshop sharing, preset characters,
 per-companion memories (today all companions share the same memories of you).
@@ -86,6 +86,9 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - M-5 (P2) Personality editor UI with validation + version bump.
 - M-6 (P2) Evaluate Letta vs in-house design (ADR-009).
 - M-7 (P2) Character state UI + "reset mood"; state influences voice style.
+  Done 2026-12-13 (life features 6-10): named moods on her face/body + Life panel. Still open:
+  mood -> voice style (Piper speed/ElevenLabs settings), lying-down sleep pose, outfit swaps
+  for holidays (needs the wardrobe), illustrated diary entries, a "set_birthday" chat action.
 
 ## Sprint 4 — Character expression
 - A-1 (P1) Custom Nami VRM (VRoid Studio / commission): Y2K gamer-girl look.

@@ -193,7 +193,17 @@ A test fails if personal markers appear in tracked core files.
 - Joining: Open to LAN requires Microsoft auth, so the recommended path is a private offline-mode
   server bound to 127.0.0.1 (scripts/minecraft-server.ps1) or the OfflineLAN Fabric mod.
 
-## ADR-019: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
+## ADR-019: Her life is a backend service fed by app events; the model never sets it (2026-12-13)
+Moods, routine, diary, friendship and events live in `backend/nami/life/`. The model can't
+change any of them: moods come from the bounded state (`CharacterState.nudge`, capped per
+step, fades to baseline) and app-reported events (game results, turns, the clock); friendship
+points only go up with a daily cap; diary doodles come from a closed emoji set; decorations
+are a closed set of kinds. Everything reaches the prompt through `SceneStatus.life` (one
+hook), and the frontend only reads `/api/life`. Data stays local: `data/life.json` and two
+tables in `nami.sqlite3` (`journal`, `bond_log`). Rejected: letting the model rate the
+relationship or pick moods (manipulable, and against the fairness rules in the plan doc).
+
+## ADR-020: Custom companions reuse nami_core behaviour with locked ground rules (2026-12-13)
 Players make companions in 👤: a JSON profile (name, pronouns, one-line description,
 six closed-set sliders, interests, how they talk, relationship, reply voice, call voice, VRM).
 The prompt is built from a generated Identity block, the *behaviour* sections of the composed
@@ -204,7 +214,7 @@ edited by the creator. VRM licences are read from the GLB JSON chunk; author-onl
 an explicit confirmation; exports never include the model file. Rejected: free-form system
 prompts per companion (would let players remove safety rules).
 
-## ADR-020: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
+## ADR-021: Phone page = separate opt-in LAN server with pairing tokens (2026-12-13)
 The phone gets its own tiny FastAPI app on 0.0.0.0:8766, started inside the backend's event
 loop only after the player ticks the box, so the main API never leaves 127.0.0.1. Private-range
 allow-list, 6-digit one-use pairing codes, hashed 256-bit device tokens, rate limits, no CORS,
