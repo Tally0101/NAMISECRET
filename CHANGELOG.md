@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+### Added (auto-clips)
+- ✨ Auto-clips: while the clip buffer is on, Nami saves funny or hype moments herself. A local
+  "hype meter" adds up laughing, hype words, shouting, game moments (Neon Rally, Minecraft deaths,
+  diamonds, creepers) and her own big reactions; she waits 4 s for the punchline, then saves the
+  last 30 s as `NAMI_<time>_auto.mp4` with a caption + hashtags `.txt` ready to post. Clips tab:
+  on/off, how often (low/normal/high), copy caption, delete. Cooldown 1-3 min, max 8 an hour.
+  `DELETE /api/clips/file/{name}`. Minecraft events and all rally moments now reach the play bus.
+
+### Added (personality types)
+- 👤 Companions can have an anime personality type: deredere, tsundere, kuudere, dandere,
+  yandere (playful), himedere, oujidere, kamidere or bakadere. Picking one sets the sliders to
+  a matching preset (you can still tweak them) and gives the companion that type's style.
+  The safety rules still apply: yandere is a comedy bit (mock-jealousy of game characters,
+  dramatic gasps) with no real threats, control, guilt or jealousy of real people, and it
+  drops the act if you're upset.
+
+### Added (sing mode)
+- 🎤 Sing mode for Nami's radio: in the ⏰ drawer's music tab, "on the radio she" now has
+  three choices: just dances, hums (as before) or 🎤 sings. In sing mode she sings her own
+  original lyrics (two verses per station, written for NAMI, so no licence is needed) in every
+  other part of the song. The vocal line is made from the words: one lyric line per two bars,
+  pitches from the station's scale with chord tones on strong beats, last word held with
+  vibrato. Her voice is a small formant synth (vowels, s/t/m/l consonants, breath, slides
+  between notes), so it sounds like a cute vocal synth, not a recorded singer. The line she's
+  singing shows at the bottom of the screen, karaoke style, and her mouth shapes each vowel.
+  She knows she's singing (prompt line) and is told never to sing real songs' words. Song
+  files from your PC stay instrumental. The choice is remembered.
+
+### Added (more games)
+- 🎮 Game reaction profiles for screen watching: Roblox, Minecraft, cozy farming games
+  (Stardew-style), battle royales, team shooters, horror, souls-likes and racing. She recognises
+  the game from the screen (or you pick it in the new 🎮 menu by the watching pill) and reacts the
+  way that game deserves: what to notice, how chatty to be, and what never to do (like reading
+  strangers' names or chat aloud). Profiles live in config/game_reactions.json.
+- 🌱 Moonpatch Garden (✨ → Games): an original little farming game you grow together. Real-time
+  crops, rainy days, Nami waters for you once a day, petals unlock seeds and plots, sparkly crops.
+  Dry crops wait; nothing dies. New trophy: Green Thumb.
+
+### Added (Discord voice calls)
+- 🎧 Discord: Nami joins your Discord voice calls with friends as her own bot. Make a bot in the
+  Discord Developer Portal, put its token in `.env` as DISCORD_BOT_TOKEN, then bring her online
+  and press "join my call" (or `/nami join`). She answers when someone says her name, speaks with
+  your Piper voice, and leaves when asked ("Nami, leave" / `/nami leave`) or when everyone's gone.
+  She announces that she's an AI and listening; anyone can use `/nami ignore-me`. No audio is
+  saved. Guide: docs/DISCORD.md.
+
+### Fixed
+- Holiday decorations (Christmas tree, pumpkins, balloons, cake) no longer stand in Nami's way: they pick a floor spot clear of her standing spots, seats, walk paths, the webcam's view of her and Tally's own furniture. The neon bedroom has no such spot, so the tree becomes a mini tree on the windowsill.
+
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
   right on top of your game, in a screen corner, and clicks go straight through her to the
@@ -29,6 +78,18 @@
 - During focus Nami now sits still and leans in over her desk: head turns and tilts are damped,
   the music bop is down to a tiny nod, and no side-to-side sway while seated. Leaning forward
   keeps her hair off the gaming chair's back (it was clipping through it).
+### Added (story events)
+- Small surprises in Nami's life every few days (`nami_core/story.json`, `backend/nami/life/story.py`):
+  new hobbies (guitar, painting, stargazing, origami, knitting, succulents), redecorating
+  (a retro poster, paper lanterns) and seasonal moments (first snow, spring clean, summer
+  fireworks, autumn leaves). A hobby takes over part of her daily routine while it's new,
+  she brings news up once in conversation, and later it's just something she knows.
+- Her new things appear in her room (`frontend/src/avatar/storyProps.ts`, low-poly, no lights)
+  and can be put away from Life panel → Nami's news. A pink dot on the 😊 button means news.
+- Fair by design: only happens while NAMI is open (time away never piles up or "misses"
+  anything), nothing expires, no timers or streaks, never bought; telescope and lanterns wait
+  for friendship level 2/3 (earned only). `/api/life` has `story`; `/api/life/story/seen`,
+  `/api/life/story/prop`.
 
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,

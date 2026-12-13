@@ -32,7 +32,7 @@ export function useLife(stage: React.RefObject<Stage | null>, busy: boolean, act
     const st = stage.current;
     if (!s || !st) return;
     st.director.setMood(s.mood.id);
-    st.setDecorations(s.decor);
+    st.setDecorations(s.decor, s.story?.props ?? []);
     // routine: only after a quiet spell, and only once per time block (she won't fight you if you move her)
     const key = `${s.routine.start}-${s.routine.activity}-${st.currentRoom}`;
     if (busy || moving.current || Date.now() - lastActive.current < IDLE_BEFORE_ROUTINE_MS || key === lastBlock.current) return;

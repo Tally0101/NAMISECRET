@@ -2,13 +2,23 @@
  * Music in Nami's room: the built-in stations (composed live by stations.ts,
  * played by the small synths below) or a song file Tally picks from their PC
  * (played locally, never uploaded). Gives the avatar a beat clock to dance to
- * and a hum level for her mouth when she hums along.
+ * and a hum level for her mouth when she hums along. In sing mode she sings
+ * her own lyrics (lyrics.ts) with a small formant voice synth.
  *
  * Light on purpose (a few oscillators at a time, no samples, no reverb
  * convolver) so it runs next to the 3D view on integrated graphics.
  */
 import { BeatTracker } from "./beat";
 import { composeBar, midiToHz, type NoteEvent, type Station } from "./stations";
+import { FORMANTS, lineAt, mouthFor, vocalBar, type Syllable, type VocalNote } from "./lyrics";
+
+/** What Nami does with her voice while a station plays. */
+export type VocalMode = "off" | "hum" | "sing";
+
+/** The lyric line she's singing right now (for the on-screen words). */
+export interface LyricNow { words: Syllable[]; index: number; line: number }
+
+interface Sung { on: number; off: number; v: VocalNote; words: Syllable[] }
 
 export interface NowPlaying { title: string; source: "station" | "file"; bpm: number; stationId?: string }
 
@@ -30,6 +40,9 @@ export class MusicPlayer {
   private nextStep = 0;        // absolute 16th-note counter
   private nextTime = 0;
   private humNotes: { on: number; off: number }[] = [];
+  private sung: Sung[] = [];
+  private lastVoxEnd = 0;
+  private lastVoxHz = 0;
   private audio: HTMLAudioElement | null = null;
   private fileSrc: MediaElementAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -37,7 +50,8 @@ export class MusicPlayer {
   private tracker: BeatTracker | null = null;
   private fileUrl: string | null = null;
   now: NowPlaying | null = null;
-  humming = true;
+  vocal: VocalMode = "hum";
+  get humming() { return this.vocal !== "off"; }
   volume = 0.6;
   onEnded: () => void = () => {};
 
@@ -121,6 +135,7 @@ export class MusicPlayer {
     this.texture?.stop();
     this.texture = null;
     this.humNotes = [];
+    this.sung = [];
     if (this.audio) { this.audio.onended = null; this.audio.pause(); this.audio.src = ""; }
     this.audio = null;
     this.fileSrc?.disconnect();
@@ -179,6 +194,37 @@ export class MusicPlayer {
     return this.humNotes.some((h) => t >= h.on && t <= h.off) ? 1 : 0;
   }
 
+  /** Sing mode: the mouth shape for the syllable she's on (null = not singing right now). */
+  singMouth() {
+    const n = this.current();
+    if (!n) return null;
+    const t = this.ctx!.currentTime;
+    // close a little at the very start (consonant) and let the held note relax
+    const into = (t - n.on) / Math.max(0.05, n.off - n.on);
+    const level = n.v.syl.onset !== "none" && t - n.on < 0.04 ? 0.35 : into > 0.85 ? 0.7 : 1;
+    return mouthFor(n.v.syl.vowel, level);
+  }
+
+  /** Sing mode: the lyric line she's on and which syllable (null between lines). */
+  lyric(): LyricNow | null {
+    const ctx = this.ctx;
+    if (!ctx || this.vocal !== "sing") return null;
+    const t = ctx.currentTime;
+    this.sung = this.sung.filter((s) => s.off > t - 1.5);
+    const cur = this.current();
+    if (cur) return { words: cur.words, index: cur.v.index, line: cur.v.line };
+    // keep the line up through short gaps between syllables
+    const past = this.sung.filter((s) => s.on <= t && t - s.off < 0.9).pop();
+    return past ? { words: past.words, index: past.v.index, line: past.v.line } : null;
+  }
+
+  private current(): Sung | null {
+    const ctx = this.ctx;
+    if (!ctx || this.vocal !== "sing") return null;
+    const t = ctx.currentTime;
+    return this.sung.find((s) => t >= s.on && t <= s.off) ?? null;
+  }
+
   // ---- station playback --------------------------------------------------------
 
   private schedule() {
@@ -187,14 +233,19 @@ export class MusicPlayer {
     const stepDur = 60 / st.bpm / 4;
     while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
       const bar = Math.floor(this.nextStep / 16), step = this.nextStep % 16;
-      if (step === 0) this.pendingBar = composeBar(st, bar, this.seed);
+      if (step === 0) {
+        this.pendingBar = composeBar(st, bar, this.seed);
+        this.pendingVox = this.vocal === "sing" ? vocalBar(st, bar, this.seed) : [];
+      }
       const swing = step % 2 === 1 ? st.swing * stepDur : 0;
       for (const e of this.pendingBar) if (e.step === step) this.play(e, this.nextTime + swing, stepDur, st);
+      for (const v of this.pendingVox) if (v.step === step) this.sing(v, this.nextTime + swing, v.len * stepDur, st, bar);
       this.nextStep++;
       this.nextTime += stepDur;
     }
   }
   private pendingBar: NoteEvent[] = [];
+  private pendingVox: VocalNote[] = [];
 
   private play(e: NoteEvent, t: number, stepDur: number, st: Station) {
     const ctx = this.ctx!;
@@ -229,11 +280,14 @@ export class MusicPlayer {
       case "keys": this.tone(st.drums === "chip" ? "square" : "triangle", e.note, t, dur, e.vel * 0.22,
                              st.drums === "chip" ? 3000 : 1800, 0.01, true); break;
       case "pad": this.tone("sawtooth", e.note, t, dur, e.vel * 0.12, 1100, 0.4, true, 6); break;
-      case "lead":
-        this.tone(st.leadWave, e.note, t, dur, e.vel * (st.leadWave === "sine" ? 0.35 : 0.16),
+      case "lead": {
+        // while she sings, the lead steps back so the words come through
+        const under = e.hum && this.vocal === "sing" ? 0.35 : 1;
+        this.tone(st.leadWave, e.note, t, dur, under * e.vel * (st.leadWave === "sine" ? 0.35 : 0.16),
                   st.leadWave === "square" ? 2600 : 2000, 0.02, true);
-        if (e.hum && this.humming) this.hum(e.note, t, dur);
+        if (e.hum && this.vocal === "hum") this.hum(e.note, t, dur);
         break;
+      }
     }
   }
 
@@ -275,6 +329,79 @@ export class MusicPlayer {
     lp.connect(g).connect(this.humBus);
     o.start(t); vib.start(t); o.stop(t + dur + 0.4); vib.stop(t + dur + 0.4);
     this.humNotes.push({ on: t, off: t + dur * 0.9 });
+  }
+
+  /**
+   * Nami's singing voice: a buzz (two slightly detuned saws) through three
+   * vowel formants, a breath of noise, a consonant at the start of each
+   * syllable, a little slide from the last note and vibrato on held notes.
+   * It sounds like a cute vocal synth, not a recorded singer.
+   */
+  private sing(v: VocalNote, t: number, dur: number, st: Station, bar: number) {
+    const ctx = this.ctx!;
+    const hz = midiToHz(v.note);
+    const [f1, f2, f3] = FORMANTS[v.syl.vowel];
+    const cons = v.syl.onset === "hiss" ? 0.06 : v.syl.onset === "stop" ? 0.025 : 0;
+    const t0 = t + cons;                       // vowel starts after the consonant
+    const end = t + dur * 0.92;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.linearRampToValueAtTime(0.55, t0 + (v.syl.onset === "nasal" ? 0.05 : 0.03));
+    out.gain.setTargetAtTime(0.4, t0 + 0.08, 0.2);
+    out.gain.setTargetAtTime(0.0001, Math.max(t0 + 0.05, end - 0.04), 0.035);
+    out.connect(this.humBus);
+    if (dur > 0.35) out.connect(this.echo);
+    // source: buzz, sliding in from the previous note when they touch
+    const oscs = [0, 7].map((cents) => {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.detune.value = cents;
+      const from = this.lastVoxHz && t - this.lastVoxEnd < 0.12 ? this.lastVoxHz : hz;
+      o.frequency.setValueAtTime(from, t0);
+      o.frequency.exponentialRampToValueAtTime(hz, t0 + 0.045);
+      return o;
+    });
+    // delayed vibrato on held notes
+    const vib = ctx.createOscillator(); vib.frequency.value = 5.6;
+    const vibAmt = ctx.createGain();
+    vibAmt.gain.setValueAtTime(0, t0);
+    if (dur > 0.3) vibAmt.gain.linearRampToValueAtTime(hz * 0.014, t0 + Math.min(0.5, dur * 0.6));
+    vib.connect(vibAmt);
+    const mix = ctx.createGain(); mix.gain.value = 0.5;
+    for (const o of oscs) { vibAmt.connect(o.frequency); o.connect(mix); }
+    // vowel: three formant bands; a glide ("l", "w", "r") slides F2 in
+    const vowel = ctx.createGain();
+    ([[f1, 1, 7], [f2, 0.45, 10], [f3, 0.18, 12]] as const).forEach(([f, g, q], i) => {
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = q;
+      if (i === 1 && v.syl.onset === "glide") {
+        bp.frequency.setValueAtTime(f * 0.6, t0);
+        bp.frequency.exponentialRampToValueAtTime(f, t0 + 0.08);
+      } else bp.frequency.value = f;
+      const gg = ctx.createGain(); gg.gain.value = g;
+      mix.connect(bp).connect(gg).connect(vowel);
+    });
+    // "m"/"n": start muffled and open up
+    const lip = ctx.createBiquadFilter(); lip.type = "lowpass";
+    lip.frequency.setValueAtTime(v.syl.onset === "nasal" ? 450 : 5000, t0);
+    if (v.syl.onset === "nasal") lip.frequency.exponentialRampToValueAtTime(5000, t0 + 0.07);
+    vowel.connect(lip).connect(out);
+    // breath + consonant noise
+    const n = ctx.createBufferSource(); n.buffer = this.noise;
+    const nf = ctx.createBiquadFilter(); nf.type = "highpass"; nf.frequency.value = v.syl.onset === "hiss" ? 4500 : 3000;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    if (cons) {
+      ng.gain.linearRampToValueAtTime(v.syl.onset === "hiss" ? 0.12 : 0.18, t + 0.008);
+      ng.gain.exponentialRampToValueAtTime(0.004, t0);
+    }
+    ng.gain.setValueAtTime(0.004, t0 + 0.01);     // a little air under the voice
+    ng.gain.setTargetAtTime(0.0001, end, 0.03);
+    n.connect(nf).connect(ng).connect(this.humBus);
+    const stopAt = end + 0.3;
+    for (const o of oscs) { o.start(t0); o.stop(stopAt); }
+    vib.start(t0); vib.stop(stopAt);
+    n.start(t, Math.random() * 1.5); n.stop(stopAt);
+    this.lastVoxEnd = end; this.lastVoxHz = hz;
+    this.sung.push({ on: t, off: end, v, words: lineAt(st, bar) ?? [v.syl] });
   }
 
   private startTexture(kind: Station["texture"]) {

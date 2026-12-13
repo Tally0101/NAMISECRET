@@ -37,6 +37,6 @@ export const everydayApi = {
   setFocus: (f: { phase: string; ends_at?: number | null; task?: string; nudge?: boolean; round?: number;
                   rounds?: number; completed_minutes?: number }) =>
     req<{ stats: FocusStats }>("/api/focus", "POST", f),
-  music: (m: { playing: boolean; title?: string; source?: string; bpm?: number; humming?: boolean }) =>
+  music: (m: { playing: boolean; title?: string; source?: string; bpm?: number; humming?: boolean; singing?: boolean }) =>
     req("/api/music", "POST", m),
 };
