@@ -34,7 +34,8 @@ class MockProvider:
         last = messages[-1].content if messages else ""
         action = _offline_action(last)
         if action is not None:
-            text = ("ok ok, come on, I'll show you around!" if action.type is ActionType.tour
+            text = ("ooh yes, Neon Rally, you're going DOWN" if action.type is ActionType.play
+                    else "ok ok, come on, I'll show you around!" if action.type is ActionType.tour
                     else f"brb, heading to the {action.target}" if action.type is ActionType.walk_to
                     else "one sec, moving the webcam")
             return ChatResult(text=text, expression=ExpressionEvent(emotion=Emotion.excited, gesture=Gesture.none,
@@ -57,6 +58,8 @@ class MockProvider:
 def _offline_action(text: str) -> SceneAction | None:
     """Offline mode can't think, but it can still show the room when asked."""
     t = text.lower()
+    if re.search(r"\b(play|game|rally|pong|1v1)\b", t) and not re.search(r"\b(show|walk|go to)\b", t):
+        return SceneAction(type=ActionType.play, target="rally")
     if re.search(r"\b(show me|tour|look around|show (me )?(your|the) room)\b", t):
         return SceneAction(type=ActionType.tour)
     m = re.search(r"\b(go|walk|move)\b.*\b(" + "|".join(p.value for p in Place) + r")\b", t)

@@ -166,3 +166,30 @@ label { display: block; font-size: 13px; color: var(--muted); }
 .spend .st.warning { background: rgba(255, 210, 110, 0.35); }
 .spend .st.blocked { background: rgba(255, 90, 110, 0.45); }
 .hint.error { color: #ff8fa3; }
+
+/* ---- Neon Rally (games/RallyGame.tsx) ---- */
+.game-panel {
+  position: absolute; left: 16px; top: 64px; width: min(60vw, 820px, (100vh - 230px) * 1.6 + 2px); z-index: 5;
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 18px; backdrop-filter: blur(12px);
+  box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 30px rgba(255,79,216,.15); overflow: hidden;
+}
+.game-panel header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--edge); }
+.game-title { font-weight: 800; letter-spacing: .25em; color: var(--lilac); text-shadow: 0 0 10px rgba(255,79,216,.6); }
+.game-score { flex: 1; text-align: center; font-family: monospace; font-size: 15px; }
+.game-score b { color: #7df9ff; }
+.game-score b.nami { color: #ff8ad8; }
+.game-stage { position: relative; }
+.game-stage canvas { display: block; width: 100%; height: auto; cursor: none; }
+.game-menu {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(10,4,20,.55);
+}
+.game-menu label { width: 180px; text-align: center; }
+.game-result { font-size: 26px; font-weight: 800; color: #fff; text-shadow: 0 0 14px rgba(255,79,216,.8); margin: 0; }
+.game-bubble {
+  position: absolute; right: 18px; top: 14px; max-width: 46%; padding: 8px 12px; border-radius: 14px 14px 4px 14px;
+  background: rgba(255,79,216,.9); color: #fff; font-weight: 600; font-size: 15px; box-shadow: 0 0 18px rgba(255,79,216,.6);
+  animation: bubble-in .18s ease-out;
+}
+@keyframes bubble-in { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (max-width: 760px) { .game-panel { left: 8px; right: 8px; width: auto; } }

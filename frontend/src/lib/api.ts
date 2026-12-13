@@ -88,9 +88,9 @@ export interface ChatReply {
   action?: SceneAction | null;
 }
 
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "none"; target: string }
 export interface SceneReport {
-  location?: string; camera?: string; walking?: boolean;
+  location?: string; camera?: string; walking?: boolean; playing?: string;
   event?: { type: SceneAction["type"]; target: string; ok: boolean; detail: string };
 }
 

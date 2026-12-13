@@ -9,6 +9,8 @@ import { api, ApiError, type SceneAction } from "../lib/api";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
+import type { Reaction } from "../games/banter";
+import type { GameSummary } from "../games/RallyGame";
 import type { RtAction } from "../voice/realtimeEvents";
 
 export interface ChatLine { id: number; role: "user" | "assistant" | "system"; text: string; channel: "voice" | "text" }
@@ -48,6 +50,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const [charState, setCharState] = useState<CharacterState>({});
   const [callStart, setCallStart] = useState<number | null>(null);
   const [devices, setDevices] = useState<{ input?: string; output?: string }>({});
+  const [game, setGame] = useState<string | null>(null);
   const [debug, setDebug] = useState<DebugInfo>({
     provider: "", model: "", memoriesUsed: [], latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0,
     interruptions: 0, expression: null, errors: [], log: [],
@@ -131,6 +134,13 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const runAction = useCallback(async (a: SceneAction) => {
     const s = stage.current;
     if (!s || a.type === "none") return { ok: false, detail: "nothing to do" };
+    if (a.type === "play") { // games open in the UI; she plays through the game's own AI
+      setGame(a.target);
+      s.setShot("face");
+      const res = { ok: true, detail: "Neon Rally is open on screen; waiting for Tally to press start" };
+      api.scene({ event: { type: "play", target: a.target, ok: true, detail: res.detail } }).catch(() => {});
+      return res;
+    }
     logDebug(`action ${a.type} ${a.target}`);
     const res = await s.perform(a).catch((e) => ({ ok: false, detail: String(e) }));
     api.scene({ event: { type: a.type, target: a.target, ok: res.ok, detail: res.detail } }).catch(() => {});
@@ -143,7 +153,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const call = callRef.current;
     const raw: SceneAction = name === "walk_to" ? { type: "walk_to", target: String(args.place ?? "") }
       : name === "camera" ? { type: "camera", target: String(args.target ?? "") }
-      : name === "tour" ? { type: "tour", target: "none" } : { type: "none", target: "none" };
+      : name === "tour" ? { type: "tour", target: "none" }
+      : name === "play_game" ? { type: "play", target: String(args.game ?? "") } : { type: "none", target: "none" };
     const { action } = await api.validateAction(raw).catch(() => ({ action: null }));
     if (!action) { call?.sendToolResult(callId, { ok: false, detail: `can't ${name} ${JSON.stringify(args)}` }); return; }
     if (action.type === "tour") {
@@ -355,7 +366,32 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     } catch (e) { pushError((e as Error).message); }
   }, []);
 
+  // ---- games: Nami reacts to what happens; the backend keeps the live score for her prompt
+  const onGameReact = useCallback((r: Reaction) => {
+    express({ emotion: r.emotion, intensity: r.intensity, gesture: r.gesture, source: "game" });
+    if (r.line && !callRef.current) { // in a call she talks for herself
+      speechRef.current.speak(r.line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+    }
+  }, [express, setPhase]);
+  const onGameScore = useCallback((score: [number, number], difficulty: string) => {
+    const playing = `Neon Rally, first to 7: Tally ${score[0]}, you ${score[1]} (you're on ${difficulty})`;
+    api.scene({ playing }).catch(() => {});
+    callRef.current?.sendSystemNote(`[app] game score: ${playing}`);
+  }, []);
+  const onGameEnd = useCallback((g: GameSummary) => {
+    const detail = g.quit ? `Tally closed the game at Tally ${g.score[0]} - you ${g.score[1]}`
+      : `game over: ${g.winner === "Tally" ? "Tally won" : "you won"} ${Math.max(...g.score)}-${Math.min(...g.score)} (${g.difficulty})`;
+    api.scene({ playing: "", event: { type: "play", target: "rally", ok: true, detail } }).catch(() => {});
+    callRef.current?.sendSystemNote(`[app] ${detail}`);
+    addLine("system", g.quit ? "(game closed)" : `🎮 ${g.winner === "Tally" ? "you won" : "Nami won"} ${g.score[0]}–${g.score[1]} on ${g.difficulty}`, "text");
+  }, [addLine]);
+  const closeGame = useCallback(() => {
+    setGame(null);
+    api.scene({ playing: "" }).catch(() => {});
+  }, []);
+
   return {
+    game, setGame, onGameReact, onGameScore, onGameEnd, closeGame,
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,

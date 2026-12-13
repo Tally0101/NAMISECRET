@@ -3,6 +3,7 @@ import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { useNami } from "./useNami";
+import { RallyGame } from "../games/RallyGame";
 
 type Panel = "chat" | "settings" | "memory" | null;
 
@@ -73,6 +74,9 @@ export function App() {
     catch (e) { setAvatarStatus(`load failed: ${(e as Error).message}`); }
   };
 
+  // keep Nami visible to the right of the game panel
+  useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
+
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const statusText =
     nami.backendError ? "backend offline"
@@ -109,6 +113,9 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      {nami.game === "rally" && (
+        <RallyGame onReact={nami.onGameReact} onScore={nami.onGameScore} onEnd={nami.onGameEnd} onClose={nami.closeGame} />
+      )}
 
       <nav className="controls" aria-label="Call controls">
         {inCall && (
@@ -129,6 +136,8 @@ export function App() {
           >✆</button>
         )}
         <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>
+        <button className={`round-btn ${nami.game ? "active" : ""}`} title="Play Neon Rally with Nami"
+          onClick={() => (nami.game ? nami.closeGame() : (nami.setGame("rally"), stage.current?.setShot("face")))}>🎮</button>
         <span className="sep" />
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>

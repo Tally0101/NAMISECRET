@@ -80,6 +80,27 @@ def test_offline_mode_can_still_give_a_tour(client):
 def test_voice_call_gets_room_tools(client, minter):
     client.post("/api/realtime/session", json={})
     session = minter.calls[0]["session"]
-    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour"}
+    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour", "play_game"}
     assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "bed"}).json()["action"]["target"] == "bed"
     assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "roof"}).json()["action"] is None
+
+
+def test_play_action_validation_and_status():
+    from nami.scene import SceneReport, SceneStatus, validate_action
+
+    assert validate_action({"type": "play", "target": "rally"}).target == "rally"
+    assert validate_action({"type": "play", "target": "chess"}) is None
+    st = SceneStatus(clock=lambda: 100.0)
+    st.report(SceneReport(playing="rally: Tally 3, you 2 (normal)"))
+    assert "playing a game with Tally right now: rally: Tally 3, you 2" in st.describe()
+    st.report(SceneReport(playing="", event={"type": "play", "target": "rally", "ok": True,
+                                               "detail": "game over: Tally won 7-5 (normal)"}))
+    d = st.describe()
+    assert "playing a game" not in d and "Tally won 7-5" in d
+
+
+def test_offline_mode_starts_a_game_and_voice_has_the_tool(client):
+    r = client.post("/api/chat", json={"session_id": "s3", "text": "wanna play a game?"}).json()
+    assert r["action"] == {"type": "play", "target": "rally"}
+    from nami.scene import REALTIME_TOOLS
+    assert any(t["name"] == "play_game" for t in REALTIME_TOOLS)

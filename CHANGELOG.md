@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- Neon Rally, an original paddle-and-ball versus game: Tally vs Nami, first to 7, easy, normal
+  or hard. Nami's side is a local, deterministic policy (`games/rally.ts`, NamiAI) with a
+  reaction delay, aim spread and top speed, so she can really win or lose. It never calls
+  the chat model. She reacts with expressions, gestures and short lines spoken in her reply
+  voice (`games/banter.ts`). The live score and the final result go to `/api/scene`, so her
+  chat and voice replies know them. She can start a game herself (the `play` action, or the
+  `play_game` tool in voice calls), or you can press 🎮. Personality version 2.1.0.
 - Room art pass, laid out like the reference image: the desk, gaming chair, game shelves and
   neon cat are on the left; a wooden cubby with the CRT is in the middle; the bed comes out
   from under the window; posters cover the right wall; and there's a low table with a neon

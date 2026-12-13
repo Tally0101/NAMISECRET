@@ -32,11 +32,19 @@ class Shot(str, Enum):
     follow = "follow"        # follows her as she moves
 
 
+class Game(str, Enum):
+    rally = "rally"        # Neon Rally: original paddle-and-ball versus game, Tally vs Nami
+
+
+GAME_LABELS = {Game.rally: "Neon Rally (a paddle-and-ball versus game on screen)"}
+
+
 class ActionType(str, Enum):
     none = "none"
     walk_to = "walk_to"    # target: a Place
     camera = "camera"      # target: a Shot or a Place (point the webcam at it)
     tour = "tour"          # target: none; walks around showing each spot
+    play = "play"          # target: a Game; opens it with Tally as player 1, you as player 2
 
 
 PLACE_LABELS = {
@@ -47,7 +55,7 @@ PLACE_LABELS = {
     Place.tv: "the CRT and consoles",
     Place.shelves: "the game shelves",
 }
-TARGETS = [p.value for p in Place] + [s.value for s in Shot] + ["none"]
+TARGETS = [p.value for p in Place] + [s.value for s in Shot] + [g.value for g in Game] + ["none"]
 
 
 class SceneAction(BaseModel):
@@ -72,6 +80,8 @@ def validate_action(raw: object) -> SceneAction | None:
         return SceneAction(type=t, target=target)
     if t is ActionType.tour:
         return SceneAction(type=t, target="none")
+    if t is ActionType.play and target in {g.value for g in Game}:
+        return SceneAction(type=t, target=target)
     return None
 
 
@@ -95,6 +105,10 @@ REALTIME_TOOLS: list[dict] = [
      "description": "Aim your webcam: at your face, your full body, the whole room, following you, or at a spot.",
      "parameters": {"type": "object", "properties": {"target": {"type": "string",
                     "enum": [s.value for s in Shot] + [p.value for p in Place]}}, "required": ["target"]}},
+    {"type": "function", "name": "play_game",
+     "description": "Start a game with Tally (you are player 2). Only say it started after the result says ok.",
+     "parameters": {"type": "object", "properties": {"game": {"type": "string", "enum": [g.value for g in Game]}},
+                    "required": ["game"]}},
     {"type": "function", "name": "tour",
      "description": "Walk around the room showing each spot on your webcam, then come back.",
      "parameters": {"type": "object", "properties": {}}},
@@ -112,6 +126,8 @@ class SceneReport(BaseModel):
     location: Place | None = None
     camera: str | None = Field(default=None, max_length=20)
     walking: bool | None = None
+    # game in progress, e.g. "rally: Tally 3, you 2 (normal)"; "" when no game is open
+    playing: str | None = Field(default=None, max_length=80)
     event: SceneEvent | None = None
 
 
@@ -122,6 +138,7 @@ class SceneStatus:
         self.location = Place.center
         self.camera = Shot.face.value
         self.walking = False
+        self.playing = ""
         self.events: deque[tuple[float, SceneEvent]] = deque(maxlen=4)
         self._clock = clock
 
@@ -132,11 +149,14 @@ class SceneStatus:
             self.camera = r.camera
         if r.walking is not None:
             self.walking = r.walking
+        if r.playing is not None:
+            self.playing = r.playing
         if r.event is not None:
             self.events.append((self._clock(), r.event))
 
     def snapshot(self) -> dict:
         return {"location": self.location.value, "camera": self.camera, "walking": self.walking,
+                "playing": self.playing,
                 "events": [e.model_dump() | {"at": t} for t, e in self.events]}
 
     def describe(self) -> str:
@@ -147,6 +167,9 @@ class SceneStatus:
         lines = [f"You are standing at {PLACE_LABELS[self.location]}." +
                  (" You are walking right now." if self.walking else ""),
                  f"Your webcam is {cam}."]
+        if self.playing:
+            lines.append(f"You are playing a game with Tally right now: {self.playing}. "
+                         "The app plays your side; you just react and chat.")
         now = self._clock()
         for t, e in self.events:
             if now - t > 600:

@@ -37,7 +37,7 @@ import { mergeWalk, PLACES, SPOTS, Walker, walkPose, yawToward, type Place } fro
 import { SHOTS, Webcam, type Shot } from "./webcam";
 
 /** A validated room action (see backend/nami/scene.py). */
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "none"; target: string }
 export interface SceneResult { ok: boolean; detail: string }
 export interface SceneUpdate { location?: Place; camera?: Shot; walking?: boolean }
 
@@ -125,8 +125,17 @@ export class Stage {
     else { this.clock.getDelta(); this.loop(); }
   };
 
+  /** Shift the picture sideways (fraction of the width, + = right), e.g. to keep her visible beside a game panel. */
+  private viewShift = 0;
+  setViewShift(fraction: number) {
+    this.viewShift = fraction;
+    this.resize();
+  }
+
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+    if (this.viewShift) this.camera.setViewOffset(w, h, -this.viewShift * w, 0, w, h);
+    else this.camera.clearViewOffset();
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(this.pixelRatio);
     this.composer?.setSize(w, h);
