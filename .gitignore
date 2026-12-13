@@ -25,3 +25,9 @@ frontend/src-tauri/gen/
 Thumbs.db
 .vscode/
 .idea/
+
+# Nami's personal core files: the user's profile, shared memories and history.
+# Never commit or bundle these (see nami_core/README.md). *.example.json are templates.
+nami_core/user_profile.json
+nami_core/shared_memories.json
+nami_core/conversation_history.json

@@ -45,8 +45,9 @@ class Settings(BaseModel):
     realtime_voice: str = "marin"
     realtime_vad: str = "semantic_vad"  # semantic_vad | server_vad
 
-    personality_path: Path = Field(default=REPO_ROOT / "config" / "nami_personality.md")
-    state_defaults_path: Path = Field(default=REPO_ROOT / "config" / "character_state.json")
+    # Nami's character: identity, behavior, profile, memories (see nami_core/README.md)
+    core_dir: Path = Field(default=REPO_ROOT / "nami_core")
+    state_defaults_path: Path = Field(default=REPO_ROOT / "nami_core" / "character_state.json")
     pricing_path: Path = Field(default=REPO_ROOT / "config" / "pricing.json")
     data_dir: Path = Field(default=REPO_ROOT / "data")
     avatars_dir: Path = Field(default=REPO_ROOT / "assets" / "avatars")
@@ -92,6 +93,16 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
     }
+    # Voice defaults come from nami_core/voice_config.json unless .env overrides them.
+    from .personality.core import (
+        read_voice_config,  # local import: avoid a cycle at import time
+    )
+
+    vc = read_voice_config(s.core_dir)
+    for key, value in (("realtime_model", vc.realtime_model), ("realtime_voice", vc.voice),
+                       ("realtime_vad", vc.turn_detection)):
+        if overrides[key] is None and value:
+            overrides[key] = value
     s = s.model_copy(update={k: v for k, v in overrides.items() if v is not None})
     s.data_dir = Path(s.data_dir)
     s.port = int(s.port)

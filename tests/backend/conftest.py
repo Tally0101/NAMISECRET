@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -26,16 +27,34 @@ class FakeMinter:
         return FakeSecret("ek_test_123", 1_900_000_000)
 
 
+SHARED_CORE = ("identity.md", "personality.md", "behavior.md", "dialogue_examples.json",
+               "preferences.json", "character_state.json", "voice_config.json")
+
+
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
+def core_dir(tmp_path: Path) -> Path:
+    """The shipped shared core files plus the *example* personal files, so tests
+    never depend on (or leak) the real user's profile and memories."""
+    d = tmp_path / "nami_core"
+    d.mkdir()
+    src = REPO_ROOT / "nami_core"
+    for name in SHARED_CORE:
+        shutil.copy(src / name, d / name)
+    for name in ("user_profile", "shared_memories"):
+        shutil.copy(src / f"{name}.example.json", d / f"{name}.json")
+    return d
+
+
+@pytest.fixture
+def settings(tmp_path: Path, core_dir: Path) -> Settings:
     return Settings(
         openai_api_key="sk-test-SECRET",
         anthropic_api_key=None,
         chat_provider="mock",
         data_dir=tmp_path / "data",
         frontend_dist=tmp_path / "no-dist",
-        personality_path=REPO_ROOT / "config" / "nami_personality.md",
-        state_defaults_path=REPO_ROOT / "config" / "character_state.json",
+        core_dir=core_dir,
+        state_defaults_path=REPO_ROOT / "nami_core" / "character_state.json",
         pricing_path=REPO_ROOT / "config" / "pricing.json",
     )
 

@@ -5,7 +5,7 @@ from nami.expression import (
 )
 from nami.intelligence.providers.parsing import parse_structured_reply
 
-CFG = StateConfig.load(REPO_ROOT / "config" / "character_state.json")
+CFG = StateConfig.load(REPO_ROOT / "nami_core" / "character_state.json")
 
 
 def test_validate_rejects_unknown_values():

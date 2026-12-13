@@ -1,3 +1,4 @@
+import json
 from nami.config import REPO_ROOT
 from nami.telemetry.costs import CostBook, realtime_usage_from_response_done
 from nami.voice.realtime import build_session_config
@@ -129,3 +130,11 @@ def test_avatar_listing(settings, tmp_path):
                               provider=MockProvider()))
     assert c.get("/api/avatars").json() == {"avatars": ["nami.vrm"], "default": "nami.vrm"}
     assert c.get("/avatars/nami.vrm").content == b"glTF"
+
+
+def test_config_reports_core_without_personal_details(client):
+    data = client.get("/api/config").json()
+    assert data["personality"]["version"] == "2.0.0"
+    assert data["personality"]["user_profile_loaded"] is True
+    assert data["personality"]["shared_memories"] >= 1
+    assert "Sam" not in json.dumps(data)

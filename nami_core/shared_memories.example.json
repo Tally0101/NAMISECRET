@@ -1,0 +1,13 @@
+{
+  "$comment": "Copy to shared_memories.json. Only add memories the user approved.",
+  "memories": [
+    {
+      "id": "m001",
+      "text": "Example: you two argued about the best PS2 horror game.",
+      "category": "inside_joke",
+      "kind": "joke_or_fiction",
+      "source": "user-provided",
+      "confirmed": true
+    }
+  ]
+}

@@ -19,7 +19,7 @@ from .config import Settings, load_settings
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .intelligence.providers import ChatMessage, ChatProvider, ProviderError, make_provider
 from .memory import ConversationStore
-from .personality import build_instructions, load_personality
+from .personality import CoreCache, build_instructions
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
 
@@ -65,7 +65,8 @@ class SessionIn(BaseModel):
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None) -> FastAPI:
     settings = settings or load_settings()
-    personality = load_personality(settings.personality_path)
+    core = CoreCache(settings.core_dir)
+    core.get()  # fail fast at startup if nami_core/ is broken
     state_cfg = StateConfig.load(settings.state_defaults_path)
     state_path = settings.data_dir / "character_state.runtime.json"
     state = CharacterState.load(state_cfg, state_path)
@@ -109,6 +110,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.get("/api/config")
     async def get_config():
         p = holder["provider"]
+        nc = core.get()
         return {
             "chat_provider": p.name,
             "chat_model": p.model,
@@ -116,8 +118,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "realtime_available": settings.realtime_available,
             "realtime_model": settings.realtime_model,
             "realtime_voice": settings.realtime_voice,
-            "personality": {"name": personality.name, "version": personality.version,
-                            "fingerprint": personality.fingerprint},
+            "personality": {"name": nc.personality.name, "version": nc.personality.version,
+                            "fingerprint": nc.personality.fingerprint,
+                            # counts only: personal details never leave the backend
+                            "user_profile_loaded": nc.user is not None,
+                            "shared_memories": len(nc.memories)},
         }
 
     @app.post("/api/config")
@@ -135,7 +140,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def realtime_session(body: SessionIn):
         if not settings.realtime_available:
             raise HTTPException(400, "Voice calls need OPENAI_API_KEY in .env")
-        instructions = build_instructions(personality, mode="voice", mood=state.mood_summary())
+        instructions = build_instructions(core.get().personality, mode="voice", mood=state.mood_summary())
         try:
             s = await realtime.create(instructions)
         except ProviderError as e:
@@ -152,7 +157,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                    for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
         history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
-        instructions = build_instructions(personality, mode="text", mood=state.mood_summary())
+        instructions = build_instructions(core.get().personality, mode="text", mood=state.mood_summary())
         try:
             result = await p.respond(instructions, history)
         except ProviderError as e:
@@ -162,7 +167,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         state.save(state_path)
         store.add(session_id=body.session_id, role="assistant", text=result.text,
                   channel="text", provider=result.provider, model=result.model,
-                  personality_version=personality.version, expression=expr.model_dump())
+                  personality_version=core.get().personality.version, expression=expr.model_dump())
         cost = costs.estimate(UsageReport(
             model=result.model,
             text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
@@ -190,7 +195,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                   channel=body.channel,
                   provider="openai-realtime" if body.channel == "voice" else None,
                   model=settings.realtime_model if body.channel == "voice" else None,
-                  personality_version=personality.version if body.role == "assistant" else None,
+                  personality_version=core.get().personality.version if body.role == "assistant" else None,
                   expression=expr.model_dump() if body.role == "assistant" else None)
         return {"expression": expr.model_dump(), "state": state.snapshot()}
 
@@ -237,7 +242,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.get("/api/memory/export")
     async def export_turns():
-        return JSONResponse({"personality_version": personality.version,
+        return JSONResponse({"personality_version": core.get().personality.version,
                              "turns": store.export()},
                             headers={"Content-Disposition": "attachment; filename=nami-memory.json"})
 

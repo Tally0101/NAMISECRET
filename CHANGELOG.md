@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- `nami_core/`: Nami's canonical character from the Master System Prompt v2.0, split into
+  identity, personality, behavior, examples, preferences, state and voice files. Your profile,
+  shared memories and history are personal files: git-ignored and never bundled. The files
+  reload when they change. Replaces `config/nami_personality.md` (personality 2.0.0).
 - 3D teeth and tongue from Nami's mouth pack, fitted at runtime to the avatar's
   own lip shapes. Lower teeth and tongue move with lip sync; the VRM file is
   untouched. See `assets/mouth/README.md`.

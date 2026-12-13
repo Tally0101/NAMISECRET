@@ -24,7 +24,7 @@ verified and what isn't.
 - Placeholder 3D Nami (built in code) or any VRM model; blinking, breathing,
   eye contact, listening/thinking/speaking body language, emotion → face,
   amplitude lip sync.
-- Nami's personality in `config/nami_personality.md`, independent of the model.
+- Nami's character in `nami_core/` (from the master system prompt v2.0), independent of the model. Your profile and shared memories there are git-ignored.
 - Simulated mood values that shift gradually and drift back to baseline
   (no guilt or dependency mechanics).
 

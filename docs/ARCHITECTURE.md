@@ -20,7 +20,7 @@ window. No microservices, no cloud backend of our own.
 └─────────────┬─────────────────────────────────────────────┼────────────────┘
               │ HTTP JSON (127.0.0.1:8765)                  │ audio + events
 ┌─────────────▼──────── backend (backend/nami, FastAPI) ────┼────────────────┐
-│ personality/   load config/nami_personality.md, compose instructions       │
+│ personality/   load nami_core/ (hot reload), compose instructions          │
 │ expression/    ExpressionEvent schema + validation, character-state engine │
 │ intelligence/  provider adapters: anthropic | openai | mock (text chat)    │
 │ voice/         mint ephemeral OpenAI Realtime sessions (key stays here)    │
@@ -73,7 +73,7 @@ realtime conversation instead, so Nami answers by voice.
 
 ## Key contracts
 
-- **Personality** (`config/nami_personality.md`): Markdown + front matter.
+- **Personality** (`nami_core/`, see its README): Markdown + JSON parts composed into one prompt; personal parts git-ignored. Formerly `config/nami_personality.md`.
   Same text for every provider; only a short output-mode block differs.
   Versioned and fingerprinted; every assistant turn logs the version.
 - **ExpressionEvent** (backend `expression/events.py`, mirrored in
@@ -86,7 +86,7 @@ realtime conversation instead, so Nami answers by voice.
 - **ChatProvider** protocol (`intelligence/providers/base.py`):
   `respond(instructions, messages) -> ChatResult` with text, expression,
   usage and latency. Vendor SDKs are imported only inside adapters.
-- **Character state** (`config/character_state.json`): nine 0–1 values with
+- **Character state** (`nami_core/character_state.json`): nine 0–1 values with
   baseline, caps, `max_step` per turn and a half-life drift to baseline.
 
 ## Avatar engine

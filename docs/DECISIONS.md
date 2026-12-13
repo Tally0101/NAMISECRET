@@ -92,3 +92,18 @@ user-said / inferred / roleplay, confidence, timestamps, source turn ids)
 and relevance retrieval. Start with SQLite + a small embedding index
 (sqlite-vec or in-process) before considering pgvector/Letta; Letta
 (Apache-2.0) remains an option if self-editing memory proves valuable.
+
+## ADR-010: nami_core/ replaces config/nami_personality.md
+
+**Context:** Tally supplied the NAMI Master System Prompt v2.0 as Nami's canonical
+character, and the ChatGPT-migration spec asks for separate identity, personality, behavior,
+examples, preferences, profile, memory, state and voice files, loaded dynamically.
+
+**Decision:** `nami_core/` holds those files. The backend composes them into one prompt,
+checks them with pydantic, and reloads them when they change. The tracked files use a
+`{user_name}` placeholder. The user's profile, shared memories and history are git-ignored
+and left out of the tarball. Shared memories carry provenance (source, kind, confirmed) and
+become the seed for the SQLite memory layer in the migration sprint.
+
+**Consequences:** Swapping models doesn't change who Nami is. The repo stays shareable.
+A test fails if personal markers appear in tracked core files.

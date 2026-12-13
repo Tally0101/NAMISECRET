@@ -8,7 +8,7 @@
 
 ## Rules
 - Never commit secrets. Keys live in `.env` (git-ignored); only `backend/nami/config.py` reads them. No endpoint may return a key — there is a test for this.
-- Nami's identity lives in `config/nami_personality.md`, not in code or provider adapters. Bump its `version` on meaningful edits.
+- Nami's identity lives in `nami_core/` (see its README), not in code or provider adapters. Bump `version` in `nami_core/identity.md` on meaningful edits. `user_profile.json`, `shared_memories.json` and `conversation_history.json` are personal: git-ignored, never bundled, and never sent anywhere except the model prompt.
 - Vendor SDKs are imported only inside `intelligence/providers/*` and `voice/realtime.py`. Add providers via `make_provider()`.
 - Model output reaches the avatar only as a validated `ExpressionEvent` (closed enums). Never execute or eval model output.
 - Emotional state must stay gradual and bounded; no punishment, abandonment, guilt or dependency mechanics.
@@ -20,5 +20,5 @@
 ## Where things are
 - Voice pipeline: `frontend/src/voice/` (WebRTC client + pure event tracker) and `backend/nami/voice/realtime.py` (ephemeral secrets).
 - Avatar: `frontend/src/avatar/` — `director.ts` (behaviour, pure, tested), `stage.ts`, `proceduralAvatar.ts`, `vrmAvatar.ts`, `room.ts`.
-- Character state: `backend/nami/expression/state.py` + `config/character_state.json`.
+- Character state: `backend/nami/expression/state.py` + `nami_core/character_state.json`.
 - Update ROADMAP.md, CHANGELOG.md and docs/DECISIONS.md when behaviour or architecture changes.

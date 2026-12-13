@@ -1,0 +1,12 @@
+{
+  "$comment": "Copy to user_profile.json and fill in. user_profile.json is git-ignored.",
+  "name": "Sam",
+  "full_name": "",
+  "summary": "",
+  "interests": [],
+  "working_style": [],
+  "current_circumstances": [],
+  "guidance": "",
+  "projects": [],
+  "personal_dialogue_examples": []
+}

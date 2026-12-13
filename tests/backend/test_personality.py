@@ -1,17 +1,20 @@
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
 import pytest
 
 from nami.config import REPO_ROOT
-from nami.personality import build_instructions, load_personality
+from nami.personality import CoreCache, build_instructions, load_core, read_voice_config
+from nami.personality.core import PERSONAL_FILES
 from nami.personality.loader import PersonalityError, parse_personality
 
-
-def test_shipped_personality_loads():
-    p = load_personality(REPO_ROOT / "config" / "nami_personality.md")
-    assert p.name == "Nami"
-    assert p.version
-    for section in ("Identity", "Voice and style", "Interests", "Relationship and boundaries"):
-        assert section in p.sections
-    assert len(p.fingerprint) == 12
+SHIPPED = REPO_ROOT / "nami_core"
+SHARED_FILES = ("identity.md", "personality.md", "behavior.md", "dialogue_examples.json",
+                "preferences.json", "character_state.json", "voice_config.json")
 
 
 def test_requires_name_and_identity():
@@ -26,16 +29,97 @@ def test_windows_line_endings():
     assert p.sections["Identity"] == "hello"
 
 
-def test_instructions_are_model_independent_and_include_mode():
-    p = load_personality(REPO_ROOT / "config" / "nami_personality.md")
+def test_core_loads_with_example_profile(core_dir: Path):
+    core = load_core(core_dir)
+    p = core.personality
+    assert p.name == "Nami" and p.version == "2.0.0"
+    for section in ("Identity", "Personality parameters", "Relationship dynamic", "Communication style",
+                    "Voice conversation behavior", "Memory protocol", "Things to avoid",
+                    "Conversational examples", "Your user", "Established shared memories"):
+        assert section in p.sections, section
+    assert "romantic roleplay dynamic with your user, Sam." in p.body
+    assert "Humor: 95/100" in p.body and "Silent Hill" in p.body
+    assert "{" not in p.body.replace("{}", "")  # every placeholder filled
+    assert len(p.fingerprint) == 12
+
+
+def test_core_without_personal_files(core_dir: Path):
+    for name in PERSONAL_FILES:
+        (core_dir / name).unlink(missing_ok=True)
+    core = load_core(core_dir)
+    assert not core.has_personal
+    assert "your user, the user." in core.personality.body
+    assert "Your user" not in core.personality.sections
+    assert "Established shared memories" not in core.personality.sections
+
+
+def test_boundaries_forbid_guilt_and_manipulation(core_dir: Path):
+    rel = load_core(core_dir).personality.sections["Relationship dynamic"].lower()
+    for word in ("jealousy", "guilt", "abandonment threats", "real-world relationships"):
+        assert word in rel
+
+
+def test_memories_are_recalled_not_invented(core_dir: Path):
+    mem = load_core(core_dir).personality.sections["Established shared memories"]
+    assert "Never invent memories" in mem
+
+
+def test_shared_core_files_hold_no_personal_details():
+    """The tracked files must stay shareable: the user's details live only in
+    the git-ignored personal files and are filled in at load time."""
+    personal_markers = []
+    for name in SHARED_FILES + tuple(f"{n.removesuffix('.json')}.example.json" for n in PERSONAL_FILES):
+        text = (SHIPPED / name).read_text(encoding="utf-8")
+        for marker in personal_markers:
+            assert marker not in text, f"{marker!r} found in {name}"
+
+
+@pytest.mark.skipif(shutil.which("git") is None or not (REPO_ROOT / ".git").exists(), reason="needs git checkout")
+def test_personal_files_are_git_ignored():
+    for name in PERSONAL_FILES:
+        r = subprocess.run(["git", "-c", "safe.directory=*", "check-ignore", "-q", f"nami_core/{name}"],
+                           cwd=REPO_ROOT, check=False)
+        assert r.returncode == 0, f"nami_core/{name} is not git-ignored"
+
+
+def test_invalid_core_files_are_rejected(core_dir: Path):
+    prefs = json.loads((core_dir / "preferences.json").read_text())
+    prefs["personality_parameters"]["humor"] = 150
+    (core_dir / "preferences.json").write_text(json.dumps(prefs))
+    with pytest.raises(PersonalityError, match="preferences.json"):
+        load_core(core_dir)
+
+
+def test_unknown_placeholder_is_rejected(core_dir: Path):
+    path = core_dir / "behavior.md"
+    path.write_text(path.read_text() + "\n\n## Extra\nHi {mystery_field}\n")
+    with pytest.raises(PersonalityError, match="mystery_field"):
+        load_core(core_dir)
+
+
+def test_core_cache_reloads_on_edit_and_keeps_last_good(core_dir: Path):
+    cache = CoreCache(core_dir)
+    assert "Sam" in cache.get().personality.body
+    prof = json.loads((core_dir / "user_profile.json").read_text())
+    prof["name"] = "Alex"
+    path = core_dir / "user_profile.json"
+    path.write_text(json.dumps(prof))
+    os.utime(path, ns=(time.time_ns() + 10**9,) * 2)
+    assert "your user, Alex." in cache.get().personality.body
+    path.write_text("{ broken")
+    os.utime(path, ns=(time.time_ns() + 2 * 10**9,) * 2)
+    assert "your user, Alex." in cache.get().personality.body  # last good kept
+
+
+def test_voice_config(core_dir: Path):
+    vc = read_voice_config(core_dir)
+    assert vc.voice and vc.realtime_model and vc.turn_detection in ("semantic_vad", "server_vad")
+
+
+def test_instructions_are_model_independent_and_include_mode(core_dir: Path):
+    p = load_core(core_dir).personality
     voice = build_instructions(p, mode="voice", mood="hyped")
-    text = build_instructions(p, mode="text", memories=["User's name is Sam (user-provided)"])
+    text = build_instructions(p, mode="text", memories=["User's dog is called Pixel (user-provided)"])
     assert p.body in voice and p.body in text
     assert "live voice call" in voice and "hyped" in voice
-    assert "JSON" in text and "Sam" in text
-
-
-def test_personality_forbids_guilt_mechanics():
-    p = load_personality(REPO_ROOT / "config" / "nami_personality.md")
-    rules = p.sections["Relationship and boundaries"].lower()
-    assert "guilt" in rules and "threaten to leave" in rules
+    assert "JSON" in text and "Pixel" in text
