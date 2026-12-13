@@ -150,7 +150,7 @@ export function App() {
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
-          <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} />
+          <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} />
         </Drawer>
       )}
     </div>

@@ -7,6 +7,9 @@ import * as THREE from "three";
 import type { MouthShape } from "../audio/lipsync";
 import { CLOSED } from "../audio/lipsync";
 import { AnimationDirector } from "./director";
+import { CharacterStore } from "../state/characterStore";
+import type { IdleClip } from "./body";
+import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import type { AvatarRig } from "./rig";
 import { buildRoom, type Room } from "./room";
@@ -16,6 +19,8 @@ export interface StageStats { fps: number; pixelRatio: number; avatar: string }
 
 export class Stage {
   readonly director = new AnimationDirector();
+  /** Central character-state manager: every change goes through world.dispatch(). */
+  readonly world = new CharacterStore();
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(32, 1, 0.05, 30);
@@ -47,6 +52,12 @@ export class Stage {
     this.avatar = new ProceduralAvatar();
     this.scene.add(this.avatar.root);
     this.frameCamera();
+
+    // The avatar follows the store: phase drives body language, gestures play on request.
+    this.world.subscribe((w, changed, action) => {
+      if (changed.includes("phase")) this.director.setPhase(w.phase);
+      if (action.type === "gesture" && action.gesture) this.director.playGesture(action.gesture as Gesture);
+    });
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -97,6 +108,8 @@ export class Stage {
       camera: this.camera,
       mouth: a.mouth ?? null,
       setMouth: (m: MouthShape | null) => { this.mouthOverride = m; },
+      gesture: (g: Gesture, force = true) => this.director.playGesture(g, { force }),
+      idle: (name: IdleClip) => this.director.body.playIdle(name),
     };
   }
 

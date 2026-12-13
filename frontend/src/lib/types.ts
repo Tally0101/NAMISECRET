@@ -3,11 +3,13 @@
 export const EMOTIONS = [
   "neutral", "happy", "laughing", "excited", "affectionate", "curious",
   "thinking", "confused", "surprised", "embarrassed", "frustrated", "sad",
+  "playful", "amused", "sleepy", "focused", "annoyed", "concerned", "smug",
 ] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
 export const GESTURES = [
   "none", "nod", "head_tilt", "head_shake", "laugh", "lean_in", "shrug", "wave",
+  "facepalm", "eye_roll", "smirk", "explain", "sheepish", "think", "cheer", "recoil",
 ] as const;
 export type Gesture = (typeof GESTURES)[number];
 

@@ -31,6 +31,28 @@ Priority: P0 blocks the MVP acceptance criteria, P1 next, P2 later.
   pose / camera framing / expression mapping.
 - **D-4** Measure fps on the integrated GPU; adjust pixel-ratio bounds.
 
+## NAMI v3.0 — Lifestyle & Immersion (spec 2026-12-13)
+
+Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
+
+| Sprint | Scope | Status |
+|---|---|---|
+| v3-1 Character expression | Central character-state manager, layered body language (posture, idle, gestures), more emotions and gestures, 3D mouth, debug tools | ✅ (VRM tested headless; needs a look on Windows) |
+| v3-2 Wardrobe | Outfit catalogue (user's VRoid outfits as separate VRMs or texture sets), change-outfit action and animation, saved outfit | ⬜ |
+| v3-3 Interactive bedroom | Furniture (CC0), locations (desk, bed, beanbag, window), sit/lie postures with Quaternius clips, walking between spots, camera framing per spot | ⬜ |
+| v3-4 Activities + Chill Mode | Activity scheduler (gaming, drawing, reading, stretching…), Silent/Quiet/Casual/Interactive modes controlling how often she talks first. No guilt, no required engagement | ⬜ |
+| v3-4b Music player | Local tracks folder + now-playing state, she reacts and can suggest; attribution for CC-BY | ⬜ |
+| v3-5 Virtual pet | Fat chaotic black cat: wander/sleep/play/desk-sit states, reacts to Nami. No hunger meters, no death, no punishment | ⬜ |
+| v3-6 Scrapbook | Approved memories and moments as a browsable book, linked to the memory system | ⬜ |
+| v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share, commentary, later a controller) | ⬜ |
+| v3-8 Integration | OpenAI tool calls mapped to store actions (validated, confirmed when they matter), perf pass on the iGPU, end-to-end tests | ⬜ |
+
+Next after v3-1: the **ChatGPT personality migration** (shared SQLite memory, export importer
+with approval, model-id check, spending limits), then v3-2.
+
+Sprint 1 follow-ups (P2): crossed-arms and chin-rest idles (need a desk to lean on);
+finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

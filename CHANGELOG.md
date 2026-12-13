@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- v3 Sprint 1, character expression. Added a central character-state manager (validated
+  actions and consistency rules; outfit, location and modes are saved via `/api/world`).
+  Added layered body language: 10 gestures (wave, shrug, facepalm, think, cheer, explain,
+  sheepish, recoil, eye roll, smirk), 4 idle moves, and beat gestures while she talks.
+  Added 7 more emotions from the master prompt. The reply schema now comes from the
+  backend enums, and a test keeps the frontend list in sync. The debug panel shows the
+  world state, with buttons to test each gesture.
 - `nami_core/`: Nami's canonical character from the Master System Prompt v2.0, split into
   identity, personality, behavior, examples, preferences, state and voice files. Your profile,
   shared memories and history are personal files: git-ignored and never bundled. The files

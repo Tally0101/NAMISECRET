@@ -25,7 +25,7 @@ class CostBook:
     prices: dict[str, dict[str, float]] = field(default_factory=dict)
 
     @classmethod
-    def load(cls, path: Path) -> "CostBook":
+    def load(cls, path: Path) -> CostBook:
         try:
             raw = json.loads(Path(path).read_text(encoding="utf-8"))
             return cls(prices=raw.get("models", {}))

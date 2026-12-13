@@ -7,6 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { AvatarPose } from "./director";
 import type { AvatarRig } from "./rig";
+import type { BoneName, Vec3 } from "./body";
 import { MouthRig } from "./mouthRig";
 
 /** 3D teeth + tongue pack, served from frontend/public/models. */
@@ -49,20 +50,6 @@ export class VrmAvatar implements AvatarRig {
     this.basePos = this.root.position.clone();
     this.available = new Set(Object.keys(vrm.expressionManager?.expressionMap ?? {}));
     if (vrm.lookAt) vrm.lookAt.target = this.lookTarget;
-    this.relaxArms();
-  }
-
-  /** Bring arms down from the T-pose. */
-  private relaxArms() {
-    const h = this.vrm.humanoid;
-    const set = (name: Parameters<typeof h.getNormalizedBoneNode>[0], z: number, x = 0) => {
-      const b = h.getNormalizedBoneNode(name);
-      if (b) { b.rotation.z = z; b.rotation.x = x; }
-    };
-    set("leftUpperArm", -1.2, 0.1);
-    set("rightUpperArm", 1.2, 0.1);
-    set("leftLowerArm", -0.25);
-    set("rightLowerArm", 0.25);
   }
 
   focusPoint(target: THREE.Vector3) {
@@ -97,8 +84,14 @@ export class VrmAvatar implements AvatarRig {
     // Split head motion between neck and head for a natural look.
     neck?.rotation.set(p.head.pitch * 0.4, p.head.yaw * 0.4, p.head.roll * 0.4);
     head?.rotation.set(p.head.pitch * 0.6, p.head.yaw * 0.6, p.head.roll * 0.6);
-    spine?.rotation.set(p.spine.pitch + p.lean * 0.05, 0, p.spine.roll);
-    chest?.rotation.set(-(p.breath - 0.5) * 0.02, 0, 0);
+    // Body layers (posture, idle, gestures) set every driven bone each frame.
+    for (const [name, r] of Object.entries(p.bones) as [BoneName, Vec3][]) {
+      if (name === "spine" || name === "chest" || name === "neck") continue; // combined below
+      h.getNormalizedBoneNode(name)?.rotation.set(r[0], r[1], r[2]);
+    }
+    const sp = p.bones.spine ?? [0, 0, 0], ch = p.bones.chest ?? [0, 0, 0];
+    spine?.rotation.set(sp[0] + p.spine.pitch + p.lean * 0.05, sp[1], sp[2] + p.spine.roll);
+    chest?.rotation.set(ch[0] - (p.breath - 0.5) * 0.02, ch[1], ch[2]);
     this.root.position.set(this.basePos.x, this.basePos.y + p.bounce, this.basePos.z);
 
     // Eye contact: look at the camera, offset by the director's gaze.

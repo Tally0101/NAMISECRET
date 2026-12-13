@@ -3,6 +3,7 @@
  * conversation events into the Animation Director.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
 import { api, ApiError } from "../lib/api";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
@@ -29,6 +30,11 @@ export type CallStatus = "idle" | "connecting" | "live" | "error";
 
 const newSessionId = () => Math.random().toString(36).slice(2, 14);
 let lineId = 0;
+
+/** Expression emotions that aren't store moods map to the closest mood. */
+const MOOD_FOR: Partial<Record<string, string>> = {
+  laughing: "amused", thinking: "thoughtful", frustrated: "annoyed", sad: "concerned", smug: "playful",
+};
 
 export function useNami(stage: React.RefObject<Stage | null>) {
   const [config, setConfig] = useState<BackendConfig | null>(null);
@@ -61,14 +67,34 @@ export function useNami(stage: React.RefObject<Stage | null>) {
 
   const setPhase = useCallback((p: CallPhase) => {
     setPhaseState(p);
-    stage.current?.director.setPhase(p);
+    stage.current?.world.dispatch({ type: "set_phase", phase: p });
   }, [stage]);
 
   const express = useCallback((e: ExpressionEvent) => {
     const safe = toExpression(e);
     stage.current?.director.express(safe);
+    const w = stage.current?.world;
+    w?.dispatch({ type: "set_expression", expression: safe.emotion });
+    const mood = MOOD_FOR[safe.emotion] ?? safe.emotion;
+    if (safe.intensity >= 0.4) w?.dispatch({ type: "set_mood", mood: mood as Mood });
     setDebug((d) => ({ ...d, expression: safe }));
   }, [stage]);
+
+  // restore the saved world (outfit, location, mode...) and save it when it changes.
+  // Runs on renders until the stage exists (it's created by App after this hook).
+  const worldBound = useRef(false);
+  useEffect(() => {
+    const w = stage.current?.world;
+    if (!w || worldBound.current) return;
+    worldBound.current = true;
+    api.world().then((saved) => w.dispatch({ type: "load", world: saved })).catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    w.subscribe((_s, changed) => {
+      if (!changed.some((k) => (PERSISTENT_KEYS as readonly string[]).includes(k))) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { api.saveWorld(w.persistent()).catch(() => {}); }, 800);
+    });
+  });
 
   // initial config + state
   const refreshConfig = useCallback(async () => {

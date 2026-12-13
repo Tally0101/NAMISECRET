@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
-import type { StageStats } from "../avatar/stage";
+import type { Stage, StageStats } from "../avatar/stage";
+import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
 
 export function Drawer(props: { title: string; onClose: () => void; children: React.ReactNode; side?: "left" | "right" }) {
@@ -154,7 +155,7 @@ function Bar({ label, value }: { label: string; value: number }) {
   );
 }
 
-export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: CharacterState; stats: StageStats | null; status: string }) {
+export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: CharacterState; stats: StageStats | null; status: string; stage: Stage | null }) {
   const d = props.debug;
   const avg = d.latencies.length ? Math.round(d.latencies.reduce((a, b) => a + b, 0) / d.latencies.length) : null;
   const last = d.latencies.at(-1);
@@ -171,6 +172,7 @@ export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: C
         <tr><th>render</th><td>{props.stats ? `${props.stats.fps} fps · px ${props.stats.pixelRatio} · ${props.stats.avatar}` : "—"}</td></tr>
         <tr><th>retrieved memories</th><td>none (Sprint 3)</td></tr>
       </tbody></table>
+      <WorldDebug stage={props.stage} />
       <h3>character state (simulated)</h3>
       {Object.entries(props.state).map(([k, v]) => <Bar key={k} label={k} value={v} />)}
       <h3>errors</h3>
@@ -178,5 +180,41 @@ export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: C
       <h3>log</h3>
       <ul className="log">{d.log.slice().reverse().map((l, i) => <li key={i}>{l}</li>)}</ul>
     </div>
+  );
+}
+
+/** Central state manager view + gesture test buttons (refreshes ~4x a second). */
+function WorldDebug({ stage }: { stage: Stage | null }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, []);
+  if (!stage) return null;
+  const w = stage.world.state;
+  const body = stage.director.body;
+  const last = stage.world.log.at(-1);
+  return (
+    <>
+      <h3>world state (central manager)</h3>
+      <table><tbody>
+        <tr><th>doing</th><td>{w.activity} · {w.location} · {w.posture} · outfit {w.outfit}</td></tr>
+        <tr><th>mood</th><td>{w.mood} · expression {w.expression} · energy {w.energy.toFixed(2)}</td></tr>
+        <tr><th>modes</th><td>{w.conversation_mode} · gaming {w.gaming_mode ? "on" : "off"} · music {w.music_playing ?? "off"} · cat {w.pet_activity}</td></tr>
+        <tr><th>layers</th><td>phase {w.phase} · gesture {body.activeGesture ?? "—"} · idle {body.activeIdle ?? "—"} · mouth {stage.debug.mouth ? "3D" : "built-in"}</td></tr>
+        <tr><th>last action</th><td>{last ? `${last.action.type} ${last.ok ? "ok" : `rejected: ${last.error}`}` : "—"}</td></tr>
+      </tbody></table>
+      <div className="gesture-buttons">
+        {BODY_GESTURES.map((g) => (
+          <button key={g} type="button" onClick={() => stage.world.dispatch({ type: "gesture", gesture: g })}>{g.replace("_", " ")}</button>
+        ))}
+        {(["nod", "head_tilt", "head_shake", "laugh"] as const).map((g) => (
+          <button key={g} type="button" onClick={() => stage.director.playGesture(g)}>{g.replace("_", " ")}</button>
+        ))}
+        {IDLE_CLIPS.map((g) => (
+          <button key={g} type="button" className="idle" onClick={() => stage.director.body.playIdle(g)}>{g.replace("_", " ")}</button>
+        ))}
+      </div>
+    </>
   );
 }

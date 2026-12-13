@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from ...expression.events import ExpressionEvent
+from ...expression.events import Emotion, ExpressionEvent, Gesture
 
 Role = Literal["user", "assistant"]
 
@@ -55,22 +55,14 @@ class ChatProvider(Protocol):
 
 
 # JSON schema shared by providers that support structured output.
+# Derived from the enums so the schema can't drift from what the app accepts.
 REPLY_SCHEMA: dict = {
     "type": "object",
     "properties": {
         "reply": {"type": "string"},
-        "emotion": {
-            "type": "string",
-            "enum": [
-                "neutral", "happy", "laughing", "excited", "affectionate", "curious",
-                "thinking", "confused", "surprised", "embarrassed", "frustrated", "sad",
-            ],
-        },
+        "emotion": {"type": "string", "enum": [e.value for e in Emotion]},
         "intensity": {"type": "number"},
-        "gesture": {
-            "type": "string",
-            "enum": ["none", "nod", "head_tilt", "head_shake", "laugh", "lean_in", "shrug", "wave"],
-        },
+        "gesture": {"type": "string", "enum": [g.value for g in Gesture]},
     },
     "required": ["reply", "emotion", "intensity", "gesture"],
     "additionalProperties": False,

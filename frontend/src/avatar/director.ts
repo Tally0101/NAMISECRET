@@ -8,6 +8,7 @@
  */
 import type { MouthShape } from "../audio/lipsync";
 import type { CallPhase, Emotion, ExpressionEvent, Gesture } from "../lib/types";
+import { BodyLayers, REST, isBodyGesture, type BonePose } from "./body";
 
 export const FACE_KEYS = ["happy", "angry", "sad", "relaxed", "surprised", "blush"] as const;
 export type FaceKey = (typeof FACE_KEYS)[number];
@@ -22,6 +23,8 @@ export interface AvatarPose {
   breath: number; // 0..1
   gaze: { x: number; y: number }; // -1..1 offset from looking at camera
   bounce: number; // vertical offset for laughs, metres
+  bones: BonePose; // full body pose from the posture/idle/gesture layers
+  bodyClip: string | null; // top body clip playing, for debug
 }
 
 const FACE_FOR: Record<Emotion, Partial<Record<FaceKey, number>>> = {
@@ -37,11 +40,20 @@ const FACE_FOR: Record<Emotion, Partial<Record<FaceKey, number>>> = {
   embarrassed: { happy: 0.3, sad: 0.15, blush: 1.0 },
   frustrated: { angry: 0.45 },
   sad: { sad: 0.6 },
+  playful: { happy: 0.5, relaxed: 0.2 },
+  amused: { happy: 0.55 },
+  sleepy: { relaxed: 0.6 },
+  focused: { angry: 0.08 },
+  annoyed: { angry: 0.35, relaxed: 0.1 },
+  concerned: { sad: 0.35, surprised: 0.1 },
+  smug: { happy: 0.3, relaxed: 0.4 },
 };
 
 const EMOTION_HOLD_S = 4.0; // how long an emotion stays at full strength
 const GESTURE_LEN: Record<Gesture, number> = {
-  none: 0, nod: 0.9, head_tilt: 1.8, head_shake: 1.0, laugh: 1.6, lean_in: 2.0, shrug: 1.2, wave: 1.5,
+  none: 0, nod: 0.9, head_tilt: 1.8, head_shake: 1.0, laugh: 1.6, lean_in: 2.0,
+  // body gestures: timing lives in their clips (body.ts)
+  shrug: 0, wave: 0, facepalm: 0, eye_roll: 0, smirk: 0, explain: 0, sheepish: 0, think: 0, cheer: 0, recoil: 0,
 };
 
 type Rng = () => number;
@@ -61,9 +73,12 @@ export class AnimationDirector {
   private gazeTarget = { x: 0, y: 0 };
   private nextGaze = 1.5;
   private pose: AvatarPose;
+  private nextBeat = 2;
+  readonly body: BodyLayers;
 
   constructor(private rng: Rng = Math.random) {
     this.pose = AnimationDirector.restPose();
+    this.body = new BodyLayers(rng);
   }
 
   static restPose(): AvatarPose {
@@ -77,6 +92,8 @@ export class AnimationDirector {
       breath: 0,
       gaze: { x: 0, y: 0 },
       bounce: 0,
+      bones: { ...REST },
+      bodyClip: null,
     };
   }
 
@@ -92,12 +109,17 @@ export class AnimationDirector {
     if (e.gesture !== "none") this.playGesture(e.gesture);
   }
 
-  playGesture(g: Gesture) {
+  /** Returns whether the gesture started (body gestures obey priority and cooldown). */
+  playGesture(g: Gesture, opts: { force?: boolean } = {}): boolean {
+    if (isBodyGesture(g)) return this.body.play(g, opts);
     this.gesture = g;
     this.gestureT = 0;
+    return g !== "none";
   }
 
-  get activeGesture(): Gesture { return this.gesture; }
+  get activeGesture(): Gesture | string {
+    return this.gesture !== "none" ? this.gesture : this.body.activeGesture ?? "none";
+  }
 
   /** Advance by dt seconds and return the pose for this frame. */
   update(dt: number, mouth: MouthShape): AvatarPose {
@@ -112,8 +134,17 @@ export class AnimationDirector {
       : this.emotion.intensity * Math.exp(-(this.emotionAge - EMOTION_HOLD_S) / 2);
     const targets = FACE_FOR[this.emotion.emotion];
     const restingSmile = this.phase === "idle" ? 0.12 : 0.18;
+    // beat gestures while talking: occasional, never back to back (body cooldowns)
+    if (this.phase === "speaking") {
+      this.nextBeat -= dt;
+      if (this.nextBeat <= 0) {
+        if (this.rng() < 0.4) this.body.play("explain");
+        this.nextBeat = 3 + this.rng() * 4;
+      }
+    }
+    const frame = this.body.update(dt, this.phase);
     for (const k of Object.keys(p.face) as FaceKey[]) {
-      let target = (targets[k] ?? 0) * Math.min(1, strength * 1.4);
+      let target = (targets[k] ?? 0) * Math.min(1, strength * 1.4) + (frame.face[k as keyof typeof frame.face] ?? 0);
       if (k === "happy") target = Math.max(target, restingSmile);
       p.face[k] = lerpRate(p.face[k], target, 6, dt);
     }
@@ -139,8 +170,9 @@ export class AnimationDirector {
       p.blink = bt < close ? bt / close : bt < close + hold ? 1 : Math.max(0, 1 - (bt - close - hold) / open);
       if (bt >= close + hold + open) { this.blinkT = -1; p.blink = 0; }
     }
-    // laughing squints the eyes a bit
-    p.blink = Math.max(p.blink, p.face.happy > 0.8 ? 0.35 : 0);
+    // laughing squints the eyes a bit; sleepy keeps them heavy
+    p.blink = Math.max(p.blink, p.face.happy > 0.8 ? 0.35 : 0,
+      this.emotion.emotion === "sleepy" ? 0.35 * Math.min(1, strength * 1.4) : 0);
 
     // --- gaze: eye contact by default, glances depend on phase
     this.nextGaze -= dt;
@@ -164,8 +196,9 @@ export class AnimationDirector {
           this.nextGaze = 1.5 + this.rng() * 3;
       }
     }
-    p.gaze.x = lerpRate(p.gaze.x, this.gazeTarget.x, 10, dt);
-    p.gaze.y = lerpRate(p.gaze.y, this.gazeTarget.y, 10, dt);
+    const gaze = frame.gaze ?? this.gazeTarget; // body clips (eye roll, look around) steer the eyes
+    p.gaze.x = lerpRate(p.gaze.x, gaze.x, 10, dt);
+    p.gaze.y = lerpRate(p.gaze.y, gaze.y, 10, dt);
 
     // --- body: breathing, idle sway, phase posture
     p.breath = 0.5 + 0.5 * Math.sin(this.t * (this.phase === "speaking" ? 1.9 : 1.3));
@@ -194,12 +227,14 @@ export class AnimationDirector {
         case "head_shake": headYaw += Math.sin(u * Math.PI * 6) * 0.15 * env; break;
         case "laugh": bounce = Math.abs(Math.sin(u * Math.PI * 7)) * 0.012 * env; headPitch -= 0.08 * env; break;
         case "lean_in": lean += 0.6 * env; break;
-        case "shrug": headRoll += 0.08 * env; bounce = 0.015 * env; break;
-        case "wave": headRoll -= 0.06 * env; break;
       }
       if (u >= 1) this.gesture = "none";
     }
 
+    headPitch += frame.head.pitch; headYaw += frame.head.yaw; headRoll += frame.head.roll;
+    lean += frame.lean;
+    p.bones = frame.bones;
+    p.bodyClip = frame.active;
     p.head.pitch = lerpRate(p.head.pitch, headPitch, 8, dt);
     p.head.yaw = lerpRate(p.head.yaw, headYaw, 8, dt);
     p.head.roll = lerpRate(p.head.roll, headRoll, 8, dt);

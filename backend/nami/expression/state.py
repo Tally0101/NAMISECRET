@@ -54,7 +54,7 @@ class StateConfig:
     half_life_minutes: float = 20.0
 
     @classmethod
-    def load(cls, path: Path) -> "StateConfig":
+    def load(cls, path: Path) -> StateConfig:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         baseline = {d: float(raw["baseline"].get(d, 0.5)) for d in DIMENSIONS}
         return cls(
@@ -143,7 +143,7 @@ class CharacterState:
         tmp.replace(path)
 
     @classmethod
-    def load(cls, config: StateConfig, path: Path) -> "CharacterState":
+    def load(cls, config: StateConfig, path: Path) -> CharacterState:
         if path.is_file():
             try:
                 raw = json.loads(path.read_text(encoding="utf-8"))

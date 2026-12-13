@@ -1,3 +1,4 @@
+import type { PersistentWorld } from "../state/characterStore";
 import type { BackendConfig, CharacterState, ExpressionEvent, Turn } from "./types";
 
 // Same-origin when served by the backend or proxied by Vite. In the Tauri shell
@@ -39,6 +40,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "POST", body: JSON.stringify(body) });
+const put = <T>(path: string, body: unknown) =>
+  call<T>(path, { method: "PUT", body: JSON.stringify(body) });
 
 export interface RealtimeSessionInfo {
   session_id: string;
@@ -80,6 +83,8 @@ export const api = {
   avatarUrl: (name: string) => BASE + "/avatars/" + encodeURIComponent(name),
   state: () => call<{ state: CharacterState; mood: string }>("/api/state"),
   resetState: () => post<{ state: CharacterState }>("/api/state/reset", {}),
+  world: () => call<PersistentWorld>("/api/world"),
+  saveWorld: (w: PersistentWorld) => put<PersistentWorld>("/api/world", w),
   turns: () => call<{ turns: Turn[] }>("/api/memory/turns"),
   deleteTurn: (id: number) => call<unknown>(`/api/memory/turns/${id}`, { method: "DELETE" }),
   clearTurns: () => call<{ deleted: number }>("/api/memory/turns", { method: "DELETE" }),

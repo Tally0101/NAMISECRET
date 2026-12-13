@@ -145,3 +145,11 @@ label { display: block; font-size: 13px; color: var(--muted); }
   .round-btn { width: 42px; height: 42px; font-size: 17px; }
   .controls { gap: 6px; padding: 8px 10px; }
 }
+
+.gesture-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 10px; }
+.gesture-buttons button {
+  font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(160, 90, 255, 0.25); color: inherit;
+}
+.gesture-buttons button.idle { background: rgba(90, 200, 255, 0.18); }
+.gesture-buttons button:hover { background: rgba(255, 120, 220, 0.35); }

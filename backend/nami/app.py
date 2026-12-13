@@ -17,11 +17,17 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, load_settings
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
-from .intelligence.providers import ChatMessage, ChatProvider, ProviderError, make_provider
+from .intelligence.providers import (
+    ChatMessage,
+    ChatProvider,
+    ProviderError,
+    make_provider,
+)
 from .memory import ConversationStore
 from .personality import CoreCache, build_instructions
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
+from .world import WorldState, load_world, save_world
 
 log = logging.getLogger("nami")
 
@@ -85,13 +91,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.settings = settings
     app.state.store = store
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
-                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["content-type"])
+                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type"])
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
         # Block other websites from driving the local API (it can mint paid sessions).
         origin = request.headers.get("origin")
-        if request.method in ("POST", "DELETE") and origin:
+        if request.method in ("POST", "PUT", "DELETE") and origin:
             own = f"http://{request.headers.get('host', '')}"
             if origin != own and origin not in ALLOWED_ORIGINS:
                 return JSONResponse({"detail": "origin not allowed"}, status_code=403)
@@ -245,6 +251,18 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return JSONResponse({"personality_version": core.get().personality.version,
                              "turns": store.export()},
                             headers={"Content-Disposition": "attachment; filename=nami-memory.json"})
+
+    # -- world state (persistent part of the character-state manager) --------
+    world_path = settings.data_dir / "world_state.json"
+
+    @app.get("/api/world")
+    async def get_world():
+        return load_world(world_path).model_dump()
+
+    @app.put("/api/world")
+    async def put_world(body: WorldState):
+        save_world(world_path, body)
+        return body.model_dump()
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------
     avatars_dir = settings.avatars_dir

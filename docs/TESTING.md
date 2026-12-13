@@ -41,3 +41,14 @@ Run with `scripts\run.ps1` and the debug panel open (Ctrl+Shift+D):
   Realtime call, real Claude/OpenAI responses, lip sync on real audio,
   latency, VRM loading of a real model (no network access to model hosts
   from the build environment).
+
+## Body language and state manager (v3 Sprint 1)
+
+- Unit: `frontend/src/avatar/body.test.ts` (clips, priorities, cooldowns, no back-to-back idles,
+  never touches the mouth), `frontend/src/state/characterStore.test.ts` (validation and
+  consistency rules), `tests/backend/test_api.py` (`/api/world`), and
+  `tests/backend/test_expression.py` (the frontend and backend enums match).
+- Manual: open the debug panel (Ctrl+Shift+D) and press each gesture button. Watch for
+  arms clipping through the body or hair. From the browser console:
+  `namiStage.debug.gesture("facepalm")`, `namiStage.world.dispatch({type: "move_to", location: "bed"})`.
+- Screenshots from the headless run: `docs/screenshot-gestures.png`, `docs/screenshot-debug-world.png`.

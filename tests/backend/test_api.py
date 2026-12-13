@@ -1,4 +1,5 @@
 import json
+
 from nami.config import REPO_ROOT
 from nami.telemetry.costs import CostBook, realtime_usage_from_response_done
 from nami.voice.realtime import build_session_config
@@ -138,3 +139,24 @@ def test_config_reports_core_without_personal_details(client):
     assert data["personality"]["user_profile_loaded"] is True
     assert data["personality"]["shared_memories"] >= 1
     assert "Sam" not in json.dumps(data)
+
+
+def test_world_state_roundtrip_and_validation(client):
+    w = client.get("/api/world").json()
+    assert w["location"] == "desk" and w["outfit"] == "default"
+    w.update(outfit="hoodie", location="bed", posture="lying_down", music_playing="night drive")
+    assert client.put("/api/world", json=w).status_code == 200
+    assert client.get("/api/world").json()["outfit"] == "hoodie"
+    for bad in ({"outfit": "../../x"}, {"mood": "furious"}, {"energy": 7}, {"rm": "-rf"}):
+        assert client.put("/api/world", json={**w, **bad}).status_code == 422
+    assert client.get("/api/world").json()["outfit"] == "hoodie"
+
+
+def test_world_put_blocks_foreign_origin(client):
+    r = client.put("/api/world", json={}, headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+
+
+def test_corrupt_world_file_falls_back(client, settings):
+    (settings.data_dir / "world_state.json").write_text("{nope")
+    assert client.get("/api/world").json()["mood"] == "happy"

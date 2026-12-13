@@ -1,0 +1,30 @@
+# 3D assets and animations: what v3 needs, where it can come from, licences
+
+Rule: nothing goes into the repo without a licence that allows it. Trademarked game,
+console and anime designs (PS2, Silent Hill, Persona, Hello Kitty, Evangelion…) are never
+copied. Rooms and props use original, look-alike-free art.
+
+## In use now
+
+| Asset | Source | Licence | Where |
+|---|---|---|---|
+| Nami avatar "ryoko 2" (VRM 1.0, VRoid) | The user's own model | VRM meta: only the author may use it, personal non-profit use, credit required, no redistribution, no modification | `assets/avatars/nami.vrm`, git-ignored, kept out of the tarball |
+| Mouth pack (teeth, tongue) | Made for Nami, provided by the user | The user's own asset | `frontend/public/models/nami_mouth.glb` |
+| Gestures and idle moves | Written in code (`frontend/src/avatar/body.ts`), arm poses solved with IK against the avatar's arm lengths | Ours | — |
+| Room, props, neon signs | Procedural three.js geometry | Ours | `frontend/src/avatar/room.ts` |
+
+## Needed for later sprints
+
+| Need (sprint) | Candidates | Licence notes |
+|---|---|---|
+| Body animation clips: sit, lie down, walk to bed, typing, gaming with controller (2–4) | **Quaternius Universal Animation Library 1 & 2** (quaternius.com) | CC0: free to use and ship. Retarget to VRM with `@pixiv/three-vrm-animation` (MIT, 3.6.1 checked) or Blender |
+| | VRoid Hub / BOOTH `.vrma` packs | Per item: read each licence; many forbid redistribution, so ship only if allowed |
+| | Mixamo | Adobe terms: use in your app is OK, redistributing raw files isn't. Only bake into builds, never commit the FBX files |
+| Outfits (2) | VRoid Studio outfit textures made by the user; BOOTH VRoid outfits | User-made outfits are fine. BOOTH items are per-licence (many personal-use only) |
+| Furniture: bed, desk, beanbag, chair (3) | Kenney Furniture Kit, Quaternius furniture | Both CC0 |
+| Cat for the pet (5) | Quaternius animals (CC0) or original low-poly cat | CC0. The "fat chaotic black cat" can be a re-proportioned CC0 base |
+| Music for the music player (4) | The user's own tracks; Free Music Archive CC-BY/CC0 | Show attribution for CC-BY tracks in the player |
+| Sound effects (4–6) | Kenney audio packs; freesound.org CC0 | Check each freesound file (CC0 vs CC-BY) |
+
+The Mixamo, BOOTH and VRoid licences were read from their store pages in Sprint 0.
+Check them again for each file before it's committed.

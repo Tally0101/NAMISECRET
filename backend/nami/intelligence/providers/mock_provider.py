@@ -31,7 +31,7 @@ class MockProvider:
 
     async def respond(self, instructions: str, messages: list[ChatMessage]) -> ChatResult:
         last = messages[-1].content if messages else ""
-        if re.search(r"\b(hi|hey+|hello|yo)\b", last, re.I) and len(messages) <= 1:
+        if re.search(r"\b(hi|hey+|hello|yo)\b", last, re.IGNORECASE) and len(messages) <= 1:
             text, emo, ges = _LINES[0]
         else:
             text, emo, ges = self._rng.choice(_LINES[1:])

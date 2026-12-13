@@ -1,6 +1,12 @@
 from nami.config import REPO_ROOT
 from nami.expression import (
-    DIMENSIONS, CharacterState, Emotion, ExpressionEvent, Gesture, StateConfig, classify_text,
+    DIMENSIONS,
+    CharacterState,
+    Emotion,
+    ExpressionEvent,
+    Gesture,
+    StateConfig,
+    classify_text,
     validate_expression,
 )
 from nami.intelligence.providers.parsing import parse_structured_reply
@@ -61,3 +67,39 @@ def test_state_persistence(tmp_path):
     assert s2.snapshot() == s.snapshot()
     path.write_text("{corrupt")
     assert CharacterState.load(CFG, path).snapshot() == CharacterState(CFG).snapshot()
+
+
+def test_frontend_mirrors_backend_enums():
+    """frontend/src/lib/types.ts must list exactly the backend's emotions and gestures."""
+    import re
+
+    from nami.config import REPO_ROOT
+    from nami.expression.events import Emotion, Gesture
+
+    ts = (REPO_ROOT / "frontend" / "src" / "lib" / "types.ts").read_text(encoding="utf-8")
+
+    def arr(name: str) -> list[str]:
+        body = re.search(rf"export const {name} = \[(.*?)\] as const", ts, re.DOTALL).group(1)
+        return re.findall(r'"([a-z_]+)"', body)
+
+    assert arr("EMOTIONS") == [e.value for e in Emotion]
+    assert arr("GESTURES") == [g.value for g in Gesture]
+
+
+def test_reply_schema_matches_enums():
+    from nami.expression.events import Emotion, Gesture
+    from nami.intelligence.providers.base import REPLY_SCHEMA
+
+    props = REPLY_SCHEMA["properties"]
+    assert set(props["emotion"]["enum"]) == {e.value for e in Emotion}
+    assert set(props["gesture"]["enum"]) == {g.value for g in Gesture}
+
+
+def test_new_gesture_rules():
+    from nami.expression.events import classify_text
+
+    assert classify_text("bruh. you did not just do that").gesture.value == "facepalm"
+    assert classify_text("LET'S GOOO we won").gesture.value == "cheer"
+    assert classify_text("oops my bad").gesture.value == "sheepish"
+    assert classify_text("hmm let me think").gesture.value == "think"
+    assert classify_text("told you, skill issue").emotion.value == "smug"
