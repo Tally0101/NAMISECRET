@@ -13,6 +13,7 @@ import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
 import { ScreenShare } from "./screenShare";
+import { forgetScreenGame, savedScreenGame } from "./GamePick";
 import { playBus } from "../play/bus";
 import type { Reaction } from "../games/banter";
 import type { GameSummary } from "../games/RallyGame";
@@ -81,6 +82,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const mcPrimed = useRef(false);
   const screenRef = useRef<ScreenShare | null>(null);   // Tally's shared screen (opt-in, RAM only)
   const [sharing, setSharing] = useState<false | "game" | "watch">(false);
+  // which game she thinks Tally is playing while watching (reaction profiles, config/game_reactions.json)
+  const [screenGame, setScreenGame] = useState<string | null>(null);
+  const screenGameRef = useRef<string | null>(null);
   /** Game overlay window while it's open: its timers keep watching/polling going while
    *  the app window sits hidden behind a game (browsers slow hidden windows' timers). */
   const [clockWin, setClockWinState] = useState<Window | null>(null);
@@ -652,6 +656,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     screenRef.current?.stop();          // stops the capture at once: no more frames go out
     screenRef.current = null;
     setSharing(false);
+    setScreenGame(null); screenGameRef.current = null;
     api.screenStop().catch(() => {});
     if (why) addLine("system", `🖥 ${why}`, "text");
     callRef.current?.sendSystemNote("[app] Tally stopped sharing their screen.");
@@ -659,6 +664,12 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const onScreenFrame = useCallback(async (image: string) => {
     try {
       const r = await api.screenLook(image, sessionRef.current);
+      const title = r.game_title ?? null;
+      if (title !== screenGameRef.current && screenRef.current?.active) {
+        screenGameRef.current = title;
+        setScreenGame(title);
+        if (title && r.game === "auto") addLine("system", `🎮 Nami thinks you're playing ${title}. Change it with the 🎮 menu at the top.`, "text");
+      }
       if (r.skipped || !r.speak || !r.line || !screenRef.current?.active) return;
       if (callRef.current) {
         callRef.current.sendSystemNote(`[screen] On Tally's shared screen now: ${r.seen ?? "?"}. React briefly out loud, e.g. "${r.line}"`);
@@ -684,7 +695,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       await share.start();
     } catch { return; }                 // Tally closed the picker: nothing was shared
     try {
-      await api.screenStart(mode);      // needs a vision key (NVIDIA or OpenAI)
+      // needs a vision key (NVIDIA or OpenAI); a remembered game that no longer exists falls back to auto
+      const st = await api.screenStart(mode, mode === "game" ? savedScreenGame() : undefined)
+        .catch((e: Error) => { if (!/unknown game/.test(e.message)) throw e; forgetScreenGame(); return api.screenStart(mode, "auto"); });
+      screenGameRef.current = st.game_title ?? null;
+      setScreenGame(st.game_title ?? null);
     } catch (e) { share.stop(); addLine("system", `🖥 ${(e as Error).message}`, "text"); return; }
     screenRef.current = share;
     share.useClock(clockWinRef.current);
@@ -717,7 +732,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
-    sharing, startScreen, stopScreen, setClockWindow, mcView, setMcView, notice,
+    sharing, startScreen, stopScreen, screenGame, setScreenGame, setClockWindow, mcView, setMcView, notice,
     say, runAction, sessionId: sessionRef.current,
     // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
     express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),

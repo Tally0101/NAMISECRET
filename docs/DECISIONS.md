@@ -327,3 +327,15 @@ song files stay instrumental. The prompt says she sings only her own lyrics.
 a person. A better voice later (e.g. a licensed singing model) can replace `sing()` without
 changing lyrics, timing, karaoke line or mouth shapes.
 
+## ADR-029: Games she watches get data-driven reaction profiles; the farming game is ours (2026-12-13)
+Context: Tally wants Nami to "play" more games (Roblox reactions, Stardew-style farming). She can
+only control the emulator and Minecraft; for everything else she watches the shared screen.
+Decision: per-game reaction profiles in config/game_reactions.json (what to notice, how to react,
+what to avoid, minimum seconds between comments), loaded by backend/nami/gaming/reactions.py and
+added to the screen-watching prompt. The vision answer gains a "game" field; detection uses it
+first, then whole-word keywords; Tally's pick in the 🎮 menu overrides detection. Watch-party
+mode ignores profiles. The farming mini-game (Moonpatch Garden) is an original design in
+src/play/games (no names, art or mechanics lifted from an existing game), runs in the browser,
+and follows the no-punishment rule: crops wait when dry, never die.
+Consequences: new games are a JSON edit. Detection depends on the vision model naming the game;
+loose keywords were left out to avoid false matches. Profiles shape talk only, never input.

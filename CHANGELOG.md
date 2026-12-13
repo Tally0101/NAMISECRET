@@ -30,6 +30,15 @@
   She knows she's singing (prompt line) and is told never to sing real songs' words. Song
   files from your PC stay instrumental. The choice is remembered.
 
+### Added (more games)
+- 🎮 Game reaction profiles for screen watching: Roblox, Minecraft, cozy farming games
+  (Stardew-style), battle royales, team shooters, horror, souls-likes and racing. She recognises
+  the game from the screen (or you pick it in the new 🎮 menu by the watching pill) and reacts the
+  way that game deserves: what to notice, how chatty to be, and what never to do (like reading
+  strangers' names or chat aloud). Profiles live in config/game_reactions.json.
+- 🌱 Moonpatch Garden (✨ → Games): an original little farming game you grow together. Real-time
+  crops, rainy days, Nami waters for you once a day, petals unlock seeds and plots, sparkly crops.
+  Dry crops wait; nothing dies. New trophy: Green Thumb.
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
   right on top of your game, in a screen corner, and clicks go straight through her to the

@@ -14,7 +14,7 @@ export interface PlayStatsView {
   };
   achievements: AchievementView[];
 }
-export type GameName = "rally" | "trivia" | "rhythm" | "cards" | "knowme" | "console";
+export type GameName = "rally" | "trivia" | "rhythm" | "cards" | "knowme" | "console" | "garden";
 export type Unlocked = { new?: AchievementView[] };
 
 export interface CoHostSettings {
@@ -57,7 +57,7 @@ export interface PlayNami {
   sendText: (t: string) => Promise<void>;
 }
 
-type MomentGame = "trivia" | "rhythm" | "cards" | "knowme" | "watch" | "room";
+type MomentGame = "trivia" | "rhythm" | "cards" | "knowme" | "watch" | "room" | "garden";
 
 /**
  * Nami reacts to a mini-game moment: her face at once, then her own line (her chat brain, with

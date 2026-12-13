@@ -11,6 +11,12 @@ Open ✨ in the bottom bar. Five tabs:
 - **Neon Eights**: match the colour or the number; 8s are wild and let you pick the colour.
 - **How well do you know me?**: she quizzes you about what she remembers (approved memories only),
   then you can quiz her back. Needs an AI key (NVIDIA is free).
+- **Moonpatch Garden**: a little garden you grow together. Pick a seed, tap a plot to plant, tap
+  again to water. Crops grow in real time (3 minutes for star-berries up to 36 for glow melons)
+  while watered, even with the panel closed. Each stage needs water again; dry crops just wait,
+  nothing ever dies. Rainy days (about one in four) water everything. Once a day Nami waters two
+  thirsty plots when you drop by. Harvests give 🌸 petals for new seeds and more plots (up to 9);
+  1 in 10 crops comes up sparkly for double. Saved in this browser (`nami.garden`).
 
 ## 🎬 Clips
 Tick "Keep the last 30 seconds ready". Then 🎬 (bottom right), **F9**, or saying/typing
@@ -43,3 +49,19 @@ show black to screen capture.
 ## 🏆 Trophies
 Games finished together, wins and losses, hours, clips, watch time and 18 trophies. Trophies are
 earned only; some name a free reward for the wardrobe/room work to grant later.
+
+## 🎮 Games she watches you play (screen watching)
+Press 🖥 and share your game window. A 🎮 menu appears next to the pink "watching" pill:
+- **auto-detect** (default): she names the game she sees, and if it matches a profile she reacts
+  the way that game deserves. The menu then shows e.g. "auto: Roblox".
+- Or pick one: Roblox, Minecraft (you playing), Cozy farming game (Stardew-style), Battle royale
+  (Fortnite, Apex...), Team shooter (Valorant, CS, Overwatch), Horror, Hard action (souls-like),
+  Racing. Your pick is remembered.
+
+Each profile says what's worth a comment (falling off an obby, crops ready, the storm closing, a
+boss at low health...), how to react (cozy and slow for farming, one-word callouts mid-fight,
+quiet during shooter rounds and horror tension) and what she never does (read other players'
+names or chat out loud, push you to spend Robux, spoil events). Each also sets how often she
+may talk (12-25 s between comments). She only watches: she never presses keys in these games.
+
+Add or change games in `config/game_reactions.json` (no code change; restart the backend).

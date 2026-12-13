@@ -34,7 +34,9 @@ few minutes is saved as an approved game memory (visible and deletable in 🧠 M
 Screen watching stores nothing: frames are sent once and dropped (never written to disk),
 her reactions aren't saved as chat turns or memories, and her one-line notes of what she saw
 live in RAM only while sharing is on (stopping clears them). In a voice call her spoken
-reaction is transcribed like any other call line.
+reaction is transcribed like any other call line. The game she recognises is kept in RAM the same way; only
+your 🎮 menu pick ("auto", "roblox"...) is remembered, in this browser's localStorage. Game
+profiles tell her never to read other players' names or chat out loud.
 
 ## Indicators and controls
 
