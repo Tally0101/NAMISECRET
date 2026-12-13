@@ -134,6 +134,8 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
   contextual reactions with rate limits.
 
 ## Sprint 7 — Production release
+- DONE (2026-12-13): first-launch welcome (name, voice, AI brain incl. pasting a key, toolbar
+  tour), skippable, reopen from Settings (ADR-033). Next: try it on Tally's PC as a new player.
 - R-2 Bundle backend as a Tauri sidecar (PyInstaller/uv), start/stop with
   the window. R-3 Store keys in Windows Credential Manager instead of .env.
   R-4 NSIS installer + updater. R-5 CI (pytest, vitest, build, cargo check,

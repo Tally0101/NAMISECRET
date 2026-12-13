@@ -65,6 +65,13 @@ class RealtimeSessionFactory:
         self.vad = vad
         self._api_key = api_key
         self._minter = minter
+        self._injected = minter is not None  # tests pass a fake minter; keep it
+
+    def set_api_key(self, api_key: str) -> None:
+        """A key pasted in the app (welcome screen): the next call uses it, no restart."""
+        self._api_key = api_key
+        if not self._injected:
+            self._minter = None
 
     def _get_minter(self) -> SecretMinter:
         if self._minter is None:

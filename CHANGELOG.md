@@ -23,6 +23,18 @@
   ones and optionally the conversation log too. Memories from `nami_core/shared_memories.json`
   stay (edit that file); those are shown locked (🔒) under "from your core file".
 
+### Added (first-launch welcome)
+- New players get a short welcome the first time NAMI opens: Nami waves and introduces
+  herself, asks what to call you, lets you pick and test her voice, and helps you give her a
+  brain: Free (NVIDIA key, with the steps to get one), your own OpenAI or Anthropic key, a NAMI
+  plan licence key, or "later" (offline replies). Then she points at every toolbar button with a
+  glowing ring and says what it does. Buttons added later get a stop automatically (their tooltip).
+- "skip" on every step (and Esc). It opens by itself only once, and not for anyone who already
+  has a `user_profile.json`. ⚙ Settings → "welcome tour" opens it again.
+- Pasted keys are saved to `.env` on this PC (POST /api/keys) and switch Nami's brain right away;
+  an OpenAI key turns on live voice calls without a restart. Nothing echoes a key back. Your name
+  goes to `nami_core/user_profile.json` (POST /api/profile/name), keeping anything else in it.
+- The NAMI plan option needs the plans update (PR #9); until then it says to update NAMI.
 ### Added (auto-clips)
 - ✨ Auto-clips: while the clip buffer is on, Nami saves funny or hype moments herself. A local
   "hype meter" adds up laughing, hype words, shouting, game moments (Neon Rally, Minecraft deaths,

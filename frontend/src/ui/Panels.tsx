@@ -46,7 +46,7 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
 }
 
 /** Pick the voice Nami reads text-chat replies with; downloads Piper voices on demand. */
-function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
+export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

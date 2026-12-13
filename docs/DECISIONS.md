@@ -375,3 +375,21 @@ documented by Discord and may break with Discord changes. Not tested against rea
   after its own confirm step), so a stray request can't wipe her memory. Options keep pinned
   memories and also clear the conversation log. Core memories stay. Rejected: an undo buffer
   (a player asking to forget should get a real delete).
+
+
+## ADR-033: First-launch welcome; keys can be pasted in the app (2026-12-13)
+- Buyers can't be expected to edit `.env`, so the welcome screen takes the key. It goes
+  through POST /api/keys to `config.save_api_key`, which writes `.env` (replacing that line,
+  keeping the rest) and updates the running settings; config.py stays the only module that
+  reads or writes keys, and the answer is the usual config with booleans only. Keys are checked
+  for characters/length only (16-256 of `A-Z a-z 0-9 _ - .`), so a newline can't inject another
+  .env line; the provider itself is the real check. The origin guard already blocks other
+  websites from POSTing to the local backend. Windows Credential Manager (R-3) is still the
+  better home for keys later.
+- The player's name is written into `nami_core/user_profile.json` (personal, git-ignored) and
+  never echoed; the app only learns `user_profile_loaded`.
+- The tour reads the toolbar buttons from the page and matches friendly text on their
+  tooltips, so the ~16+ buttons (and ones other features add) need no tour registry. Unknown
+  buttons fall back to their tooltip.
+- Auto-open: once per ONBOARDING_VERSION (localStorage `nami.onboarded`), and never when a
+  user profile already exists (people who set NAMI up by hand).
