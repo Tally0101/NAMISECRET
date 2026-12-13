@@ -277,3 +277,18 @@ html.ov-doc, html.ov-doc body { margin: 0; height: 100%; overflow: hidden; backg
   padding: 18px 22px; border-radius: 16px; background: rgba(10,6,24,.8); border: 1px solid rgba(255,255,255,.15);
 }
 .overlay-away .hint { font-size: 13px; opacity: .75; }
+/* ---- Life panel: mood, friendship, birthdays, diary (src/life) ---- */
+.life section { margin-bottom: 1.1rem; }
+.life .big { font-size: 1.6rem; vertical-align: middle; margin-right: 0.3rem; }
+.life .row { display: flex; gap: 0.4rem; align-items: center; }
+.life .error { color: #ff8fa3; font-size: 0.85rem; }
+.life-event { color: #ffd1ec; }
+.bond-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 0.3rem 0; }
+.bond-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb5, #b388ff); }
+.diary-entry { background: #fff8ec; color: #3a2a40; border-radius: 6px; padding: 0.5rem 0.7rem; margin: 0.6rem 0;
+  background-image: repeating-linear-gradient(transparent 0 1.35rem, rgba(120, 140, 200, 0.18) 1.35rem 1.4rem);
+  font-family: "Segoe Print", "Comic Sans MS", cursive; }
+.diary-entry header { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.diary-entry .doodles { flex: 1; }
+.diary-entry .icon-btn { color: #3a2a40; }
+.diary-entry p { margin: 0.3rem 0 0; line-height: 1.4rem; font-size: 0.9rem; }

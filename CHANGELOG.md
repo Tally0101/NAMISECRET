@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Added (her life: moods, routine, diary, friendship, birthdays)
+- **Moods**: cheerful, excited, sleepy, focused, playfully grumpy, named from the bounded
+  character state plus the clock (`backend/nami/life/mood.py`). Wins, a 3-loss streak in Neon
+  Rally (short dramatic sulk), Tally coming back (happy, never guilt), being woken up and
+  birthdays nudge it by small capped steps that fade. Shows on her face, eyelids, head and
+  breathing (`director.setMood`) and in her prompt.
+- **Daily routine** (`nami_core/routine.json`, local PC time): stretching, drawing, gaming,
+  music, reading on the couch/bed, asleep at night. After 2 quiet minutes she walks/sits
+  where her routine says (only real moves the room has). Talk to her at night and she's woken
+  up: grumbles cutely, then is happy you're there.
+- **Diary**: one short entry per day you talked, written by the chat model (cheap, budgeted,
+  logged as `journal`) or a local template offline; closed-set emoji doodles; delete any entry
+  for good. Life panel → Nami's diary.
+- **Friendship levels** (`nami_core/bond.json`): points from chatting and games, daily cap,
+  never go down, no streaks, can't be bought. Levels unlock prompt topics and item ids for
+  the wardrobe/room features.
+- **Birthdays and holidays** (`nami_core/events.json`): Christmas season, New Year, Valentine's,
+  Halloween, Nami's birthday (07-07) and Tally's optional birthday (Life panel, stored in
+  data/life.json). Low-poly room decorations (tree + lights, pumpkins, balloons + cake,
+  banner, hearts) and a prompt note.
+- New 😊 button opens the Life panel (mood, routine, friendship, birthdays, diary).
+  `/api/life`, `/api/life/birthday`, `/api/life/journal`; `/api/game/result` takes `outcome`.
+
 ### Added (Minecraft)
 - Nami plays Minecraft Java with Tally as a real player (Mineflayer bot in `minecraft/`, run by
   the backend). Her chat brain (NVIDIA free tier, OpenAI, Anthropic) gets the live game status

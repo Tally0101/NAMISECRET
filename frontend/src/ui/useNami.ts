@@ -533,7 +533,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callRef.current?.sendSystemNote(`[app] ${detail}`);
     if (!g.quit) {   // she remembers it next time (rematches, rivalry)
       const summary = `Neon Rally, first to 7 on ${g.difficulty}: ${g.winner === "Tally" ? `Tally beat you ${g.score[0]}-${g.score[1]}` : `you beat Tally ${g.score[1]}-${g.score[0]}`}`;
-      api.gameResult("rally", summary).catch(() => {});
+      // outcome (from her side) feeds her mood and your friendship points
+      api.gameResult("rally", summary, g.winner === "Tally" ? "nami_lost" : "nami_won")
+        .then((r) => { if (r.state) setCharState(r.state); }).catch(() => {});
     }
     addLine("system", g.quit ? "(game closed)" : `🎮 ${g.winner === "Tally" ? "you won" : "Nami won"} ${g.score[0]}–${g.score[1]} on ${g.difficulty}`, "text");
   }, [addLine]);

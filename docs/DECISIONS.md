@@ -192,3 +192,13 @@ A test fails if personal markers appear in tracked core files.
   for 60 s.
 - Joining: Open to LAN requires Microsoft auth, so the recommended path is a private offline-mode
   server bound to 127.0.0.1 (scripts/minecraft-server.ps1) or the OfflineLAN Fabric mod.
+
+## ADR-019: Her life is a backend service fed by app events; the model never sets it (2026-12-13)
+Moods, routine, diary, friendship and events live in `backend/nami/life/`. The model can't
+change any of them: moods come from the bounded state (`CharacterState.nudge`, capped per
+step, fades to baseline) and app-reported events (game results, turns, the clock); friendship
+points only go up with a daily cap; diary doodles come from a closed emoji set; decorations
+are a closed set of kinds. Everything reaches the prompt through `SceneStatus.life` (one
+hook), and the frontend only reads `/api/life`. Data stays local: `data/life.json` and two
+tables in `nami.sqlite3` (`journal`, `bond_log`). Rejected: letting the model rate the
+relationship or pick moods (manipulable, and against the fairness rules in the plan doc).
