@@ -158,3 +158,11 @@ A test fails if personal markers appear in tracked core files.
 - Seats are data per room (stand point, hip point, facing, height, optional swivel object),
   measured from the room geometry (raycast map for Lonely Starlight). Same validation path as
   walking: the room reports seats, the backend allows only those, the app reports the result.
+
+## ADR-016: Screen watching is browser capture + one-shot vision looks (2026-12-13)
+- Capture with getDisplayMedia, so the browser's own picker and "Stop sharing" bar apply and
+  no native capture code is needed. Sampling and change detection run in the page; the backend
+  only accepts small inline JPEG/PNG/WebP data URLs, only while sharing is on, max 1 per 5 s.
+- Same vision provider choice as game play (NVIDIA when chat runs on NVIDIA, else OpenAI).
+  The model answers {seen, speak, line}; repeats are dropped. The last few `seen` notes are
+  RAM-only context (scene describe) and are cleared on stop. Nothing is persisted.

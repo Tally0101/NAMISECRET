@@ -17,6 +17,8 @@ export interface TtsVoice {
   installed: boolean;
 }
 
+export interface ScreenState { active: boolean; seen: string | null; vision_provider: string | null }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryable = false) {
     super(message);
@@ -149,6 +151,12 @@ export const api = {
   ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
   downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
   /** Synthesize speech; returns the encoded audio (wav or mp3). */
+  screen: () => call<ScreenState>("/api/screen"),
+  screenStart: () => post<ScreenState>("/api/screen/start", {}),
+  screenStop: () => post<ScreenState>("/api/screen/stop", {}),
+  screenLook: (image: string, session_id?: string) =>
+    post<ScreenState & { skipped: boolean; speak?: boolean; line?: string; expression?: ExpressionEvent | null }>(
+      "/api/screen/look", { image, session_id }),
   sttWarmup: () => call<{ state: string; error: string | null }>("/api/stt/warmup", { method: "POST" }),
   stt: (wav: ArrayBuffer) => call<{ text: string }>("/api/stt", { method: "POST", body: wav, headers: { "content-type": "audio/wav" } }),
   tts: async (text: string, voice: string, session_id?: string): Promise<ArrayBuffer> => {

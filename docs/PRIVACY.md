@@ -10,7 +10,8 @@ what you send to the AI providers you configure.
 | Your voice (mic audio) | OpenAI Realtime | Only during a call, only while the mic is unmuted. Ending the call stops the stream and releases the mic. |
 | Nami's instructions (personality + mood) | OpenAI (voice) / Anthropic or OpenAI (text) | Each session / message |
 | Typed messages + recent history (last 16 turns) | Selected text provider | Each text message |
-| Camera / screen | **Nowhere.** Not implemented in this build; buttons are disabled. | — |
+| Camera | **Nowhere.** Not implemented in this build; the button is disabled. | — |
+| Screen (window or whole screen you pick) | The vision model: NVIDIA (free mode) or OpenAI | Only while you share (🖥). A small JPEG (max 1024 px wide) when the picture changed, at most every 8 s, plus one per minute; the backend refuses frames when sharing is off and rate-limits to one per 5 s. |
 
 Provider data handling is governed by their policies (OpenAI and Anthropic
 API terms). Ephemeral realtime secrets expire after 120 s; your API keys stay
@@ -25,10 +26,17 @@ in `.env` and the backend process.
 Both are git-ignored. The **memory** drawer lists, deletes (per turn or all)
 and exports everything stored. Deleting the `data/` folder resets NAMI.
 
+Screen watching stores nothing: frames are sent once and dropped (never written to disk),
+her reactions aren't saved as chat turns or memories, and her one-line notes of what she saw
+live in RAM only while sharing is on (stopping clears them). In a voice call her spoken
+reaction is transcribed like any other call line.
+
 ## Indicators and controls
 
 - Top-right pills show mic / camera / screen state at all times; the mic
   pill turns green only when audio is being sent.
+- While sharing, the screen pill turns pink ("🖥 watching · stop"); one click on it, on 🖥,
+  or on the browser's own "Stop sharing" bar stops capture at once.
 - Mute (🎙 / `M`), stop Nami (✋ / `Esc`), and end call (red button) are
   always on the main screen.
 

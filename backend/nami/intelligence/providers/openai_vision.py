@@ -75,3 +75,33 @@ class OpenAIPolicy:
         d.cached_input_tokens = (getattr(details, "cached_tokens", 0) or 0) if details else 0
         d.latency_ms = (time.perf_counter() - t0) * 1000
         return d
+
+
+class OpenAILook:
+    """OpenAI looks at one screen picture and answers with Nami's JSON (screen.py)."""
+    name = "openai"
+
+    def __init__(self, api_key: str, model: str, client: openai.AsyncOpenAI | None = None):
+        self.model = model
+        self._client = client or openai.AsyncOpenAI(api_key=api_key, timeout=45.0)
+
+    async def look(self, system: str, text: str, image_url: str, schema: dict):
+        from ...screen import Look, ScreenError
+
+        try:
+            resp = await self._client.responses.create(
+                model=self.model, instructions=system,
+                input=[{"role": "user", "content": [{"type": "input_text", "text": text},
+                                                    {"type": "input_image", "image_url": image_url, "detail": "low"}]}],
+                max_output_tokens=600, reasoning={"effort": "low"},
+                text={"format": {"type": "json_schema", "name": "screen_look", "schema": schema, "strict": True}})
+        except openai.APIError as e:
+            raise ScreenError(f"OpenAI couldn't look ({type(e).__name__})") from e
+        try:
+            data = json.loads(resp.output_text)
+        except ValueError as e:
+            raise ScreenError("the answer wasn't JSON") from e
+        u = resp.usage
+        return Look(seen=str(data.get("seen", "")), speak=bool(data.get("speak")), line=str(data.get("line", "")),
+                    model=getattr(resp, "model", self.model),
+                    input_tokens=(u.input_tokens if u else 0) or 0, output_tokens=(u.output_tokens if u else 0) or 0)

@@ -45,6 +45,9 @@ code { background: rgba(255,255,255,.1); padding: 0 4px; border-radius: 4px; fon
 .privacy { margin-left: auto; display: flex; gap: 6px; }
 .indicator { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--edge); color: var(--muted); }
 .indicator.on { color: #fff; border-color: #4dff9a; box-shadow: 0 0 10px rgba(77,255,154,.4); }
+.indicator.watching { cursor: pointer; font: inherit; font-size: 12px; border-color: #ff5d8f; box-shadow: 0 0 10px rgba(255,93,143,.55); animation: watchPulse 2s ease-in-out infinite; }
+.indicator.watching:hover { background: #ff5d8f; }
+@keyframes watchPulse { 50% { box-shadow: 0 0 2px rgba(255,93,143,.2); } }
 
 .banner {
   position: absolute; top: 60px; left: 50%; transform: translateX(-50%); max-width: 90%;
@@ -81,6 +84,7 @@ code { background: rgba(255,255,255,.1); padding: 0 4px; border-radius: 4px; fon
 .round-btn:disabled { opacity: .35; cursor: not-allowed; }
 .round-btn.active { background-color: #6a4fd6; }
 .round-btn.off { background-color: #6b2a3a; }
+.round-btn.on { background-color: #8a2650; box-shadow: 0 0 12px rgba(255,93,143,.6); }
 .round-btn.call { background-color: #22b36b; width: 58px; height: 58px; font-size: 24px; }
 .round-btn.end { background-color: #e0334f; width: 58px; height: 58px; font-size: 24px; transform: rotate(135deg); }
 .icon-btn.small { width: 30px; height: 30px; font-size: 13px; }

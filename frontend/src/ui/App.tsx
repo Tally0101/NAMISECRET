@@ -102,7 +102,14 @@ export function App() {
         <div className="privacy">
           <span className={`indicator ${live && !nami.muted ? "on" : ""}`} title="Microphone">🎙 {live ? (nami.muted ? "muted" : "on") : "off"}</span>
           <span className="indicator" title="Camera is never used in this build">📷 off</span>
-          <span className="indicator" title="Your screen is never captured in this build">🖥 off</span>
+          {nami.sharing ? (
+            <button className="indicator on watching" onClick={() => nami.stopScreen()}
+              title="Nami is watching the window or screen you picked. Click to stop right away.">
+              🖥 watching · stop
+            </button>
+          ) : (
+            <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
+          )}
           {gameView && (
             <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
               🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
@@ -134,7 +141,9 @@ export function App() {
           </button>
         )}
         <button className="round-btn" disabled title="Camera: coming in Sprint 5 (opt-in only)">📷</button>
-        <button className="round-btn" disabled title="Screen share: coming in Sprint 5 (opt-in only)">🖥</button>
+        <button className={`round-btn ${nami.sharing ? "on" : ""}`}
+          onClick={() => (nami.sharing ? nami.stopScreen() : void nami.startScreen())}
+          title={nami.sharing ? "Stop sharing your screen" : "Share a window or your screen so Nami can watch along"}>🖥</button>
         {inCall ? (
           <button className="round-btn end" onClick={nami.endCall} title="End call">✆</button>
         ) : (

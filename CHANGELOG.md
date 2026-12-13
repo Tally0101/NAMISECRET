@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added (screen watching)
+- 🖥 now works: pick a window, a tab or your whole screen in the browser's picker and Nami
+  watches along. She comments in chat and out loud (or in her own voice during a call) when
+  something new or fun happens, and stays quiet otherwise. The vision model is NVIDIA
+  Nemotron VL in free mode (OpenAI if that's your setup). Adaptive sampling: a tiny thumbnail
+  is compared every 1.5 s; a frame goes out only when the picture changed (at most every 8 s)
+  or once a minute. A pink "watching · stop" pill shows while it's on and stops it in one click.
+  Nothing is stored; chat replies know what's on screen while sharing is on.
+
 ### Added (sitting)
 - Nami can sit down and stand up: "sit on the bed", "sit in your chair" (text chat `sit`/`stand`
   actions, voice `sit`/`stand_up` tools). Neon bedroom: the gaming chair (it swivels round to

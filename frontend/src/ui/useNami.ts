@@ -10,6 +10,7 @@ import { type BackendConfig, type CallPhase, type CharacterState, type Expressio
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
+import { ScreenShare } from "./screenShare";
 import type { Reaction } from "../games/banter";
 import type { GameSummary } from "../games/RallyGame";
 import type { RtAction } from "../voice/realtimeEvents";
@@ -70,6 +71,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const speechRef = useRef(new ReplyVoice());
   const [voice, setVoiceState] = useState<string>(() => localStorage.getItem(VOICE_KEY) ?? "");
   const sessionRef = useRef(newSessionId());
+  const screenRef = useRef<ScreenShare | null>(null);   // Tally's shared screen (opt-in, RAM only)
+  const [sharing, setSharing] = useState(false);
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
 
@@ -530,6 +533,51 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     return () => { stop = true; window.clearInterval(id); };
   }, [game, active, onGamerEvents]);
 
+  // ---- screen watching: Tally shares a window/screen; Nami watches along and reacts
+  const stopScreen = useCallback((why?: string) => {
+    screenRef.current?.stop();          // stops the capture at once: no more frames go out
+    screenRef.current = null;
+    setSharing(false);
+    api.screenStop().catch(() => {});
+    if (why) addLine("system", `🖥 ${why}`, "text");
+    callRef.current?.sendSystemNote("[app] Tally stopped sharing their screen.");
+  }, []);
+  const onScreenFrame = useCallback(async (image: string) => {
+    try {
+      const r = await api.screenLook(image, sessionRef.current);
+      if (r.skipped || !r.speak || !r.line || !screenRef.current?.active) return;
+      if (callRef.current) {
+        callRef.current.sendSystemNote(`[screen] On Tally's shared screen now: ${r.seen ?? "?"}. React briefly out loud, e.g. "${r.line}"`);
+        return;
+      }
+      addLine("assistant", `🖥 ${r.line}`, "text");
+      if (r.expression) express(r.expression);
+      speechRef.current.speak(r.line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === 409 || err.status === 429 || err.status === 426) stopScreen(err.message);
+      else { pushError(err.message); logDebug(`screen: ${err.message}`); }
+    }
+  }, [express, setPhase, stopScreen]);
+  const startScreen = useCallback(async () => {
+    if (screenRef.current) return;
+    // the picker must open straight from the click (browsers need a fresh user gesture);
+    // no frame is sent until the backend has said yes below
+    const share = new ScreenShare(onScreenFrame, () => stopScreen("screen sharing ended"));
+    try {
+      await share.start();
+    } catch { return; }                 // Tally closed the picker: nothing was shared
+    try {
+      await api.screenStart();          // needs a vision key (NVIDIA or OpenAI)
+    } catch (e) { share.stop(); addLine("system", `🖥 ${(e as Error).message}`, "text"); return; }
+    screenRef.current = share;
+    share.begin();
+    setSharing(true);
+    addLine("system", "🖥 Nami is watching your screen. Press 🖥 again (or Stop sharing) to stop.", "text");
+    callRef.current?.sendSystemNote("[app] Tally started sharing their screen with you; you'll get notes about what's on it.");
+  }, [onScreenFrame, stopScreen]);
+  useEffect(() => () => { screenRef.current?.stop(); }, []);
+
   const closeGame = useCallback(() => {
     // the console game keeps going with the panel closed (stop it from the panel)
     setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
@@ -540,5 +588,6 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
+    sharing, startScreen, stopScreen,
   };
 }

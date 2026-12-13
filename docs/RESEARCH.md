@@ -90,3 +90,12 @@ Sprint 4.
 - PyPI faster-whisper 1.2.1 (MIT): ctranslate2 4.9.3 / onnxruntime 1.32.0 have cp313 win_amd64
   wheels; av and tokenizers abi3 wheels. Models download from Hugging Face on first use
   (blocked in the cloud container, so not run here).
+
+## 2026-12-13: screen watching
+- MDN getDisplayMedia (read 2026-12-13): needs transient user activation (else InvalidStateError),
+  so the picker opens straight from the 🖥 click before any fetch; `audio` defaults to false.
+  The page doesn't cover stopping: we rely on the standard MediaStreamTrack `ended` event
+  (checked in headless Chromium only).
+- Vision calls reuse the shapes checked above (NVIDIA image_url data URLs with thinking off;
+  OpenAI Responses input_image with detail "low" + json_schema). Not live-tested here (NVIDIA
+  host blocked from the cloud container); verified with a fake looker in headless Chromium.

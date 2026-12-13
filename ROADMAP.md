@@ -44,7 +44,7 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | v3-4b Music player | Local tracks folder + now-playing state, she reacts and can suggest; attribution for CC-BY | ⬜ |
 | v3-5 Virtual pet | Fat chaotic black cat: wander/sleep/play/desk-sit states, reacts to Nami. No hunger meters, no death, no punishment | ⬜ |
 | v3-6 Scrapbook | Approved memories and moments as a browsable book, linked to the memory system | ⬜ |
-| v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share, commentary, later a controller) | ⬜ |
+| v3-7 Voice + gaming mode | Voice picker and delivery presets; gaming mode (screen share ✅ 2026-12-13, commentary, later a controller) | 🟡 |
 | v3-8 Integration | OpenAI tool calls mapped to store actions (validated, confirmed when they matter), perf pass on the iGPU, end-to-end tests | ⬜ |
 
 Next after v3-1: the **ChatGPT personality migration** (shared SQLite memory, export importer

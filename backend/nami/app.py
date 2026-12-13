@@ -30,13 +30,14 @@ from .intelligence.providers import (
     ProviderError,
     make_provider,
 )
-from .intelligence.providers.nvidia_vision import NvidiaPolicy
-from .intelligence.providers.openai_vision import OpenAIPolicy
+from .intelligence.providers.nvidia_vision import NvidiaLook, NvidiaPolicy
+from .intelligence.providers.openai_vision import OpenAILook, OpenAIPolicy
 from .intelligence.router import Router
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
 from .scene import SceneReport, SceneStatus, validate_action
+from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
@@ -160,6 +161,11 @@ class ResultIn(BaseModel):
     summary: str = Field(min_length=3, max_length=300)
 
 
+class ScreenLookIn(BaseModel):
+    image: str = Field(min_length=30, max_length=2_100_000)
+    session_id: str | None = Field(default=None, max_length=64)
+
+
 class SessionIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
@@ -167,7 +173,7 @@ class SessionIn(BaseModel):
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
-               stt: Transcriber | None = None) -> FastAPI:
+               stt: Transcriber | None = None, screen_looker=None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -750,6 +756,77 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         except LibraryError as e:
             raise lib_error(e) from e
         return {"button": body.button, "key": key}
+
+    # -- screen watching: Tally shares a window/screen, Nami watches along --------
+    # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once
+    # and dropped. Nothing is stored: no chat turns, no memories, nothing on disk.
+    watch = ScreenWatch()
+    looker_holder: dict = {"l": screen_looker}
+    scene.screen = lambda: (watch.summary() or "nothing yet") if watch.active else None
+
+    def make_looker():
+        if screen_looker is not None:
+            return screen_looker
+        want = vision_provider()
+        cur = looker_holder["l"]
+        if cur is not None and getattr(cur, "name", None) == want:
+            return cur
+        if want == "nvidia":
+            looker_holder["l"] = NvidiaLook(settings.nvidia_api_key, settings.nvidia_vision_model)
+        elif want == "openai":
+            looker_holder["l"] = OpenAILook(settings.openai_api_key, Router.load(settings.router_path).route("gaming").model)
+        else:
+            looker_holder["l"] = None
+        return looker_holder["l"]
+
+    def screen_view() -> dict:
+        return {"active": watch.active, "seen": watch.summary(),
+                "vision_provider": "test" if screen_looker is not None else vision_provider()}
+
+    @app.get("/api/screen")
+    async def screen_status():
+        return screen_view()
+
+    @app.post("/api/screen/start")
+    async def screen_start():
+        if make_looker() is None:
+            raise HTTPException(400, detail={"message": "Nami needs NVIDIA_API_KEY (free) or OPENAI_API_KEY "
+                                                        "in .env to see your screen"})
+        watch.start()
+        return screen_view()
+
+    @app.post("/api/screen/stop")
+    async def screen_stop():
+        watch.stop()
+        return screen_view()
+
+    @app.post("/api/screen/look")
+    async def screen_look(body: ScreenLookIn):
+        if not watch.active:
+            raise HTTPException(409, detail={"message": "screen sharing is off"})
+        looker = make_looker()
+        if looker is None:
+            raise HTTPException(400, detail={"message": "no vision model configured"})
+        budget_check()
+
+        async def ask(task: str, image_url: str):
+            system = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
+                                        situation=scene.describe()) + "\n" + task
+            return await looker.look(system, "Here's Tally's screen right now.", image_url, SCREEN_SCHEMA)
+        try:
+            look = await watch.look(body.image, ask)
+        except ScreenError as e:
+            raise HTTPException(400 if "picture" in str(e) or "data" in str(e) else 502,
+                                detail={"message": str(e)}) from e
+        if look is None:
+            return {"skipped": True, **screen_view()}
+        if not watch.active:  # Tally stopped sharing while she was looking: say nothing
+            return {"skipped": True, **screen_view()}
+        cost = costs.estimate(UsageReport(model=look.model, text_in=look.input_tokens, text_out=look.output_tokens))
+        ledger.record(cost, kind="screen", model=look.model, session_id=body.session_id)
+        expr = classify_text(look.line).model_dump() if look.speak else None
+        return {"skipped": False, "speak": look.speak, "line": look.line, "expression": expr,
+                "cost_usd": cost, **screen_view()}
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------
     avatars_dir = settings.avatars_dir

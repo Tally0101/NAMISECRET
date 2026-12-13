@@ -106,3 +106,49 @@ class NvidiaPolicy:
         d.cached_input_tokens = 0
         d.latency_ms = (time.perf_counter() - t0) * 1000
         return d
+
+
+class NvidiaLook:
+    """Nemotron VL looks at one screen picture and answers with Nami's JSON (screen.py)."""
+    name = "nvidia"
+
+    def __init__(self, api_key: str, model: str, client: openai.AsyncOpenAI | None = None):
+        self.model = model
+        self.schema_ok = True
+        self._client = client or openai.AsyncOpenAI(api_key=api_key, base_url=NVIDIA_BASE_URL, timeout=60.0)
+
+    async def look(self, system: str, text: str, image_url: str, schema: dict):
+        from ...screen import Look, ScreenError
+
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": [{"type": "text", "text": text},
+                                                 {"type": "image_url", "image_url": {"url": image_url}}]}]
+
+        async def create():
+            kw = {"response_format": {"type": "json_schema", "json_schema": {
+                "name": "screen_look", "schema": schema, "strict": True}}} if self.schema_ok else {}
+            return await self._client.chat.completions.create(
+                model=self.model, messages=messages, max_tokens=400, temperature=0.7, top_p=0.95,
+                stream=False, extra_body={"chat_template_kwargs": {"enable_thinking": False}}, **kw)
+        try:
+            try:
+                resp = await create()
+            except openai.BadRequestError:
+                if not self.schema_ok:
+                    raise
+                self.schema_ok = False
+                resp = await create()
+        except openai.RateLimitError as e:
+            raise ScreenError("NVIDIA rate limit, slowing down") from e
+        except openai.APIError as e:
+            raise ScreenError(f"NVIDIA couldn't look ({type(e).__name__})") from e
+        if not resp.choices:
+            raise ScreenError("empty answer")
+        try:
+            data = parse_json_object(resp.choices[0].message.content or "")
+        except ValueError as e:
+            raise ScreenError("the answer wasn't JSON") from e
+        u = resp.usage
+        return Look(seen=str(data.get("seen", "")), speak=bool(data.get("speak")), line=str(data.get("line", "")),
+                    model=getattr(resp, "model", None) or self.model,
+                    input_tokens=(u.prompt_tokens if u else 0) or 0, output_tokens=(u.completion_tokens if u else 0) or 0)
