@@ -49,6 +49,18 @@ const FACE_FOR: Record<Emotion, Partial<Record<FaceKey, number>>> = {
   smug: { happy: 0.3, relaxed: 0.4 },
 };
 
+/** Her mood between conversations (backend/nami/life/mood.py): a light, constant colour
+ * under whatever she's expressing. Small on purpose; expressions still win. */
+export const LIFE_MOODS = ["cheerful", "excited", "sleepy", "focused", "grumpy"] as const;
+export type LifeMood = (typeof LIFE_MOODS)[number];
+export const MOOD_TONE: Record<LifeMood, { face: Partial<Record<FaceKey, number>>; smile: number; lids: number; droop: number; pout: number; bob: number; breath: number }> = {
+  cheerful: { face: {}, smile: 0.14, lids: 0, droop: 0, pout: 0, bob: 0, breath: 1 },
+  excited: { face: { surprised: 0.12 }, smile: 0.28, lids: 0, droop: -0.02, pout: 0, bob: 0.004, breath: 1.25 },
+  sleepy: { face: { relaxed: 0.35 }, smile: 0.06, lids: 0.38, droop: 0.07, pout: 0, bob: 0, breath: 0.7 },
+  focused: { face: { relaxed: 0.1, angry: 0.05 }, smile: 0.08, lids: 0.08, droop: 0.03, pout: 0, bob: 0, breath: 0.9 },
+  grumpy: { face: { angry: 0.22, sad: 0.08 }, smile: 0, lids: 0.1, droop: 0.02, pout: 0.12, bob: 0, breath: 1.1 },
+};
+
 const EMOTION_HOLD_S = 4.0; // how long an emotion stays at full strength
 const GESTURE_LEN: Record<Gesture, number> = {
   none: 0, nod: 0.9, head_tilt: 1.8, head_shake: 1.0, laugh: 1.6, lean_in: 2.0,
@@ -86,6 +98,7 @@ const lerpRate = (current: number, target: number, rate: number, dt: number) =>
 
 export class AnimationDirector {
   phase: CallPhase = "idle";
+  mood: LifeMood = "cheerful";
   emotion: ExpressionEvent = { emotion: "neutral", intensity: 0, gesture: "none" };
   private emotionAge = Infinity;
   private gesture: Gesture = "none";
@@ -126,6 +139,10 @@ export class AnimationDirector {
     this.nextGaze = 0; // re-target gaze on phase change
   }
 
+  setMood(m: string) {
+    if ((LIFE_MOODS as readonly string[]).includes(m)) this.mood = m as LifeMood;
+  }
+
   express(e: ExpressionEvent) {
     this.emotion = e;
     this.emotionAge = 0;
@@ -156,7 +173,9 @@ export class AnimationDirector {
       ? this.emotion.intensity
       : this.emotion.intensity * Math.exp(-(this.emotionAge - EMOTION_HOLD_S) / 2);
     const targets = FACE_FOR[this.emotion.emotion];
-    const restingSmile = this.phase === "idle" ? 0.12 : 0.18;
+    const tone = MOOD_TONE[this.mood];
+    const restingSmile = this.phase === "idle" ? tone.smile : Math.max(0.18, tone.smile);
+    const calm = 1 - Math.min(1, strength * 1.4);   // mood shows most when she isn't expressing something
     // beat gestures while talking: occasional, never back to back (body cooldowns)
     if (this.phase === "speaking") {
       this.nextBeat -= dt;
@@ -167,7 +186,8 @@ export class AnimationDirector {
     }
     const frame = this.body.update(dt, this.phase);
     for (const k of Object.keys(p.face) as FaceKey[]) {
-      let target = (targets[k] ?? 0) * Math.min(1, strength * 1.4) + (frame.face[k as keyof typeof frame.face] ?? 0);
+      let target = (targets[k] ?? 0) * Math.min(1, strength * 1.4) + (frame.face[k as keyof typeof frame.face] ?? 0)
+        + (tone.face[k] ?? 0) * calm;
       if (k === "happy") target = Math.max(target, restingSmile);
       p.face[k] = lerpRate(p.face[k], target, 6, dt);
     }
@@ -199,7 +219,7 @@ export class AnimationDirector {
     }
     // laughing squints the eyes a bit; sleepy keeps them heavy
     p.blink = Math.max(p.blink, p.face.happy > 0.8 ? 0.35 : 0,
-      this.emotion.emotion === "sleepy" ? 0.35 * Math.min(1, strength * 1.4) : 0);
+      this.emotion.emotion === "sleepy" ? 0.35 * Math.min(1, strength * 1.4) : 0, tone.lids * calm);
 
     // --- gaze: eye contact by default, glances depend on phase
     this.nextGaze -= dt;
@@ -228,10 +248,10 @@ export class AnimationDirector {
     p.gaze.y = lerpRate(p.gaze.y, gaze.y, 10, dt);
 
     // --- body: breathing, idle sway, phase posture
-    p.breath = 0.5 + 0.5 * Math.sin(this.t * (this.phase === "speaking" ? 1.9 : 1.3));
+    p.breath = 0.5 + 0.5 * Math.sin(this.t * (this.phase === "speaking" ? 1.9 : 1.3 * tone.breath));
     const sway = (f: number, a: number, o = 0) => Math.sin(this.t * f + o) * a;
-    let headPitch = sway(0.7, 0.015) + p.gaze.y * -0.12;
-    let headYaw = sway(0.5, 0.03, 1) + p.gaze.x * 0.18;
+    let headPitch = sway(0.7, 0.015) + p.gaze.y * -0.12 + tone.droop * calm;
+    let headYaw = sway(0.5, 0.03, 1) + p.gaze.x * 0.18 + (this.phase === "idle" ? tone.pout * calm : 0);
     let headRoll = sway(0.43, 0.02, 2);
     let lean = 0;
     if (this.phase === "listening") { lean = 0.35; headRoll += 0.05; }
@@ -242,7 +262,7 @@ export class AnimationDirector {
     }
 
     // --- gestures (additive, short)
-    let bounce = 0;
+    let bounce = tone.bob * calm * Math.abs(Math.sin(this.t * 4.2));
     if (this.gesture !== "none") {
       this.gestureT += dt;
       const len = GESTURE_LEN[this.gesture];

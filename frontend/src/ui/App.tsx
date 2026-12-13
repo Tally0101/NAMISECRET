@@ -5,11 +5,13 @@ import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Pan
 import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
+import { useLife } from "../life/useLife";
+import { LifePanel } from "../life/LifePanel";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | null;
+type Panel = "chat" | "settings" | "memory" | "life" | null;
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -48,6 +50,8 @@ export function App() {
   const clock = useClock(nami.callStart);
   const live = nami.status === "live";
   const inCall = live || nami.status === "connecting";
+  // her life: mood on her face, holiday decorations, and her daily routine when it's quiet
+  const life = useLife(stage, inCall || !!nami.game || nami.phase !== "idle", nami.lines.length);
 
   useEffect(() => {
     if (!host.current) return;
@@ -202,6 +206,9 @@ export function App() {
           title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
         <span className="sep" />
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
+        <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
+          title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
+          {life.life?.mood.emoji ?? "📔"}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
@@ -225,6 +232,7 @@ export function App() {
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
       )}
+      {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
