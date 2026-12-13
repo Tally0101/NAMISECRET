@@ -95,7 +95,7 @@ def test_screen_endpoints_are_opt_in_and_store_nothing(settings):
         assert c.post("/api/screen/look", json={"image": PIC}).json()["skipped"] is True  # too soon
         assert c.post("/api/screen/look", json={"image": "https://evil.example/x.png" + "A" * 30}).status_code == 400
         c.post("/api/screen/stop")
-        assert c.get("/api/screen").json() == {"active": False, "seen": None, "vision_provider": "test"}
+        assert c.get("/api/screen").json() == {"active": False, "seen": None, "mode": "game", "quiet": False, "vision_provider": "test"}
         assert c.post("/api/screen/look", json={"image": PIC}).status_code == 409
     db = sqlite3.connect(settings.data_dir / "nami.sqlite3")
     tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}

@@ -10,6 +10,7 @@ on, so chat replies know what's on screen; stopping clears it.
 from __future__ import annotations
 
 import base64
+import random
 import re
 import time
 from collections import deque
@@ -47,6 +48,31 @@ Never read private details out loud. Never claim you did anything on their compu
 What you saw recently (oldest first):
 {recent}
 """
+
+
+WATCH_MIN_GAP_S = 12.0     # watch party: look less often than in games
+WATCH_REACT_S = (20.0, 40.0)   # ...and react at most once every 20-40 s
+MAX_HEARD = 6
+
+WATCH_TASK = """
+## Watch party with Tally
+Tally shared a video, show or stream to watch TOGETHER with you, like friends on a couch. Every so
+often you get a picture of it, plus what was said in it lately (speech turned into text; may have
+mistakes). Answer with JSON only: {{"seen": ..., "speak": ..., "line": ...}}.
+- seen: one plain sentence about what's happening in the video now (scene, who, what). If the
+  picture is all black, write "black screen" (protected videos like Netflix show black).
+- speak: true only for a real moment: a big plot twist, a joke worth laughing at, something cute,
+  a cliffhanger, or a natural point to ask Tally what they think. Most pictures need no comment.
+  {quiet}
+- line: if speak, ONE short reaction out loud (max 18 words), like a friend on the couch: laugh,
+  gasp, guess what happens next, or ask Tally's opinion. Never narrate the whole scene, never
+  spoil things you know about the show. Otherwise "".
+What you saw recently (oldest first):
+{recent}
+What was said in the video lately:
+{heard}
+"""
+QUIET_ON = "Tally asked you to stay quiet during intense scenes: only speak at calm moments or big laughs."
 
 
 class ScreenError(Exception):
@@ -90,22 +116,41 @@ class ScreenWatch:
     recent: deque = field(default_factory=lambda: deque(maxlen=4))
     last_look: float = -1e9
     last_line: str = ""
+    mode: str = "game"                 # game: watching Tally play / browse; watch: watch party
+    quiet: bool = False                # watch party: stay quiet during intense scenes
+    heard: deque = field(default_factory=lambda: deque(maxlen=MAX_HEARD))
+    next_speak: float = -1e9
+    rng: random.Random = field(default_factory=random.Random)
 
-    def start(self) -> None:
+    def start(self, mode: str = "game") -> None:
         self.active = True
+        self.mode = mode if mode in ("game", "watch") else "game"
         self.recent.clear()
+        self.heard.clear()
         self.last_line = ""
+        self.next_speak = -1e9
 
     def stop(self) -> None:
         self.active = False
         self.recent.clear()
+        self.heard.clear()
         self.last_line = ""
+        self.quiet = False
+
+    def hear(self, text: str) -> None:
+        """Speech from the shared tab's sound (watch party), already turned into text. RAM only."""
+        t = clean(text, 300)
+        if self.active and self.mode == "watch" and t:
+            self.heard.append(t)
 
     def summary(self) -> str | None:
         return self.recent[-1] if self.active and self.recent else None
 
     def task(self) -> str:
         recent = "\n".join(f"- {s}" for s in self.recent) or "- (nothing yet)"
+        if self.mode == "watch":
+            heard = "\n".join(f"- {h}" for h in self.heard) or "- (nothing heard)"
+            return WATCH_TASK.format(recent=recent, heard=heard, quiet=QUIET_ON if self.quiet else "")
         return SCREEN_TASK.format(recent=recent)
 
     async def look(self, image_url: str, ask: Callable[[str, str], Awaitable[Look]]) -> Look | None:
@@ -114,13 +159,18 @@ class ScreenWatch:
             raise ScreenError("screen sharing is off")
         check_image(image_url)
         now = self.clock()
-        if now - self.last_look < MIN_GAP_S:
+        if now - self.last_look < (WATCH_MIN_GAP_S if self.mode == "watch" else MIN_GAP_S):
             return None
         self.last_look = now
         look = await ask(self.task(), image_url)
         look.seen = clean(look.seen, 240)
         look.line = clean(look.line, 160) if look.speak else ""
         look.speak = bool(look.line) and look.line != self.last_line
+        if self.mode == "watch" and look.speak:
+            if now < self.next_speak:
+                look.speak = False          # reacted recently: let the show breathe
+            else:
+                self.next_speak = now + self.rng.uniform(*WATCH_REACT_S)
         if not look.speak:
             look.line = ""
         if look.seen:

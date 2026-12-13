@@ -37,6 +37,7 @@ from .intelligence.router import Router
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
+from .play.routes import PlayDeps, register_play
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
@@ -181,6 +182,10 @@ class McDoIn(BaseModel):
 class ScreenLookIn(BaseModel):
     image: str = Field(min_length=30, max_length=2_100_000)
     session_id: str | None = Field(default=None, max_length=64)
+
+
+class ScreenStartIn(BaseModel):
+    mode: str = Field(default="game", pattern="^(game|watch)$")   # watch = watch party
 
 
 class SessionIn(BaseModel):
@@ -863,7 +868,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return looker_holder["l"]
 
     def screen_view() -> dict:
-        return {"active": watch.active, "seen": watch.summary(),
+        return {"active": watch.active, "seen": watch.summary(), "mode": watch.mode, "quiet": watch.quiet,
                 "vision_provider": "test" if screen_looker is not None else vision_provider()}
 
     @app.get("/api/screen")
@@ -871,11 +876,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return screen_view()
 
     @app.post("/api/screen/start")
-    async def screen_start():
+    async def screen_start(body: ScreenStartIn | None = None):
         if make_looker() is None:
             raise HTTPException(400, detail={"message": "Nami needs NVIDIA_API_KEY (free) or OPENAI_API_KEY "
                                                         "in .env to see your screen"})
-        watch.start()
+        watch.start(body.mode if body else "game")
         return screen_view()
 
     @app.post("/api/screen/stop")
@@ -910,6 +915,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         expr = classify_text(look.line).model_dump() if look.speak else None
         return {"skipped": False, "speak": look.speak, "line": look.line, "expression": expr,
                 "cost_usd": cost, **screen_view()}
+
+    # -- play together: clips, stream co-host, mini-games, watch party, stats (nami/play) --
+    app.state.play = register_play(app, PlayDeps(
+        settings=settings, provider=lambda: holder["provider"], personality=lambda: current_core().personality,
+        mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
+        ledger=ledger, costs=costs, watch=watch))
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------
     avatars_dir = settings.avatars_dir
