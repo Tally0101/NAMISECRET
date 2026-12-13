@@ -202,7 +202,8 @@ export const api = {
   gameMoment: (m: { game: "rally" | "console" | "room" | "trivia" | "rhythm" | "cards" | "knowme" | "watch"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),
   /** Save a finished game's result as one of her memories. */
-  gameResult: (game: "rally" | "console", summary: string) => post<unknown>("/api/game/result", { game, summary }),
+  gameResult: (game: "rally" | "console", summary: string, outcome?: "nami_won" | "nami_lost" | "together_won" | "together_lost" | "draw") =>
+    post<{ state?: CharacterState }>("/api/game/result", { game, summary, outcome }),
   gamer: () => call<GamerView>("/api/gamer"),
   gamerStatus: (since: number) => call<GamerStatus>(`/api/gamer/status?since=${since}`),
   gamerFrameUrl: () => `${BASE}/api/gamer/frame?t=${Date.now()}`,

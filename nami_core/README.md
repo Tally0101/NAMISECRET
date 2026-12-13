@@ -13,6 +13,9 @@ A broken edit is reported, and the last good version is kept.
 | `dialogue_examples.json` | Style examples | yes |
 | `preferences.json` | Nami's own parameters (0–100), interests, nicknames | yes |
 | `character_state.json` | Simulated-state baseline for the expression engine | yes |
+| `routine.json` | Her daily routine (time blocks, activity, where she'd be) | yes |
+| `bond.json` | Friendship levels: points, daily cap, thresholds, unlocks | yes |
+| `events.json` | Holidays, Nami's birthday, decorations, prompt notes | yes |
 | `voice_config.json` | Realtime model, voice, turn detection, delivery. `.env` overrides these | yes |
 | `user_profile.json` | **Your** details: name, interests, projects, personal examples | **no** (git-ignored) |
 | `shared_memories.json` | Approved shared memories, each with category, kind (fact / joke_or_fiction) and source | **no** (git-ignored) |

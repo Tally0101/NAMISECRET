@@ -90,6 +90,9 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - M-5 (P2) Personality editor UI with validation + version bump.
 - M-6 (P2) Evaluate Letta vs in-house design (ADR-009).
 - M-7 (P2) Character state UI + "reset mood"; state influences voice style.
+  Done 2026-12-13 (life features 6-10): named moods on her face/body + Life panel. Still open:
+  mood -> voice style (Piper speed/ElevenLabs settings), lying-down sleep pose, outfit swaps
+  for holidays (needs the wardrobe), illustrated diary entries, a "set_birthday" chat action.
 
 ## Sprint 4 — Character expression
 - A-1 (P1) Custom Nami VRM (VRoid Studio / commission): Y2K gamer-girl look.

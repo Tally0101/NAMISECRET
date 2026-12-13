@@ -34,6 +34,8 @@ from .intelligence.providers import (
 from .intelligence.providers.nvidia_vision import NvidiaLook, NvidiaPolicy
 from .intelligence.providers.openai_vision import OpenAILook, OpenAIPolicy
 from .intelligence.router import Router
+from .life import Life, life_router
+from .life.journal import JOURNAL_TASK
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
@@ -161,6 +163,8 @@ class MomentIn(BaseModel):
 class ResultIn(BaseModel):
     game: str = Field(pattern="^(rally|console)$")
     summary: str = Field(min_length=3, max_length=300)
+    # who won, from Nami's side (moods + friendship points); optional for older frontends
+    outcome: str | None = Field(default=None, pattern="^(nami_won|nami_lost|together_won|together_lost|draw)$")
 
 
 class McConnectIn(BaseModel):
@@ -234,6 +238,29 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
     }
+
+    # -- her life between conversations: moods, routine, diary, friendship, birthdays (backend/nami/life)
+    life = Life(core_dir=settings.core_dir, data_dir=settings.data_dir, state=lambda: state,
+                save_state=lambda: state.save(state_path))
+    scene.life = life.describe
+
+    def diary_writer():
+        """The chat model writes diary entries (cheap, budgeted); offline/mock or over budget: template."""
+        p = holder["provider"]
+        if p.name == "mock":
+            return None
+
+        async def write(day: str, transcript: str):
+            ledger.check()
+            instructions = build_instructions(current_core().personality, mode="text",
+                                              mood=state.mood_summary()) + "\n\n" + JOURNAL_TASK
+            result = await p.respond(instructions, [ChatMessage("user", f"Chat log for {day}:\n{transcript}")])
+            cost = costs.estimate(UsageReport(
+                model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+                text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+            ledger.record(cost, kind="journal", model=result.model)
+            return result.text, result.model
+        return write
 
     app = FastAPI(title="NAMI backend", version="0.1.0")
     app.state.settings = settings
@@ -329,6 +356,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                    for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
         history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
+        life.on_user_turn("text")
         used = memories.retrieve(body.text)
         instructions = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
                                           memories=format_for_prompt(used), situation=scene.describe())
@@ -373,6 +401,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.post("/api/turns")
     async def add_turn(body: TurnIn):
         expr = classify_text(body.text)
+        if body.role == "user":
+            life.on_user_turn(body.channel)
         if body.role == "assistant":
             state.apply(expr)
             state.save(state_path)
@@ -664,7 +694,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         text = f"On {time.strftime('%Y-%m-%d')}: {body.summary}"
         m, created = memories.add(text, category="gaming", kind="fact", origin="game",
                                   source="reported by the app", status="approved")
-        return {"memory": m.to_dict(), "created": created}
+        if body.outcome:
+            life.on_game(body.outcome)
+        return {"memory": m.to_dict(), "created": created, "state": state.snapshot()}
 
     @app.get("/api/gamer")
     async def gamer_get(since: int = 0):
@@ -921,6 +953,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         settings=settings, provider=lambda: holder["provider"], personality=lambda: current_core().personality,
         mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
         ledger=ledger, costs=costs, watch=watch))
+    app.include_router(life_router(life, diary_writer))
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------
     avatars_dir = settings.avatars_dir
