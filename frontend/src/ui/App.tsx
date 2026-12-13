@@ -7,11 +7,13 @@ import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { useEveryday } from "../everyday/useEveryday";
 import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
+import { useLife } from "../life/useLife";
+import { LifePanel } from "../life/LifePanel";
 import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
-type Panel = "chat" | "settings" | "memory" | "everyday" | null;
+type Panel = "chat" | "settings" | "memory" | "everyday" | "life" | null;
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -52,6 +54,10 @@ export function App() {
                                  offline: nami.config?.chat_provider === "mock" });
   const live = nami.status === "live";
   const inCall = live || nami.status === "connecting";
+  // her life: mood on her face, holiday decorations, and her daily routine when it's quiet
+  const life = useLife(stage, inCall || !!nami.game || nami.phase !== "idle"
+    || everyday.focus.phase === "focus" || everyday.focus.phase === "break" || !!everyday.now,   // studying or dancing: no wandering off
+    nami.lines.length);
 
   useEffect(() => {
     if (!host.current) return;
@@ -211,6 +217,9 @@ export function App() {
         <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
           onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
+        <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
+          title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
+          {life.life?.mood.emoji ?? "📔"}</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
       </nav>
@@ -235,6 +244,7 @@ export function App() {
         </Drawer>
       )}
       {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
+      {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>

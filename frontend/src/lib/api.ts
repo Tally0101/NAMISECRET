@@ -39,7 +39,7 @@ export class ApiError extends Error {
 
 export const OUTDATED = "NAMI's background server is older than this screen. Close NAMI completely (the console window too) and open it again.";
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(BASE + path, {
@@ -68,7 +68,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-const post = <T>(path: string, body: unknown) =>
+export const post = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "POST", body: JSON.stringify(body) });
 const put = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "PUT", body: JSON.stringify(body) });
@@ -200,7 +200,8 @@ export const api = {
   gameMoment: (m: { game: "rally" | "console" | "room"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),
   /** Save a finished game's result as one of her memories. */
-  gameResult: (game: "rally" | "console", summary: string) => post<unknown>("/api/game/result", { game, summary }),
+  gameResult: (game: "rally" | "console", summary: string, outcome?: "nami_won" | "nami_lost" | "together_won" | "together_lost" | "draw") =>
+    post<{ state?: CharacterState }>("/api/game/result", { game, summary, outcome }),
   gamer: () => call<GamerView>("/api/gamer"),
   gamerStatus: (since: number) => call<GamerStatus>(`/api/gamer/status?since=${since}`),
   gamerFrameUrl: () => `${BASE}/api/gamer/frame?t=${Date.now()}`,

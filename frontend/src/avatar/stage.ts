@@ -17,6 +17,7 @@ import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
 import { loadCustomRoom, roomSeats, roomSpots } from "./customRoom";
 import { mergeSit, NEON_SEATS, SEAT_NAMES, seatedAngles, seatsOf, Sitter, DEFAULT_LEGS, type RoomSeats, type SeatName } from "./sitting";
+import { animateDecorations, buildDecorations, disposeDecorations } from "./decorations";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -441,6 +442,7 @@ export class Stage {
     this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
     this.room.near?.(w.x, w.z);
     this.room.update(t);
+    animateDecorations(this.decor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     if (!this.frameCap) this.adapt(dt, t);
@@ -482,6 +484,20 @@ export class Stage {
 
   get currentRoom() { return this.roomName; }
 
+  /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
+  private decor: THREE.Group | null = null;
+  private decorKinds: string[] = [];
+  setDecorations(kinds: string[]) {
+    const key = kinds.join(",");
+    if (this.decor && key === this.decorKinds.join(",") && this.decor.userData.room === this.roomName) return;
+    this.decorKinds = [...kinds];
+    if (this.decor) { this.scene.remove(this.decor); disposeDecorations(this.decor); this.decor = null; }
+    if (!kinds.length) return;
+    this.decor = buildDecorations(kinds, this.roomName);
+    this.decor.userData.room = this.roomName;
+    this.scene.add(this.decor);
+  }
+
   /** Tell the backend which room this is and where she can walk (so she only offers real moves). */
   reportRoom() {
     this.onScene({ room: this.roomName, places: placesOf(this.walker.spots), seats: seatsOf(this.seats),
@@ -515,6 +531,7 @@ export class Stage {
       seats: seatsOf(this.seats), standing: true });
     if ((PLACES as string[]).includes(this.webcam.shot)) this.setShot("face");
     this.scene.add(next.group);
+    if (this.decorKinds.length) this.setDecorations(this.decorKinds);
     this.applyQuality();
     return true;
   }

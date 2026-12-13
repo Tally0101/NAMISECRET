@@ -189,6 +189,7 @@ class SceneStatus:
         self._clock = clock
         self.screen = lambda: None   # app.py: what she last saw on Tally's shared screen (or None)
         self.extras: list = []       # app.py: more "right now" lines, e.g. everyday.describe (reminders, focus, music)
+        self.life = lambda: ""       # app.py: her mood, routine, events and friendship (life/service.py)
 
     def report(self, r: SceneReport) -> None:
         if r.location is not None:
@@ -281,6 +282,9 @@ class SceneStatus:
             text = extra()
             if text:
                 lines.append(text)
+        life = self.life()
+        if life:
+            lines.append(life)
         now = self._clock()
         for t, e in self.events:
             if now - t > 600:
