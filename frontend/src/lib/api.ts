@@ -125,7 +125,7 @@ export interface GamerStatus {
 }
 export interface GamerView {
   library: { emulators: GamerEmulator[]; games: GamerGame[]; last_game: string | null };
-  detected: Record<string, string>; agent: GamerStatus; vision_ready: boolean; added?: string;
+  detected: Record<string, string>; agent: GamerStatus; vision_ready: boolean; vision_provider?: string | null; added?: string;
 }
 
 export const api = {
@@ -148,6 +148,8 @@ export const api = {
   ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
   downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
   /** Synthesize speech; returns the encoded audio (wav or mp3). */
+  sttWarmup: () => call<{ state: string; error: string | null }>("/api/stt/warmup", { method: "POST" }),
+  stt: (wav: ArrayBuffer) => call<{ text: string }>("/api/stt", { method: "POST", body: wav, headers: { "content-type": "audio/wav" } }),
   tts: async (text: string, voice: string, session_id?: string): Promise<ArrayBuffer> => {
     let res: Response;
     try {

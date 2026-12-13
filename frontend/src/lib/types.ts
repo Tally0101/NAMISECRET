@@ -30,6 +30,8 @@ export interface BackendConfig {
   chat_model: string;
   available_providers: string[];
   realtime_available: boolean;
+  free_voice_available?: boolean;
+  keys_set?: { openai: boolean; nvidia: boolean; anthropic: boolean };
   realtime_model: string;
   realtime_voice: string;
   personality: { name: string; version: string; fingerprint: string; user_profile_loaded?: boolean; shared_memories?: number };

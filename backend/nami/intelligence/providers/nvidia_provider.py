@@ -1,8 +1,9 @@
 """NVIDIA text provider (build.nvidia.com, OpenAI-compatible Chat Completions).
 
-Text chat only: voice stays on OpenAI Realtime. Nami's personality and
-memories arrive in `instructions` exactly as for the other providers.
-Endpoint and model checked on build.nvidia.com on 2026-12-13 (docs/MODELS.md).
+Nami's personality and memories arrive in `instructions` exactly as for the
+other providers. Endpoint and model checked on build.nvidia.com on 2026-12-13
+(docs/MODELS.md). Thinking is switched with chat_template_kwargs.enable_thinking
+(build.nvidia.com example + NIM "Get started with Nemotron 3.5 Super VL", 2026-12-13).
 """
 
 from __future__ import annotations
@@ -19,6 +20,13 @@ from .parsing import parse_action, parse_structured_reply
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
+
+
+def thinking_body(effort: str | None) -> dict:
+    """extra_body for Nemotron: 'none' (default) turns thinking off for fast replies."""
+    if not effort or effort == "none":
+        return {"chat_template_kwargs": {"enable_thinking": False}}
+    return {"chat_template_kwargs": {"enable_thinking": True}, "reasoning_effort": effort}
 
 
 def clean_reply(raw: str) -> str:
@@ -39,7 +47,7 @@ class NvidiaProvider:
 
     async def respond(self, instructions: str, messages: list[ChatMessage]) -> ChatResult:
         t0 = time.perf_counter()
-        extra = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else {}
+        extra = thinking_body(self.reasoning_effort)
         try:
             resp = await self._client.chat.completions.create(
                 model=self.model,

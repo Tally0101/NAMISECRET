@@ -30,6 +30,7 @@ from .intelligence.providers import (
     ProviderError,
     make_provider,
 )
+from .intelligence.providers.nvidia_vision import NvidiaPolicy
 from .intelligence.providers.openai_vision import OpenAIPolicy
 from .intelligence.router import Router
 from .memory import ConversationStore
@@ -39,6 +40,7 @@ from .scene import SceneReport, SceneStatus, validate_action
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
+from .voice.stt import LocalTranscriber, SttError, Transcriber
 from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
 from .world import WorldState, load_world, save_world
 
@@ -164,7 +166,8 @@ class SessionIn(BaseModel):
 
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None,
-               tts: TtsService | None = None, game_desktop=None, game_policy=None) -> FastAPI:
+               tts: TtsService | None = None, game_desktop=None, game_policy=None,
+               stt: Transcriber | None = None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -246,6 +249,10 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "chat_model": p.model,
             "available_providers": settings.available_providers,
             "realtime_available": settings.realtime_available,
+            # free call = local speech-to-text + this chat provider + Piper/browser voice
+            "free_voice_available": p.name != "mock",
+            "keys_set": {k: bool(v) for k, v in (("openai", settings.openai_api_key),
+                         ("nvidia", settings.nvidia_api_key), ("anthropic", settings.anthropic_api_key))},
             "realtime_model": settings.realtime_model,
             "realtime_voice": settings.realtime_voice,
             "routes": Router.load(settings.router_path).describe(),
@@ -402,6 +409,35 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise tts_error(e) from e
         return {"voices": tts.voices()}
 
+    # -- free voice calls: local speech-to-text, then the chat provider, then Piper --
+    stt = stt or LocalTranscriber(settings.stt_model, settings.data_dir / "whisper")
+
+    @app.get("/api/stt")
+    async def stt_status():
+        return stt.status()
+
+    @app.post("/api/stt/warmup")
+    async def stt_warmup():
+        """Load (first time: download) the speech model before the call starts."""
+        try:
+            await stt.warm_up()
+        except SttError as e:
+            raise HTTPException(503, detail={"message": str(e)}) from e
+        return stt.status()
+
+    @app.post("/api/stt")
+    async def stt_transcribe(request: Request):
+        """One spoken turn as 16 kHz mono 16-bit WAV -> text. The audio is not stored."""
+        data = await request.body()
+        if len(data) > 2_000_000:
+            raise HTTPException(413, detail={"message": "clip too long"})
+        try:
+            text = await stt.transcribe(data)
+        except SttError as e:
+            raise HTTPException(400 if "WAV" in str(e) or "longer" in str(e) else 503,
+                                detail={"message": str(e)}) from e
+        return {"text": text}
+
     @app.post("/api/tts")
     async def speak(body: TtsIn):
         paid = body.voice.startswith("elevenlabs:")
@@ -512,10 +548,26 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     library = GameLibrary(settings.data_dir / "games.json")
     policy_holder: dict = {"p": game_policy}
 
+    def vision_provider() -> str | None:
+        """Who looks at the game: NVIDIA when chat runs on NVIDIA (free), else OpenAI, else NVIDIA."""
+        if settings.nvidia_api_key and holder["provider"].name == "nvidia":
+            return "nvidia"
+        if settings.openai_api_key:
+            return "openai"
+        return "nvidia" if settings.nvidia_api_key else None
+
     def make_policy():
-        if policy_holder["p"] is None and settings.openai_api_key:
+        want = vision_provider()
+        p = policy_holder["p"]
+        if p is not None and (game_policy is not None or getattr(p, "name", None) == want):
+            return p
+        if want == "nvidia":
+            policy_holder["p"] = NvidiaPolicy(settings.nvidia_api_key, settings.nvidia_vision_model)
+        elif want == "openai":
             route = Router.load(settings.router_path).route("gaming")
             policy_holder["p"] = OpenAIPolicy(settings.openai_api_key, route.model)
+        else:
+            policy_holder["p"] = None
         return policy_holder["p"]
 
     def record_game_cost(d) -> float | None:
@@ -559,7 +611,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         lib = library.public()
         have = {e["kind"] for e in lib["emulators"] if e["exe"]}
         return {"library": lib, "detected": {k: v for k, v in library.detect().items() if k not in have},
-                "agent": gamer.snapshot(since), "vision_ready": bool(settings.openai_api_key)}
+                "agent": gamer.snapshot(since),
+                "vision_ready": game_policy is not None or vision_provider() is not None,
+                "vision_provider": "test" if game_policy is not None else vision_provider()}
 
     @app.post("/api/game/moment")
     async def game_moment(body: MomentIn):

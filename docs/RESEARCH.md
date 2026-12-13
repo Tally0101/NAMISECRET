@@ -80,3 +80,13 @@ Sprint 4.
   R2 R, Start V, Select C (gamestone.co.uk ePSXe guide; the guide notes it may be dated, so
   the Play panel has a button check). DuckStation/PCSX2 defaults are best-known values and
   editable in the panel; not verified on Tally's PC.
+
+## 2026-12-13: NVIDIA free tier for vision, local speech-to-text
+- build.nvidia.com page for nvidia/nemotron-3.5-super-vl-120b-a12b: OpenAI-compatible at
+  integrate.api.nvidia.com/v1, `image_url` content parts, thinking via
+  `chat_template_kwargs.enable_thinking`, free endpoint available, no rate figures given.
+- docs.nvidia.com NIM "Get started with Nemotron 3.5 Super VL": base64 data URLs for local images;
+  reasoning off example with max_tokens 1024; json_schema+images not covered.
+- PyPI faster-whisper 1.2.1 (MIT): ctranslate2 4.9.3 / onnxruntime 1.32.0 have cp313 win_amd64
+  wheels; av and tokenizers abi3 wheels. Models download from Hugging Face on first use
+  (blocked in the cloud container, so not run here).

@@ -9,6 +9,7 @@ import { api, ApiError, type GamerEvent, type GamerStatus, type SceneAction } fr
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
+import { FreeCall } from "../voice/freeCall";
 import type { Reaction } from "../games/banter";
 import type { GameSummary } from "../games/RallyGame";
 import type { RtAction } from "../voice/realtimeEvents";
@@ -64,6 +65,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   });
 
   const callRef = useRef<RealtimeCall | null>(null);
+  const freeRef = useRef<FreeCall | null>(null);   // free call: local speech-to-text + chat provider + Piper
+  const sendTextRef = useRef<(t: string, channel?: "text" | "voice") => Promise<void>>(async () => {});
   const speechRef = useRef(new ReplyVoice());
   const [voice, setVoiceState] = useState<string>(() => localStorage.getItem(VOICE_KEY) ?? "");
   const sessionRef = useRef(newSessionId());
@@ -260,9 +263,49 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [express, setPhase, onToolCall]);
 
+  const startFreeCall = useCallback(async () => {
+    sessionRef.current = newSessionId();
+    setStatus("connecting");
+    setPhase("connecting");
+    setDebug((d) => ({ ...d, latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0, interruptions: 0 }));
+    const call = new FreeCall({
+      inputDeviceId: devices.input,
+      isNamiTalking: () => speechRef.current.speaking,
+      onBargeIn: () => {
+        speechRef.current.cancel();
+        setDebug((d) => ({ ...d, interruptions: d.interruptions + 1 }));
+        logDebug("user interrupted Nami");
+      },
+      onListening: (on) => { if (on) setPhase("listening"); },
+      onHeard: () => setPhase("thinking"),
+      onUtterance: (t) => { void sendTextRef.current(t, "voice"); },
+      onLog: logDebug,
+      onError: (m) => { pushError(m); logDebug(m); setPhase("listening"); },
+    });
+    freeRef.current = call;
+    try {
+      await call.start();
+      call.setMuted(muted);
+      setStatus("live");
+      setCallStart(Date.now());
+      setPhase("listening");
+    } catch (e) {
+      call.stop();
+      freeRef.current = null;
+      const msg = e instanceof DOMException && e.name === "NotAllowedError"
+        ? "Microphone permission was denied." : (e as Error).message;
+      pushError(msg);
+      addLine("system", `Couldn't start the call: ${msg}`, "voice");
+      setStatus("error");
+      setPhase("idle");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devices, muted, setPhase]);
+
   const startCall = useCallback(async () => {
-    if (callRef.current) return;
+    if (callRef.current || freeRef.current) return;
     speechRef.current.cancel();
+    if (!config?.realtime_available && config?.free_voice_available) return startFreeCall();
     sessionRef.current = newSessionId();
     setStatus("connecting");
     setPhase("connecting");
@@ -290,11 +333,13 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       setStatus("error");
       setPhase("idle");
     }
-  }, [devices, muted, onAction, setPhase]);
+  }, [devices, muted, onAction, setPhase, config, startFreeCall]);
 
   const endCall = useCallback(() => {
     callRef.current?.stop();
     callRef.current = null;
+    freeRef.current?.stop();
+    freeRef.current = null;
     speechRef.current.cancel();
     setStatus("idle");
     setCallStart(null);
@@ -303,7 +348,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     stage.current?.director.express({ emotion: "happy", intensity: 0.5, gesture: "wave" });
   }, [setPhase, stage]);
 
-  useEffect(() => () => { callRef.current?.stop(); speechRef.current.cancel(); }, []);
+  useEffect(() => () => { callRef.current?.stop(); freeRef.current?.stop(); speechRef.current.cancel(); }, []);
 
   const interrupt = useCallback(() => {
     callRef.current?.interrupt();
@@ -313,6 +358,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const setMuted = useCallback((m: boolean) => {
     setMutedState(m);
     callRef.current?.setMuted(m);
+    freeRef.current?.setMuted(m);
   }, []);
 
   /** An action she said she'd do didn't happen: let her say so herself (canned line offline). */
@@ -326,12 +372,13 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
   }, [addLine]);
 
-  const sendText = useCallback(async (text: string) => {
+  const sendText = useCallback(async (text: string, channel: "text" | "voice" = "text") => {
     const t = text.trim();
     if (!t) return;
-    addLine("user", t, "text");
+    const rest = () => setPhase(freeRef.current ? "listening" : "idle");
+    addLine("user", t, channel);
     if (gamerRef.current?.status === "asking") {   // answering her question while she plays
-      try { setGamer(await api.gamerAnswer(t)); return; } catch { /* fall through to normal chat */ }
+      try { setGamer(await api.gamerAnswer(t)); rest(); return; } catch { /* fall through to normal chat */ }
     }
     if (callRef.current && status === "live") {
       callRef.current.sendText(t);
@@ -346,7 +393,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const started = performance.now();
     try {
       const r = await api.chat(sessionRef.current, t);
-      addLine("assistant", r.reply, "text");
+      addLine("assistant", r.reply, channel);
       express(r.expression);
       setCharState(r.state);
       if (r.action && r.action.type !== "none") {
@@ -362,16 +409,17 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         sessionCost: r.session_cost_usd ?? d.sessionCost,
         memoriesUsed: (r.memories_used ?? []).map((m) => m.text),
       }));
-      speechRef.current.speak(r.reply, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
-      if (!speechRef.current.supported) setPhase("idle");
+      speechRef.current.speak(r.reply, () => setPhase("speaking"), rest, sessionRef.current);
+      if (!speechRef.current.supported) rest();
     } catch (e) {
       const msg = (e as Error).message;
       pushError(msg);
       addLine("system", `Nami couldn't answer: ${msg}`, "text");
       express({ emotion: "confused", intensity: 0.5, gesture: "head_tilt" });
-      setPhase("idle");
+      rest();
     }
   }, [express, setPhase, status, runAction]);
+  sendTextRef.current = sendText;
 
   // reply voice: saved choice, else the backend's default (Piper), else the browser voice
   useEffect(() => {

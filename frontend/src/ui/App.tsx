@@ -141,8 +141,10 @@ export function App() {
           <button
             className="round-btn call"
             onClick={() => void nami.startCall()}
-            disabled={!nami.config?.realtime_available}
-            title={nami.config?.realtime_available ? "Start voice call" : "Voice calls need OPENAI_API_KEY in .env"}
+            disabled={!nami.config?.realtime_available && !nami.config?.free_voice_available}
+            title={nami.config?.realtime_available ? "Start voice call"
+              : nami.config?.free_voice_available ? `Start a free voice call (your speech is turned into text on this PC, ${nami.config.chat_provider} answers, Piper speaks)`
+              : "Voice calls need an AI key in .env (NVIDIA_API_KEY is free)"}
           >✆</button>
         )}
         <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>

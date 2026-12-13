@@ -83,7 +83,7 @@ export function ConsolePanel({ status, onStatus, onClose }: {
       </header>
       <div className="console-body">
         {view && !view.agent.supported && <p className="hint error">Nami can only play emulator games when NAMI runs on your Windows PC.</p>}
-        {view && !view.vision_ready && <p className="hint error">Add OPENAI_API_KEY to .env so Nami can see the game.</p>}
+        {view && !view.vision_ready && <p className="hint error">Add NVIDIA_API_KEY (free) or OPENAI_API_KEY to .env so Nami can see the game.</p>}
         {err && <p className="hint error">{err}</p>}
 
         {/* 1. the game */}

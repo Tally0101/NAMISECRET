@@ -101,7 +101,7 @@ class GamerAgent:
         if self.desktop is None:
             raise LibraryError("playing emulator games needs NAMI running on Windows")
         if self.policy_factory() is None:
-            raise LibraryError("Nami needs an OpenAI key in .env to see the game")
+            raise LibraryError("Nami needs NVIDIA_API_KEY (free) or OPENAI_API_KEY in .env to see the game")
         if self._task and not self._task.done():
             if self.game and self.game.id == entry.id:
                 await self.resume()
@@ -288,7 +288,7 @@ class GamerAgent:
                 self._last_frame_url = url
                 policy = self.policy_factory()
                 if policy is None:
-                    return await self._fail("Nami needs an OpenAI key in .env to see the game")
+                    return await self._fail("Nami needs NVIDIA_API_KEY (free) or OPENAI_API_KEY in .env to see the game")
                 try:
                     d = await policy.decide(hints=hints_for(self.game), frame_url=url,
                                             log=self._log, goal=self.goal)

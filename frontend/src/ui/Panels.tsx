@@ -131,7 +131,14 @@ export function SettingsPanel(props: {
         <p className="hint">
           {c?.realtime_available
             ? <>OpenAI Realtime · <b>{c.realtime_model}</b> · voice “{c.realtime_voice}”</>
-            : <>Needs <code>OPENAI_API_KEY</code> in <code>.env</code>. Text chat still works.</>}
+            : c?.free_voice_available
+              ? <>Free call: your speech is turned into text on this PC (the first call downloads a small speech model), <b>{c.chat_provider}</b> answers and your reply voice above speaks. Talk over her to interrupt.</>
+              : <>Needs an AI key in <code>.env</code> (<code>NVIDIA_API_KEY</code> is free). Text chat still works offline.</>}
+        </p>
+        <p className="hint">
+          Keys found in <code>.env</code>: {c?.keys_set
+            ? (Object.entries(c.keys_set).filter(([, v]) => v).map(([k]) => k).join(", ") || "none")
+            : "restart NAMI to check"}
         </p>
       </section>
       <section>

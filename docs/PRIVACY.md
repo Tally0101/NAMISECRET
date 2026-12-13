@@ -58,3 +58,6 @@ While Nami plays an emulator game, NAMI captures only the emulator window's pict
 rest of the screen) and sends it to the vision model (OpenAI) to choose buttons. The top bar
 shows "🕹 game view on" the whole time; Stop ends it. Frames are not saved to disk; the latest
 one is kept in memory for the panel's live view.
+
+## Free voice calls (2026-12-13)
+Your voice is cut into turns in the app and turned into text by faster-whisper on your own PC. The audio is not saved and never leaves the PC; only the text goes to the chat provider (NVIDIA when NAMI_CHAT_PROVIDER=nvidia). The speech model downloads once from Hugging Face into data/whisper.

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added (NVIDIA free tier)
+- Everything can run on NVIDIA's free endpoint: with NAMI_CHAT_PROVIDER=nvidia, chat, game
+  reactions and FF7 vision play (Nemotron 3.5 Super VL reads the frame) use NVIDIA. Thinking is
+  off for speed (`chat_template_kwargs.enable_thinking=false`).
+- Free voice calls when there's no OpenAI key: the app cuts your speech into turns, the
+  backend turns it into text on the CPU (faster-whisper 1.2.1, `base.en`, downloaded once
+  into data/whisper; audio isn't stored), the chat provider answers, Piper speaks. Talk over
+  her to interrupt. Settings shows which keys were found (never the keys).
+
 ### Added
 - Her game reactions are now written by the chat model from her personality and her game
   memories (Neon Rally key moments: start, long rallies, ties, match point, streaks, the end;

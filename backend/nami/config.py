@@ -43,6 +43,10 @@ class Settings(BaseModel):
     openai_chat_model: str = "gpt-5.4-mini"
     nvidia_chat_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     nvidia_reasoning_effort: str = "none"  # none | low | high (none = fastest replies)
+    # NVIDIA model that looks at game frames (Nemotron VL reads images; free endpoint)
+    nvidia_vision_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    # Free voice calls: local speech-to-text (faster-whisper model name, CPU int8)
+    stt_model: str = "base.en"
 
     # Voice for text-chat replies: "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
     tts_voice: str = "piper:en_US-hfc_female-medium"
@@ -106,6 +110,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "openai_chat_model": _env("NAMI_OPENAI_CHAT_MODEL"),
         "nvidia_chat_model": _env("NAMI_NVIDIA_CHAT_MODEL"),
         "nvidia_reasoning_effort": _env("NAMI_NVIDIA_REASONING_EFFORT"),
+        "nvidia_vision_model": _env("NAMI_NVIDIA_VISION_MODEL"),
+        "stt_model": _env("NAMI_STT_MODEL"),
         "tts_voice": _env("NAMI_TTS_VOICE"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),

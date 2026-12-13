@@ -111,7 +111,7 @@ def test_nvidia_structured_reply_and_request_shape():
     assert sent["messages"][0] == {"role": "system", "content": "You are Nami. Your user goes by Tally."}
     assert sent["messages"][1]["content"] == MSGS[0].content
     assert sent["response_format"]["type"] == "json_schema"
-    assert sent["extra_body"] == {"reasoning_effort": "none"}
+    assert sent["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 def test_nvidia_errors_map_to_provider_error():

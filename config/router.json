@@ -1,5 +1,5 @@
 {
-  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override. NVIDIA (text chat only): set NAMI_CHAT_PROVIDER=nvidia; model checked on build.nvidia.com 2026-12-13.",
+  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override. NVIDIA (free: chat, reactions, game vision, free voice calls): set NAMI_CHAT_PROVIDER=nvidia; model checked on build.nvidia.com 2026-12-13.",
   "routes": {
     "chat": {
       "provider": "openai",

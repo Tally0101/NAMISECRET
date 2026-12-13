@@ -197,7 +197,7 @@ def test_needs_windows_and_key(tmp_path, files):
     entry = lib.add_game(str(game), "epsxe")
     with pytest.raises(LibraryError, match="Windows"):
         _run(GamerAgent(lib, None, lambda: FakePolicy(), lambda: None, lambda d: 0).start(entry))
-    with pytest.raises(LibraryError, match="key"):
+    with pytest.raises(LibraryError, match="API_KEY"):
         _run(GamerAgent(lib, FakeDesktop(), lambda: None, lambda: None, lambda d: 0).start(entry))
 
 

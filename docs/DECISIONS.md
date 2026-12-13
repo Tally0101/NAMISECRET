@@ -141,3 +141,13 @@ A test fails if personal markers appear in tracked core files.
   inferences, so they don't need review.
 - Each room reports the places it has; the backend refuses actions outside them before she
   can claim them. Reason: chat text is generated with the action, before it runs.
+
+## ADR-014: Free mode on NVIDIA + local speech-to-text (2026-12-13)
+- Tally wants no paid keys. NVIDIA's free endpoint serves Nemotron 3.5 Super VL, which reads
+  images, so one model covers chat, reactions and game vision.
+- Voice without OpenAI Realtime: in-app energy voice detector -> 16 kHz WAV -> faster-whisper
+  (CPU, int8) -> chat provider -> Piper. Slower than Realtime (a turn waits for the pause,
+  then transcription and the reply) but free and local. Barge-in needs a louder, longer voice
+  while she talks, because her own voice can leak into the mic.
+- json_schema output together with images isn't documented for NVIDIA, so the policy asks
+  for it and drops it after one refusal; answers are validated either way.
