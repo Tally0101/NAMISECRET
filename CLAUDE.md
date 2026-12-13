@@ -4,6 +4,7 @@
 - Backend: `cd backend && uv run python -m nami` (127.0.0.1:8765); tests `uv run pytest`.
 - Frontend: `cd frontend && npm run dev` (5173, proxies /api and /avatars); `npm test`; `npm run build` (tsc + vite).
 - Desktop shell: `cd frontend && npx tauri dev`; compile check `cd frontend/src-tauri && cargo check`.
+- Minecraft body: `cd minecraft && npm install && npm test` (Mineflayer bot driven by backend/nami/gaming/minecraft.py).
 - Browser smoke: backend running + `node tests/e2e/smoke.mjs http://127.0.0.1:8765 <outdir>` (needs Playwright).
 
 ## Rules

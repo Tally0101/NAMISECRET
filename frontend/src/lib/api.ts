@@ -17,6 +17,18 @@ export interface TtsVoice {
   installed: boolean;
 }
 
+export interface McSettings { host: string; port: number; owner: string; username: string; version: string | null }
+export interface McEvent { id: number; t: number; kind: "say" | "chat" | "info" | "action" | "error"; text: string; expression: ExpressionEvent | null }
+export interface McStatus {
+  health?: number; food?: number; pos?: number[]; day?: boolean; gamemode?: string; holding?: string | null;
+  inventory?: string[]; players?: { name: string; distance: number | null }[];
+  mobs?: { name: string; distance: number; hostile: boolean }[]; task?: string; mode?: string | null; version?: string;
+}
+export interface McView {
+  phase: "off" | "starting" | "connecting" | "playing" | "ended" | "error"; reason: string; settings: McSettings;
+  status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
+}
+
 export interface ScreenState { active: boolean; seen: string | null; vision_provider: string | null }
 
 export class ApiError extends Error {
@@ -151,6 +163,12 @@ export const api = {
   ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
   downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
   /** Synthesize speech; returns the encoded audio (wav or mp3). */
+  mc: (since = 0) => call<McView>(`/api/minecraft?since=${since}`),
+  mcInstall: () => post<McView>("/api/minecraft/install", {}),
+  mcConnect: (s: McSettings) => post<McView>("/api/minecraft/connect", s),
+  mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
+  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
+  mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   screen: () => call<ScreenState>("/api/screen"),
   screenStart: () => post<ScreenState>("/api/screen/start", {}),
   screenStop: () => post<ScreenState>("/api/screen/stop", {}),
