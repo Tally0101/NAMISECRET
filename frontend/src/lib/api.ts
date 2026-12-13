@@ -78,8 +78,9 @@ export const put = <T>(path: string, body: unknown) =>
 
 export interface MemoryRecord {
   id: string; text: string; category: string; kind: "fact" | "inference" | "joke_or_fiction";
-  origin: "core" | "import" | "conversation" | "user"; source: string;
+  origin: "core" | "import" | "conversation" | "user" | "game"; source: string;
   status: "approved" | "pending" | "rejected"; created_at: number; use_count: number;
+  last_used_at?: number | null; pinned: boolean;
 }
 
 export interface SpendTotals {
@@ -232,9 +233,13 @@ export const api = {
   memories: (status?: string) => call<{ memories: MemoryRecord[] }>(`/api/memories${status ? `?status=${status}` : ""}`),
   addMemory: (text: string, category = "general", kind = "fact") =>
     post<{ memory: MemoryRecord; created: boolean }>("/api/memories", { text, category, kind }),
-  patchMemory: (id: string, patch: Partial<Pick<MemoryRecord, "text" | "category" | "kind" | "status">>) =>
+  patchMemory: (id: string, patch: Partial<Pick<MemoryRecord, "text" | "category" | "kind" | "status" | "pinned">>) =>
     call<{ memory: MemoryRecord }>(`/api/memories/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteMemory: (id: string) => call<{ deleted: string }>(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Wipes every memory except the core file's. The phrase is the server-side guard. */
+  forgetAllMemories: (opts: { keep_pinned: boolean; conversation_log: boolean }) =>
+    post<{ deleted: number; turns_deleted: number; kept_core: number }>("/api/memories/forget-all",
+      { confirm: "forget everything", ...opts }),
   spend: () => call<SpendTotals>("/api/spend"),
   setLimits: (daily_usd: number | null, monthly_usd: number | null) => post<SpendTotals>("/api/spend/limits", { daily_usd, monthly_usd }),
   saveWorld: (w: PersistentWorld) => put<PersistentWorld>("/api/world", w),

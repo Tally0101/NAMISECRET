@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+from typing import Literal
 import uuid
 from pathlib import Path
 
@@ -116,6 +117,14 @@ class MemoryPatch(BaseModel):
     category: str | None = None
     kind: str | None = None
     status: str | None = None
+    pinned: bool | None = None
+
+
+class ForgetAllIn(BaseModel):
+    # The panel sends this exact phrase after the player confirms, so a stray request can't wipe her memory.
+    confirm: Literal["forget everything"]
+    keep_pinned: bool = False
+    conversation_log: bool = False
 
 
 class LimitsIn(BaseModel):
@@ -376,8 +385,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if not settings.realtime_available:
             raise HTTPException(400, "Voice calls need OPENAI_API_KEY in .env")
         budget_check()
-        recent = sorted((m for m in memories.list(status="approved") if m.origin != "core"),
-                        key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
+        pins = [m for m in memories.pinned() if m.origin != "core"]
+        recent = pins + sorted((m for m in memories.list(status="approved") if m.origin != "core" and not m.pinned),
+                               key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
         instructions = build_instructions(persona(), mode="voice", mood=state.mood_summary(),
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
@@ -591,8 +601,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise HTTPException(422, str(e)) from e
         return {"memory": m.to_dict(), "created": created}
 
+    @app.post("/api/memories/forget-all")
+    async def forget_all_memories(body: ForgetAllIn):
+        deleted = memories.forget_all(keep_pinned=body.keep_pinned)
+        turns = store.clear() if body.conversation_log else 0
+        return {"deleted": deleted, "turns_deleted": turns,
+                "kept_core": len(memories.list(origin="core"))}
+
     @app.patch("/api/memories/{mem_id}")
     async def edit_memory(mem_id: str, body: MemoryPatch):
+        if mem_id.startswith("core_"):
+            raise HTTPException(409, "This one comes from nami_core/shared_memories.json: edit it there.")
         try:
             m = memories.update(mem_id, **body.model_dump())
         except KeyError as e:

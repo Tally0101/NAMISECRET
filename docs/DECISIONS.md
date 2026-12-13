@@ -289,3 +289,17 @@ encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-s
 - The mirror samples the mouth itself when the app window draws no frames (hidden behind the
   game); Chromium doesn't throttle timers while the page plays audio, which is when it matters.
 - Exclusive fullscreen still covers every window; borderless/windowed works.
+
+## ADR-026: Memory viewer: edit, pin and forget everything (2026-12-13)
+- Players should be able to see and correct what Nami keeps about them before NAMI is sold.
+  The 🧠 panel lists every non-rejected memory with its origin, age and use count, with search
+  and a category filter (pure helper `frontend/src/ui/memoryView.ts`, tested).
+- Pinning = a `pinned` column on `memories` (added in place on old databases). Pinned approved
+  memories are put in every prompt ahead of the keyword matches (text chat, game talk, voice
+  sessions). Capped at 10 so the prompt stays small; pending pins don't count until approved.
+- Core memories (`core_*`, mirrored from `nami_core/shared_memories.json`) are read-only in the
+  API (PATCH/DELETE return 409): an edit would be overwritten by the next sync from the file.
+- POST /api/memories/forget-all needs the body `confirm: "forget everything"` (the panel sends it
+  after its own confirm step), so a stray request can't wipe her memory. Options keep pinned
+  memories and also clear the conversation log. Core memories stay. Rejected: an undo buffer
+  (a player asking to forget should get a real delete).

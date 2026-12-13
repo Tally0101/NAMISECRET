@@ -94,6 +94,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - M-3 (P1) Relevance retrieval (embeddings + recency + importance), top-k
   injected into instructions; debug panel shows what was retrieved.
 - M-4 (P1) Memory UI: browse by category, edit, correct, delete, export.
+  DONE 2026-12-13: memory viewer (search, category filter, edit, pin, forget everything; ADR-026).
 - M-5 (P2) Personality editor UI with validation + version bump.
 - M-6 (P2) Evaluate Letta vs in-house design (ADR-009).
 - M-7 (P2) Character state UI + "reset mood"; state influences voice style.
