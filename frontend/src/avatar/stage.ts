@@ -439,6 +439,7 @@ export class Stage {
     if (this.editing) return;
     this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
     this.refreshSeats();
+    if (this.decorKinds.length) this.setDecorations(this.decorKinds, true);
   }
 
   /** Footprints of the room's furniture plus placed items (for the pet and placement). */
@@ -492,6 +493,7 @@ export class Stage {
       this.decorLayouts[this.roomName] = this.decor.items.map((i) => ({ ...i }));
       this.onDecorSave(this.roomName, this.decorLayouts[this.roomName]);
     }
+    if (this.decorKinds.length) this.setDecorations(this.decorKinds, true);  // Tally's furniture may have moved
     this.setViewShift(this.shiftBeforeEdit);
     this.setShot("face");
     this.decorUi("");
@@ -851,13 +853,14 @@ export class Stage {
   /** Birthday/holiday props (closed set, from /api/life). Re-laid out when the room changes. */
   private holidayDecor: THREE.Group | null = null;
   private decorKinds: string[] = [];
-  setDecorations(kinds: string[]) {
+  setDecorations(kinds: string[], force = false) {
     const key = kinds.join(",");
-    if (this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
+    if (!force && this.holidayDecor && key === this.decorKinds.join(",") && this.holidayDecor.userData.room === this.roomName) return;
     this.decorKinds = [...kinds];
     if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
     if (!kinds.length) return;
-    this.holidayDecor = buildDecorations(kinds, this.roomName);
+    // keep clear of her spots, walk paths, the webcam's view and Tally's own furniture
+    this.holidayDecor = buildDecorations(kinds, this.roomName, this.decor.rects());
     this.holidayDecor.userData.room = this.roomName;
     this.scene.add(this.holidayDecor);
   }

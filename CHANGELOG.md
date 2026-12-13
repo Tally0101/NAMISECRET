@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- Holiday decorations (Christmas tree, pumpkins, balloons, cake) no longer stand in Nami's way: they pick a floor spot clear of her standing spots, seats, walk paths, the webcam's view of her and Tally's own furniture. The neon bedroom has no such spot, so the tree becomes a mini tree on the windowsill.
+
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
   right on top of your game, in a screen corner, and clicks go straight through her to the
