@@ -20,6 +20,7 @@ import { loadCustomRoom, roomSeats, roomSpots } from "./customRoom";
 import { mergeSit, NEON_SEATS, SEAT_NAMES, seatedAngles, seatsOf, Sitter, DEFAULT_LEGS, type RoomSeats, type SeatName } from "./sitting";
 import { animateDecorations, buildDecorations, disposeDecorations } from "./decorations";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
+import { LightFader } from "./lightFade";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -97,9 +98,13 @@ export class Stage {
   private danceEnergy = 0;
   private danceTarget = 0;
   private lastBeat: { phase: number; beat: number; energy?: number } = { phase: 0, beat: 0 };
+  /** Study buddy focus: sit still, lean in over the desk, barely bop (keeps her hair off the chair back). */
+  private study = false;
+  private studyW = 0;
   hum = 0;
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
+  private lightFade = new LightFader();
   stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", autoLowered: false };
   private quality: RoomQuality = savedQuality();
   private composer: EffectComposer | null = null;
@@ -150,6 +155,7 @@ export class Stage {
     this.scene.background = this.transparent ? null : new THREE.Color(0x1a0f2e);
     this.scene.fog = this.transparent ? null : new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom(this.quality);
+    this.lightFade.track(this.room.group);
     // overlay: keep the room's lights (she'd be unlit without them), hide everything you'd see
     if (this.transparent) this.room.group.traverse((o) => {
       const x = o as THREE.Mesh & { isSprite?: boolean; isPoints?: boolean; isLine?: boolean };
@@ -705,6 +711,9 @@ export class Stage {
 
   get dancing() { return this.danceEnergy > 0.05; }
 
+  setStudy(on: boolean) { this.study = on; }
+  get studying() { return this.studyW > 0.5; }
+
   useProcedural() {
     this.mover.remove(this.avatar.root);
     this.avatar.dispose();
@@ -747,7 +756,9 @@ export class Stage {
       const chair = sw && this.sitter.state === "sitting_down" ? this.room.group.getObjectByName(sw.name) : null;
       if (chair && sw) chair.rotation.y = this.swivelFrom + (sw.yaw - this.swivelFrom) * Math.min(1, this.sitter.w * 1.6);
     }
-    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget : 0, dt);
+    this.studyW = easeEnergy(this.studyW, this.study && this.sitter.w > 0.5 ? 1 : 0, dt, 2);
+    const still = 1 - 0.85 * this.studyW;
+    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget * still : 0, dt);
     if (this.danceEnergy > 0.002) {
       const b = this.beatClock?.() ?? this.lastBeat;
       this.lastBeat = b;
@@ -758,7 +769,14 @@ export class Stage {
       pose.head.pitch += d.head.pitch; pose.head.yaw += d.head.yaw; pose.head.roll += d.head.roll;
       pose.bounce += d.bounce;
     }
-    if (this.hum > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
+    if (this.studyW > 0.01) {
+      const k = this.studyW;
+      pose.head.yaw *= 1 - 0.75 * k;
+      pose.head.roll *= 1 - 0.75 * k;
+      pose.head.pitch = pose.head.pitch * (1 - 0.6 * k) + 0.1 * k;   // eyes on her notes
+      pose.bones = mergeDance(pose.bones, { spine: [0.12 * k, 0, 0], chest: [0.08 * k, 0, 0] });
+    }
+    if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
     this.mover.position.set(w.x, 0, w.z);
@@ -785,7 +803,9 @@ export class Stage {
       this.pet.update(dt, { herX: w.x, herZ: w.z, herYaw: w.yaw, herWalking: w.walking, map: fl, rects: this.solidRects(),
         nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
     }
+    this.lightFade.restore();
     this.room.update(t);
+    this.lightFade.apply(w.x, w.z);   // a lamp right next to her can't light her arm white
     animateDecorations(this.holidayDecor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
@@ -868,6 +888,7 @@ export class Stage {
     disposeTree(this.room.group);
     this.room = next;
     this.roomName = name;
+    this.lightFade.track(next.group);
     // new room, new walk map: she starts on its center mark
     const spots = roomSpots(name, BUILTIN_ROOM);
     this.sitter.reset();

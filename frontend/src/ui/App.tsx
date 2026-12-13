@@ -99,7 +99,8 @@ export function App() {
   // hotkeys: M mute, Esc interrupt, Ctrl+Shift+D debug
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      const t = e.target as HTMLElement | null;   // typing anywhere (chat, companion persona, reminders): no hotkeys
+      if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
       if (e.key === "Escape") nami.interrupt();
       else if (e.key.toLowerCase() === "m" && inCall) nami.setMuted(!nami.muted);
       else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "d") setShowDebug((v) => !v);
