@@ -605,9 +605,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       try { const v = await api.mc(mcSince.current); if (!stop) setMcView(v); } catch { /* backend restarting */ }
     };
     void tick();
-    const id = window.setInterval(tick, 800);
-    return () => { stop = true; window.clearInterval(id); };
-  }, [game, mcLive, setMcView]);
+    const clock = clockWin ?? window;   // the game overlay's timers keep running behind a game
+    const id = clock.setInterval(tick, 800);
+    return () => { stop = true; try { clock.clearInterval(id); } catch { /* overlay closed */ } };
+  }, [game, mcLive, setMcView, clockWin]);
 
   // ---- screen watching: Tally shares a window/screen; Nami watches along and reacts
   const stopScreen = useCallback((why?: string) => {

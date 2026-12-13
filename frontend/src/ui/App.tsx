@@ -5,9 +5,9 @@ import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Pan
 import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
+import { MinecraftPanel } from "../games/MinecraftPanel";
 import { GameOverlay } from "./GameOverlay";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
-import { MinecraftPanel } from "../games/MinecraftPanel";
 
 type Panel = "chat" | "settings" | "memory" | null;
 
