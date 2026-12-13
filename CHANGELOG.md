@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Nami's room restyled after the user's reference image: neon purple/magenta
+  lighting, neon cat sign, game shelves with hanging vines, dual-monitor desk
+  with lava lamp, mic arm and gaming chair, night-city window with blinds and
+  star string lights, bed with leopard throw and plushies, CRT shelf unit,
+  posters, cat rug. All art is original (no third-party logos/characters);
+  repeated items are instanced and neon glow is faked with additive sprites
+  to stay light on integrated GPUs.
+
 ## 0.1.0 — 2026-12-13 (Sprint 0 + Sprint 1)
 
 ### Added

@@ -38,8 +38,8 @@ export class Stage {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x231a3a);
-    this.scene.fog = new THREE.Fog(0x231a3a, 3.5, 7);
+    this.scene.background = new THREE.Color(0x1a0f2e);
+    this.scene.fog = new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom();
     this.scene.add(this.room.group);
     this.avatar = new ProceduralAvatar();
