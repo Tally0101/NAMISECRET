@@ -41,7 +41,7 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | v3-2 Wardrobe | Outfit catalogue (user's VRoid outfits as separate VRMs or texture sets), change-outfit action and animation, saved outfit | ✅ first version (colour looks + outfit files; no outfit shop yet) |
 | v3-3 Interactive bedroom | Furniture (CC0), locations (desk, bed, beanbag, window), sit/lie postures with Quaternius clips, walking between spots, camera framing per spot | ⬜ |
 | v3-4 Activities + Chill Mode | Activity scheduler (gaming, drawing, reading, stretching…), Silent/Quiet/Casual/Interactive modes controlling how often she talks first. No guilt, no required engagement | ⬜ |
-| v3-4b Music player | Built-in generated stations + your own files, now-playing in her prompt, dances and hums ✅ 2026-12-13; still open: a tracks folder, CC-BY attribution, beat-accurate dance clips | 🟡 |
+| v3-4b Music player | Built-in generated stations + your own files, now-playing in her prompt, dances and hums ✅ 2026-12-13; sing mode with her own lyrics ✅ 2026-12-13; still open: a tracks folder, CC-BY attribution, beat-accurate dance clips | 🟡 |
 | Everyday helper | Reminders and alarms in her voice ✅, study buddy timer ✅ (2026-12-13); open: Tauri notification plugin, phone reminders (needs the phone app) | 🟡 |
 | v3-5 Virtual pet | Fat chaotic black cat: wander/sleep/play/desk-sit states, reacts to Nami. No hunger meters, no death, no punishment | ⬜ |
 | v3-6 Scrapbook | Approved memories and moments as a browsable book, linked to the memory system | ⬜ |

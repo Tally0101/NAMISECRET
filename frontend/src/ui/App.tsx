@@ -8,7 +8,7 @@ import { PlayLayer } from "../play/PlayLayer";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { useEveryday } from "../everyday/useEveryday";
-import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
+import { EverydayPanel, FocusPill, LyricLine, RingingCard } from "../everyday/EverydayPanel";
 import { useLife } from "../life/useLife";
 import { LifePanel } from "../life/LifePanel";
 import { CompanionPanel } from "./CompanionPanel";
@@ -206,6 +206,7 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      <LyricLine ev={everyday} />
       <RingingCard ev={everyday} />
       {nami.game === "console" && (
         <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} onSwitch={() => nami.setGame("minecraft")} />

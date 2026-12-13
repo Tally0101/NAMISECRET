@@ -37,6 +37,22 @@ export function RingingCard({ ev }: { ev: Everyday }) {
   );
 }
 
+/** Sing mode: the line she's singing, with the current syllable lit (karaoke style). */
+export function LyricLine({ ev }: { ev: Everyday }) {
+  const l = ev.lyric;
+  if (!l) return null;
+  return (
+    <div className="lyric-line" aria-live="off" aria-label="Nami is singing">
+      <span className="lyric-note">♪</span>
+      {l.words.map((w, i) => (
+        <span key={i} className={i < l.index ? "sung" : i === l.index ? "now" : ""}>
+          {w.text}{w.wordEnd ? " " : ""}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function FocusPill({ ev }: { ev: Everyday }) {
   const f = ev.focus;
   if (f.phase === "off") return null;
@@ -209,7 +225,7 @@ function MusicTab({ ev }: { ev: Everyday }) {
       {ev.now ? (
         <div className="now-playing">
           <div><b>{ev.now.source === "station" ? "📻" : "🎵"} {ev.now.title}</b></div>
-          <div className="hint">{ev.now.bpm ? `${ev.now.bpm} BPM · ` : "finding the beat… · "}Nami's dancing{ev.humming && ev.now.source === "station" ? " and humming along" : ""}</div>
+          <div className="hint">{ev.now.bpm ? `${ev.now.bpm} BPM · ` : "finding the beat… · "}Nami's dancing{ev.now.source === "station" && ev.vocal !== "off" ? (ev.vocal === "sing" ? " and singing along" : " and humming along") : ""}</div>
           <button className="pill-btn danger" onClick={ev.stopMusic}>stop</button>
         </div>
       ) : <p className="hint">Put some music on in her room and she'll dance to the beat.</p>}
@@ -223,8 +239,16 @@ function MusicTab({ ev }: { ev: Everyday }) {
           </li>
         ))}
       </ul>
-      <label className="ev-check"><input type="checkbox" checked={ev.humming} onChange={(e) => ev.setHumming(e.target.checked)} />
-        Nami hums along (radio only)</label>
+      <div className="ev-row vocal-mode" role="radiogroup" aria-label="Nami's voice on the radio">
+        <span>on the radio she</span>
+        {(["off", "hum", "sing"] as const).map((v) => (
+          <button key={v} role="radio" aria-checked={ev.vocal === v}
+                  className={`pill-btn ${ev.vocal === v ? "" : "ghost"}`} onClick={() => ev.setVocal(v)}>
+            {v === "off" ? "just dances" : v === "hum" ? "hums" : "🎤 sings"}
+          </button>
+        ))}
+      </div>
+      {ev.vocal === "sing" && <p className="hint">She sings her own lyrics in every other part of the song, with a little synth voice. Song files from your PC stay instrumental (no real songs' words).</p>}
       <h3>your own music</h3>
       <p className="hint">Play a song file from your PC. It stays on your PC; only the song's title is mentioned to Nami so she can talk about it.</p>
       <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void ev.playFile(f); e.target.value = ""; }} />

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added (sing mode)
+- 🎤 Sing mode for Nami's radio: in the ⏰ drawer's music tab, "on the radio she" now has
+  three choices: just dances, hums (as before) or 🎤 sings. In sing mode she sings her own
+  original lyrics (two verses per station, written for NAMI, so no licence is needed) in every
+  other part of the song. The vocal line is made from the words: one lyric line per two bars,
+  pitches from the station's scale with chord tones on strong beats, last word held with
+  vibrato. Her voice is a small formant synth (vowels, s/t/m/l consonants, breath, slides
+  between notes), so it sounds like a cute vocal synth, not a recorded singer. The line she's
+  singing shows at the bottom of the screen, karaoke style, and her mouth shapes each vowel.
+  She knows she's singing (prompt line) and is told never to sing real songs' words. Song
+  files from your PC stay instrumental. The choice is remembered.
+
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)
   right on top of your game, in a screen corner, and clicks go straight through her to the

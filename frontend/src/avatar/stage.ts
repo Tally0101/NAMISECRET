@@ -102,6 +102,9 @@ export class Stage {
   private study = false;
   private studyW = 0;
   hum = 0;
+  /** Sing mode: the mouth shape for the syllable she's singing (null = not singing). Smoothed below. */
+  sing: MouthShape | null = null;
+  private singMouth: MouthShape = { ...CLOSED };
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
   private lightFade = new LightFader();
@@ -706,7 +709,7 @@ export class Stage {
   setDance(clock: (() => { phase: number; beat: number; energy?: number }) | null, energy = 1) {
     this.beatClock = clock;
     this.danceTarget = Math.max(0, Math.min(1, energy));
-    if (!clock) this.hum = 0;
+    if (!clock) { this.hum = 0; this.sing = null; }
   }
 
   get dancing() { return this.danceEnergy > 0.05; }
@@ -775,6 +778,14 @@ export class Stage {
       pose.head.roll *= 1 - 0.75 * k;
       pose.head.pitch = pose.head.pitch * (1 - 0.6 * k) + 0.1 * k;   // eyes on her notes
       pose.bones = mergeDance(pose.bones, { spine: [0.12 * k, 0, 0], chest: [0.08 * k, 0, 0] });
+    }
+    {   // singing her own lyrics: vowel shapes, eased so syllables flow into each other
+      const target = this.sing ?? CLOSED;
+      const k = 1 - Math.exp(-dt * 22);
+      const m = this.singMouth;
+      m.open += (target.open * still - m.open) * k; m.aa += (target.aa * still - m.aa) * k;
+      m.oh += (target.oh * still - m.oh) * k; m.ee += (target.ee * still - m.ee) * k;
+      if (m.open > 0.02 && pose.mouth.open < 0.05) pose.mouth = { ...m };
     }
     if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };

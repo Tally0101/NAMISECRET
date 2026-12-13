@@ -289,3 +289,20 @@ encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-s
 - The mirror samples the mouth itself when the app window draws no frames (hidden behind the
   game); Chromium doesn't throttle timers while the page plays audio, which is when it matters.
 - Exclusive fullscreen still covers every window; borderless/windowed works.
+
+## ADR-026: Sing mode = original lyrics + in-browser formant voice (2026-12-13)
+
+**Context.** Tally asked for Nami to sing along to her radio, beyond humming. Real singing
+voices need a singing-synthesis model (large download, GPU, and voice-bank licences that
+often forbid commercial use), and real songs' lyrics are copyrighted.
+
+**Decision.** Lyrics are original, written for NAMI, stored in `frontend/src/everyday/lyrics.ts`
+(two 4-line verses per station). The vocal line is composed from the words (pure, unit-tested)
+and sung by a WebAudio formant synth in `music.ts` (detuned saws through three vowel band-pass
+filters, consonant noise/onsets, portamento, delayed vibrato). Only built-in stations get words;
+song files stay instrumental. The prompt says she sings only her own lyrics.
+
+**Consequences.** Free, offline, light on CPU, safe to sell. It sounds like a vocal synth, not
+a person. A better voice later (e.g. a licensed singing model) can replace `sing()` without
+changing lyrics, timing, karaoke line or mouth shapes.
+
