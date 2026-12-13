@@ -41,7 +41,7 @@ Inventory: docs/V3_INVENTORY.md · assets and licences: docs/ASSETS.md.
 | v3-2 Wardrobe | Outfit catalogue (user's VRoid outfits as separate VRMs or texture sets), change-outfit action and animation, saved outfit | ✅ first version (colour looks + outfit files; no outfit shop yet) |
 | v3-3 Interactive bedroom | Furniture (CC0), locations (desk, bed, beanbag, window), sit/lie postures with Quaternius clips, walking between spots, camera framing per spot | ⬜ |
 | v3-4 Activities + Chill Mode | Activity scheduler (gaming, drawing, reading, stretching…), Silent/Quiet/Casual/Interactive modes controlling how often she talks first. No guilt, no required engagement | ⬜ |
-| v3-4b Music player | Built-in generated stations + your own files, now-playing in her prompt, dances and hums ✅ 2026-12-13; still open: a tracks folder, CC-BY attribution, beat-accurate dance clips | 🟡 |
+| v3-4b Music player | Built-in generated stations + your own files, now-playing in her prompt, dances and hums ✅ 2026-12-13; sing mode with her own lyrics ✅ 2026-12-13; still open: a tracks folder, CC-BY attribution, beat-accurate dance clips | 🟡 |
 | Everyday helper | Reminders and alarms in her voice ✅, study buddy timer ✅ (2026-12-13); open: Tauri notification plugin, phone reminders (needs the phone app) | 🟡 |
 | v3-5 Virtual pet | Fat chaotic black cat: wander/sleep/play/desk-sit states, reacts to Nami. No hunger meters, no death, no punishment | ⬜ |
 | v3-6 Scrapbook | Approved memories and moments as a browsable book, linked to the memory system | ⬜ |
@@ -68,7 +68,16 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 2 | Stream co-host (OBS overlay, Twitch + YouTube chat, filter, rate limit, thanks) | 🟡 filter/parser/rate limit unit-tested, overlay checked headless; ⬜ not run against live Twitch/YouTube (hosts blocked from the cloud); ⬜ follower alerts (EventSub + OAuth); ⬜ overlay lip sync for lines spoken by the main app; ⬜ framing tune in the overlay |
 | 3 | Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?" | ✅ logic tested, played headless; ⬜ trivia/quiz with a live model |
 | 4 | Watch party (tab sound -> local Whisper, scene-change looks, 20-40 s reactions, quiet mode, black-screen warning) | 🟡 needs a live run with NVIDIA/OpenAI vision and real tab audio |
+| 1b | Auto-clips (hype meter from chat lines, game moments, her face; post-ready caption .txt; delete) | ✅ unit-tested, auto-clip saved headless; ⬜ tuned on real play sessions; ⬜ loudness from her voice / game audio as a signal; ⬜ AI-picked captions |
+
+| 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
+
+## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
+- ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
+- ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)
+- ⬜ ElevenLabs voice in Discord (request PCM output), interrupting her when someone talks over her
+- ⬜ Mirror her Discord lines on the 3D avatar in NAMI (lip sync)
 
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
@@ -94,7 +103,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - M-3 (P1) Relevance retrieval (embeddings + recency + importance), top-k
   injected into instructions; debug panel shows what was retrieved.
 - M-4 (P1) Memory UI: browse by category, edit, correct, delete, export.
-  DONE 2026-12-13: memory viewer (search, category filter, edit, pin, forget everything; ADR-026).
+  DONE 2026-12-13: memory viewer (search, category filter, edit, pin, forget everything; ADR-032).
 - M-5 (P2) Personality editor UI with validation + version bump.
 - M-6 (P2) Evaluate Letta vs in-house design (ADR-009).
 - M-7 (P2) Character state UI + "reset mood"; state influences voice style.
@@ -121,7 +130,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - DONE (2026-12-13): Nami plays emulator games while Tally watches (Play a game panel, ADR-012).
   DONE: AI game reactions + game memories, FF7 asks Tally for help, room-checked walking (ADR-013).
   Next: test on Tally's PC with FF7, tune the FF7 hints, an Anthropic vision option.
-- G-1 Game-window capture, game detection, spoiler-safe advice toggle,
+- G-1 Game-window capture, game detection (✅ 2026-12-13: reaction profiles + auto-detect, ADR-029), spoiler-safe advice toggle,
   contextual reactions with rate limits.
 
 ## Sprint 7 — Production release

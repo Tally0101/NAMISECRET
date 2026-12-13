@@ -20,7 +20,8 @@ MAX_LINE = 160
 
 GAME_NAMES = {"rally": "Neon Rally", "console": "the console game", "room": "your room", "notice": "your room", "trivia": "trivia night",
               "rhythm": "Neon Beat (a rhythm game)", "cards": "Neon Eights (a card game)",
-              "knowme": "\"How well do you know me?\" quiz", "watch": "the watch party"}
+              "knowme": "\"How well do you know me?\" quiz", "watch": "the watch party",
+              "garden": "Moonpatch Garden (the little garden you and Tally grow together)"}
 
 
 @dataclass

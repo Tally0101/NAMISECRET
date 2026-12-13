@@ -16,6 +16,7 @@ A broken edit is reported, and the last good version is kept.
 | `routine.json` | Her daily routine (time blocks, activity, where she'd be) | yes |
 | `bond.json` | Friendship levels: points, daily cap, thresholds, unlocks | yes |
 | `events.json` | Holidays, Nami's birthday, decorations, prompt notes | yes |
+| `story.json` | Story events: hobbies, redecorating, seasonal moments | yes |
 | `voice_config.json` | Realtime model, voice, turn detection, delivery. `.env` overrides these | yes |
 | `user_profile.json` | **Your** details: name, interests, projects, personal examples | **no** (git-ignored) |
 | `shared_memories.json` | Approved shared memories, each with category, kind (fact / joke_or_fiction) and source | **no** (git-ignored) |

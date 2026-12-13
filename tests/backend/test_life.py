@@ -209,3 +209,83 @@ def test_life_api_and_prompt(settings):
     assert "daily routine" in prov.instructions and "Your friendship with Tally: level" in prov.instructions
     routes = c.get("/api/life/routine").json()["blocks"]
     assert len(routes) >= 4
+
+
+# -- story events -----------------------------------------------------------------------
+from nami.life.story import PROPS, Story, StoryBook, StoryError  # noqa: E402
+
+
+def test_story_book_ships_valid_and_rejects_bad_props():
+    book = StoryBook.load(CORE / "story.json")
+    assert {d.kind for d in book.defs} == {"hobby", "redecorate", "seasonal"}
+    assert all(d.prop is None or d.prop in PROPS for d in book.defs)
+    from nami.life.story import _defs
+    with pytest.raises(StoryError):
+        _defs({"hobbies": [{"id": "x", "news": "n", "prop": "flamethrower"}]})
+
+
+def test_story_pacing_one_at_a_time_and_nothing_piles_up_while_away():
+    book = StoryBook.load(CORE / "story.json")
+    st = Story(book, {"seed": 7})
+    day = dt.date(2026, 12, 13)
+    first = st.tick(day, level=1)
+    assert first is not None                      # first open: a surprise right away
+    assert st.tick(day, level=1) is None          # never two in a day
+    # away for a month: coming back gives exactly one new thing, not a backlog
+    later = day + dt.timedelta(days=30)
+    assert st.tick(later, level=1) is not None
+    assert st.tick(later, level=1) is None
+    assert len(st.history) == 2
+    # nothing expires: everything stays in the history, and seeing it is just a flag
+    st.mark_seen()
+    assert st.view(later)["news"] == [] and len(st.view(later)["history"]) == 2
+
+
+def test_story_respects_season_level_and_one_hobby_at_a_time():
+    book = StoryBook.load(CORE / "story.json")
+    st = Story(book, {"seed": 1})
+    day = dt.date(2026, 7, 1)
+    seen = []
+    for i in range(40):
+        d = st.tick(day + dt.timedelta(days=i * 5), level=1)
+        if d:
+            seen.append((d, day + dt.timedelta(days=i * 5)))
+    for d, when in seen:
+        assert d.min_level <= 1                                    # telescope/lanterns need a higher level
+        assert not d.season or when.month in d.season              # no snow in July
+    hobbies = [(d, w) for d, w in seen if d.kind == "hobby"]
+    for (a, wa), (b, wb) in zip(hobbies, hobbies[1:]):
+        assert wb >= wa + dt.timedelta(days=a.days)                # never two hobbies at once
+    seasonal_ids = [d.id for d, _ in seen if d.kind == "seasonal"]
+    assert seasonal_ids.count("summer_festival") <= 2              # once per story year
+
+
+def test_story_props_can_be_put_away_and_hobby_changes_routine(tmp_path):
+    life, holder, clock = make_life(tmp_path, dt.datetime(2026, 12, 13, 19, 0))
+    st = life.story()
+    st.s["history"].append({"id": "guitar", "day": "2026-12-13", "seen": False, "again": False})
+    st.s["next"] = "2026-12-20"
+    life._save()
+    s = life.status()
+    assert "guitar" in s["story"]["props"] and s["story"]["hobby"]["id"] == "guitar"
+    assert "guitar" in s["routine"]["label"] and s["routine"]["seats"] == ["bed", "couch"]
+    assert "learning guitar" in life.describe() and "never make Tally feel they missed out" in life.describe()
+    life.story_prop("guitar", True)
+    assert "guitar" not in life.status()["story"]["props"]
+    with pytest.raises(ValueError):
+        life.story_prop("bazooka", True)
+    life.story_seen()
+    assert life.status()["story"]["news"] == []
+    clock.advance(days=10)                       # the hobby settles into something she knows
+    assert "Hobbies you've picked up before: guitar" in life.describe()
+
+
+def test_story_api(settings):
+    c = TestClient(create_app(settings, provider=MockProvider(seed=2)))
+    s = c.get("/api/life").json()["story"]
+    assert len(s["news"]) == 1                    # first open: one surprise
+    assert c.post("/api/life/story/seen").json()["story"]["news"] == []
+    prop = s["news"][0]["prop"]
+    if prop:
+        assert prop not in c.post("/api/life/story/prop", json={"prop": prop, "hidden": True}).json()["story"]["props"]
+    assert c.post("/api/life/story/prop", json={"prop": "nope", "hidden": True}).status_code == 422
