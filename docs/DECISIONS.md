@@ -362,3 +362,34 @@ Only the bot owner can summon her; she announces herself; leave/ignore-me for ev
 call text RAM-only. Bot commands are a closed set validated on both sides.
 **Consequences.** Needs Node 22.12+ and a one-time npm install (~30 packages). Receive isn't officially
 documented by Discord and may break with Discord changes. Not tested against real Discord yet.
+## ADR-032: Memory viewer: edit, pin and forget everything (2026-12-13)
+- Players should be able to see and correct what Nami keeps about them before NAMI is sold.
+  The 🧠 panel lists every non-rejected memory with its origin, age and use count, with search
+  and a category filter (pure helper `frontend/src/ui/memoryView.ts`, tested).
+- Pinning = a `pinned` column on `memories` (added in place on old databases). Pinned approved
+  memories are put in every prompt ahead of the keyword matches (text chat, game talk, voice
+  sessions). Capped at 10 so the prompt stays small; pending pins don't count until approved.
+- Core memories (`core_*`, mirrored from `nami_core/shared_memories.json`) are read-only in the
+  API (PATCH/DELETE return 409): an edit would be overwritten by the next sync from the file.
+- POST /api/memories/forget-all needs the body `confirm: "forget everything"` (the panel sends it
+  after its own confirm step), so a stray request can't wipe her memory. Options keep pinned
+  memories and also clear the conversation log. Core memories stay. Rejected: an undo buffer
+  (a player asking to forget should get a real delete).
+
+
+## ADR-033: First-launch welcome; keys can be pasted in the app (2026-12-13)
+- Buyers can't be expected to edit `.env`, so the welcome screen takes the key. It goes
+  through POST /api/keys to `config.save_api_key`, which writes `.env` (replacing that line,
+  keeping the rest) and updates the running settings; config.py stays the only module that
+  reads or writes keys, and the answer is the usual config with booleans only. Keys are checked
+  for characters/length only (16-256 of `A-Z a-z 0-9 _ - .`), so a newline can't inject another
+  .env line; the provider itself is the real check. The origin guard already blocks other
+  websites from POSTing to the local backend. Windows Credential Manager (R-3) is still the
+  better home for keys later.
+- The player's name is written into `nami_core/user_profile.json` (personal, git-ignored) and
+  never echoed; the app only learns `user_profile_loaded`.
+- The tour reads the toolbar buttons from the page and matches friendly text on their
+  tooltips, so the ~16+ buttons (and ones other features add) need no tour registry. Unknown
+  buttons fall back to their tooltip.
+- Auto-open: once per ONBOARDING_VERSION (localStorage `nami.onboarded`), and never when a
+  user profile already exists (people who set NAMI up by hand).

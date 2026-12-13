@@ -7,6 +7,7 @@ import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/type
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
+import { ago, categoryLabel, KIND_LABEL, MEMORY_CATEGORIES, ORIGIN_LABEL, viewMemories } from "./memoryView";
 
 export function Drawer(props: { title: string; onClose: () => void; children: React.ReactNode; side?: "left" | "right" }) {
   return (
@@ -45,7 +46,7 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
 }
 
 /** Pick the voice Nami reads text-chat replies with; downloads Piper voices on demand. */
-function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
+export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -208,7 +209,7 @@ export function MemoryPanel(props: { onChange?: () => void }) {
   useEffect(() => { void load(); }, []);
   return (
     <div className="memory">
-      <LongTermMemories />
+      <LongTermMemories onForgot={() => { void load(); props.onChange?.(); }} />
       <h3>conversation log</h3>
       <p className="hint">Everything said, stored on this computer only (SQLite).</p>
       <div className="row">
@@ -303,41 +304,125 @@ function WorldDebug({ stage }: { stage: Stage | null }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { fact: "fact", inference: "guess", joke_or_fiction: "joke" };
-
-/** Long-term memories: what Nami may use. Pending ones need your OK first. */
-function LongTermMemories() {
+/** Long-term memories: see what Nami remembers about you, fix it, pin it, or make her forget. */
+function LongTermMemories(props: { onForgot?: () => void }) {
   const [items, setItems] = useState<MemoryRecord[]>([]);
   const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [editing, setEditing] = useState<{ id: string; text: string; category: string; kind: MemoryRecord["kind"] } | null>(null);
+  const [forget, setForget] = useState<{ keepPinned: boolean; log: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = () => api.memories().then((r) => setItems(r.memories.filter((m) => m.status !== "rejected"))).catch(() => {});
+  const [note, setNote] = useState<string | null>(null);
+  const load = () => api.memories().then((r) => setItems(r.memories)).catch(() => {});
   useEffect(() => { void load(); }, []);
-  const pending = items.filter((m) => m.status === "pending");
-  const approved = items.filter((m) => m.status === "approved");
-  const act = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); } catch (e) { setErr((e as Error).message); } void load(); };
-  const row = (m: MemoryRecord) => (
-    <li key={m.id} className={`mem ${m.status}`}>
-      <span className={`kind ${m.kind}`}>{KIND_LABEL[m.kind] ?? m.kind}</span>
-      <span className="txt" title={`${m.category} · from ${m.origin}${m.source ? ` (${m.source})` : ""} · used ${m.use_count}x`}>{m.text}</span>
-      {m.status === "pending" && <>
-        <button className="icon-btn small" aria-label="Approve" onClick={() => act(() => api.patchMemory(m.id, { status: "approved" }))}>✓</button>
-        <button className="icon-btn small" aria-label="Reject" onClick={() => act(() => api.patchMemory(m.id, { status: "rejected" }))}>✕</button>
-      </>}
-      {m.origin !== "core" && m.status === "approved" &&
-        <button className="icon-btn small" aria-label="Forget" onClick={() => act(() => api.deleteMemory(m.id))}>🗑</button>}
-    </li>
-  );
+  const v = viewMemories(items, query, category);
+  const act = async (fn: () => Promise<unknown>) => {
+    setErr(null); setNote(null);
+    try { await fn(); } catch (e) { setErr((e as Error).message); }
+    void load();
+  };
+  const saveEdit = () => {
+    if (!editing || !editing.text.trim()) return;
+    const e = editing;
+    void act(async () => { await api.patchMemory(e.id, { text: e.text.trim(), category: e.category, kind: e.kind }); setEditing(null); });
+  };
+  const forgetAll = () => {
+    if (!forget) return;
+    const f = forget;
+    void act(async () => {
+      const r = await api.forgetAllMemories({ keep_pinned: f.keepPinned, conversation_log: f.log });
+      setForget(null);
+      setNote(`She forgot ${r.deleted} ${r.deleted === 1 ? "memory" : "memories"}${f.log ? ` and ${r.turns_deleted} chat lines` : ""}.`);
+      props.onForgot?.();
+    });
+  };
+
+  const row = (m: MemoryRecord) => {
+    const locked = m.origin === "core";
+    const where = `${categoryLabel(m.category)} · ${ORIGIN_LABEL[m.origin] ?? m.origin}${m.source && m.origin !== "user" ? ` (${m.source})` : ""} · ${ago(m.created_at)}`
+      + (m.use_count ? ` · used ${m.use_count}x` : "");
+    if (editing?.id === m.id) {
+      return (
+        <li key={m.id} className="mem editing">
+          <form className="mem-edit" onSubmit={(e) => { e.preventDefault(); saveEdit(); }}>
+            <textarea value={editing.text} maxLength={1000} rows={2} autoFocus aria-label="Memory text"
+              onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+              onKeyDown={(e) => { if (e.key === "Escape") setEditing(null); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(); } }} />
+            <div className="row">
+              <select value={editing.category} aria-label="Category" onChange={(e) => setEditing({ ...editing, category: e.target.value })}>
+                {MEMORY_CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+              </select>
+              <select value={editing.kind} aria-label="Kind" onChange={(e) => setEditing({ ...editing, kind: e.target.value as MemoryRecord["kind"] })}>
+                <option value="fact">fact</option><option value="inference">guess</option><option value="joke_or_fiction">joke</option>
+              </select>
+              <button className="pill-btn" type="submit">save</button>
+              <button className="pill-btn ghost" type="button" onClick={() => setEditing(null)}>cancel</button>
+            </div>
+          </form>
+        </li>
+      );
+    }
+    return (
+      <li key={m.id} className={`mem ${m.status}${m.pinned ? " pinned" : ""}`}>
+        <span className={`kind ${m.kind}`}>{KIND_LABEL[m.kind] ?? m.kind}</span>
+        <span className="txt">{m.text}<small className="where">{where}</small></span>
+        {m.status === "pending" && <>
+          <button className="icon-btn small" aria-label="Approve" title="Yes, she can remember this" onClick={() => act(() => api.patchMemory(m.id, { status: "approved" }))}>✓</button>
+          <button className="icon-btn small" aria-label="Reject" title="No, don't remember this" onClick={() => act(() => api.patchMemory(m.id, { status: "rejected" }))}>✕</button>
+        </>}
+        {locked ? <span className="lock" title="From nami_core/shared_memories.json: edit it there">🔒</span> : <>
+          {m.status === "approved" &&
+            <button className={`icon-btn small pin${m.pinned ? " on" : ""}`} aria-label={m.pinned ? "Unpin" : "Pin"} aria-pressed={m.pinned}
+              title={m.pinned ? "Pinned: she always keeps this in mind. Click to unpin." : "Pin: she always keeps this in mind"}
+              onClick={() => act(() => api.patchMemory(m.id, { pinned: !m.pinned }))}>📌</button>}
+          <button className="icon-btn small" aria-label="Edit" title="Edit"
+            onClick={() => setEditing({ id: m.id, text: m.text, category: m.category, kind: m.kind })}>✎</button>
+          <button className="icon-btn small" aria-label="Forget" title="Forget this"
+            onClick={() => act(() => api.deleteMemory(m.id))}>🗑</button>
+        </>}
+      </li>
+    );
+  };
+  const filtering = query.trim() !== "" || category !== "all";
   return (
     <section className="ltm">
       <h3>what nami remembers</h3>
-      <p className="hint">Only approved memories reach her. Hover a memory to see where it came from. Shared memories from your core file are edited in <code>nami_core/shared_memories.json</code>.</p>
-      {pending.length > 0 && <><h4>waiting for your ok ({pending.length})</h4><ul className="turns">{pending.map(row)}</ul></>}
+      <p className="hint">Everything here stays on this computer. Only approved memories reach her, and pinned ones are always on her mind. Fix anything she got wrong with ✎.</p>
+      {v.pending.length > 0 && <><h4>waiting for your ok ({v.pending.length})</h4><ul className="turns">{v.pending.map(row)}</ul></>}
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) void act(async () => { await api.addMemory(draft.trim()); setDraft(""); }); }}>
         <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="tell her something to remember…" maxLength={1000} />
         <button className="pill-btn" type="submit">add</button>
       </form>
+      <div className="row mem-filter">
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="search memories…" aria-label="Search memories" />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category">
+          <option value="all">all kinds</option>
+          {MEMORY_CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+        </select>
+      </div>
+      {filtering && <p className="hint">{v.shown} of {v.total} shown</p>}
       {err && <p className="hint error">{err}</p>}
-      <ul className="turns">{approved.slice().reverse().map(row)}</ul>
+      {note && <p className="hint">{note}</p>}
+      {v.pinned.length > 0 && <><h4>📌 pinned ({v.pinned.length})</h4><ul className="turns">{v.pinned.map(row)}</ul></>}
+      <ul className="turns">
+        {v.rest.map(row)}
+        {v.rest.length === 0 && v.pinned.length === 0 && <li className="hint">{filtering ? "Nothing matches." : "She hasn't saved anything about you yet."}</li>}
+      </ul>
+      {v.core.length > 0 && <details className="core-mems"><summary>from your core file ({v.core.length})</summary><ul className="turns">{v.core.map(row)}</ul></details>}
+      {!forget ? (
+        <button className="pill-btn ghost danger-text" onClick={() => setForget({ keepPinned: false, log: false })}>forget everything…</button>
+      ) : (
+        <div className="forget-confirm" role="alertdialog" aria-label="Forget everything">
+          <p><b>Make Nami forget everything she remembers about you?</b> This can’t be undone. Memories from your core file stay (edit <code>nami_core/shared_memories.json</code> for those).</p>
+          <label><input type="checkbox" checked={forget.keepPinned} onChange={(e) => setForget({ ...forget, keepPinned: e.target.checked })} /> keep pinned memories</label>
+          <label><input type="checkbox" checked={forget.log} onChange={(e) => setForget({ ...forget, log: e.target.checked })} /> also delete the conversation log</label>
+          <div className="row">
+            <button className="pill-btn danger" onClick={forgetAll}>yes, forget</button>
+            <button className="pill-btn ghost" onClick={() => setForget(null)} autoFocus>cancel</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
