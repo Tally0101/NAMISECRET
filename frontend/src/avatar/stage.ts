@@ -442,6 +442,7 @@ export class Stage {
     if (this.editing) return;
     this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
     this.refreshSeats();
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
   }
 
   /** Footprints of the room's furniture plus placed items (for the pet and placement). */
@@ -495,6 +496,7 @@ export class Stage {
       this.decorLayouts[this.roomName] = this.decor.items.map((i) => ({ ...i }));
       this.onDecorSave(this.roomName, this.decorLayouts[this.roomName]);
     }
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);  // Tally's furniture may have moved
     this.setViewShift(this.shiftBeforeEdit);
     this.setShot("face");
     this.decorUi("");
@@ -864,14 +866,15 @@ export class Stage {
   private decorKinds: string[] = [];
   private storyProps: string[] = [];
   /** Holiday decorations plus the things she added herself (story events: guitar, easel...). */
-  setDecorations(kinds: string[], storyProps: string[] = this.storyProps) {
+  setDecorations(kinds: string[], storyProps: string[] = this.storyProps, force = false) {
     const key = kinds.join(",") + "|" + storyProps.join(",");
-    if (this.holidayDecor && key === this.decorKinds.join(",") + "|" + this.storyProps.join(",") && this.holidayDecor.userData.room === this.roomName) return;
+    if (!force && this.holidayDecor && key === this.decorKinds.join(",") + "|" + this.storyProps.join(",") && this.holidayDecor.userData.room === this.roomName) return;
     this.decorKinds = [...kinds];
     this.storyProps = [...storyProps];
     if (this.holidayDecor) { this.scene.remove(this.holidayDecor); disposeDecorations(this.holidayDecor); this.holidayDecor = null; }
     if (!kinds.length && !storyProps.length) return;
-    this.holidayDecor = buildDecorations(kinds, this.roomName, storyProps);
+    // keep clear of her spots, walk paths, the webcam's view and Tally's own furniture
+    this.holidayDecor = buildDecorations(kinds, this.roomName, storyProps, this.decor.rects());
     this.holidayDecor.userData.room = this.roomName;
     this.scene.add(this.holidayDecor);
   }
