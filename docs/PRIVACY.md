@@ -26,6 +26,11 @@ in `.env` and the backend process.
 Both are git-ignored. The **memory** drawer lists, deletes (per turn or all)
 and exports everything stored. Deleting the `data/` folder resets NAMI.
 
+Minecraft: while Nami is in a world, her chat provider gets the game status (health, position,
+inventory, nearby players and mobs) and the in-game chat lines from Tally or lines that name her.
+The bot connects only to the server Tally enters. A one-line summary of a session that lasts a
+few minutes is saved as an approved game memory (visible and deletable in 🧠 Memory).
+
 Screen watching stores nothing: frames are sent once and dropped (never written to disk),
 her reactions aren't saved as chat turns or memories, and her one-line notes of what she saw
 live in RAM only while sharing is on (stopping clears them). In a voice call her spoken

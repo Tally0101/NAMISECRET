@@ -1,0 +1,21 @@
+{
+  "name": "nami-minecraft",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nami's Minecraft body: a Mineflayer bot the NAMI backend drives over stdin/stdout",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.1",
+    "mineflayer-collectblock": "1.6.0",
+    "mineflayer-pathfinder": "2.4.5",
+    "vec3": "0.1.10",
+    "prismarine-item": "^1.17.0"
+  }
+}

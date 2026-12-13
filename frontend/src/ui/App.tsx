@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
@@ -7,6 +7,9 @@ import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
 import { useEveryday } from "../everyday/useEveryday";
 import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
+import { MinecraftPanel } from "../games/MinecraftPanel";
+import { GameOverlay } from "./GameOverlay";
+import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 
 type Panel = "chat" | "settings" | "memory" | "everyday" | null;
 
@@ -32,6 +35,18 @@ export function App() {
   const [quality, setQuality] = useState<"high" | "low">(savedQuality());
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
+  // game overlay: Nami in a small always-on-top window while Tally plays
+  const [overlay, setOverlay] = useState<OverlayWindow | null>(null);
+  const [overlaySize, setOverlaySize] = useState(savedOverlaySize());
+  const closeOverlay = useCallback(() => {
+    setOverlay((o) => { try { o?.win.close(); } catch { /* already closed */ } return null; });
+  }, []);
+  const openOverlay = async () => {
+    if (overlay) { closeOverlay(); return; }
+    const o = await openOverlayWindow(overlaySize);   // straight from the click: browsers need the gesture
+    if (o) setOverlay(o);
+  };
+  useEffect(() => () => { try { overlay?.win.close(); } catch { /* gone */ } }, [overlay]);
   const clock = useClock(nami.callStart);
   const everyday = useEveryday({ stage, say: nami.say, runAction: nami.runAction, sessionId: nami.sessionId,
                                  offline: nami.config?.chat_provider === "mock" });
@@ -82,6 +97,7 @@ export function App() {
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
 
+  const mcPlaying = nami.mcView?.phase === "playing";
   const gameView = !!nami.gamer && ["launching", "running", "paused", "asking"].includes(nami.gamer.status);
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const statusText =
@@ -97,6 +113,17 @@ export function App() {
   return (
     <div className="app">
       <div className="viewport" ref={host} />
+      {overlay && (
+        <>
+          <GameOverlay win={overlay.win} onTop={overlay.onTop} stage={stage.current} nami={nami}
+            size={overlaySize} onSize={setOverlaySize} onClose={closeOverlay} />
+          <div className="overlay-away">
+            <p>Nami is in the game overlay {overlay.onTop ? "(always on top)" : ""}.</p>
+            <p className="hint">Drag it to any corner of your screen; it opens there next time. For games, use borderless or windowed mode: exclusive fullscreen hides every overlay.</p>
+            <button className="pill-btn" onClick={closeOverlay}>bring her back</button>
+          </div>
+        </>
+      )}
 
       <header className="topbar">
         <div className="title"><span className="logo">NAMI</span><span className="sparkle">✦</span></div>
@@ -116,6 +143,11 @@ export function App() {
           )}
           <FocusPill ev={everyday} />
           {everyday.now && <span className="indicator on" title={`Playing: ${everyday.now.title}`}>🎵 {everyday.now.title}</span>}
+          {mcPlaying && (
+            <span className="indicator on" title="Nami is in your Minecraft world as a player. Leave from the Minecraft panel (🕹).">
+              ⛏ in Minecraft
+            </span>
+          )}
           {gameView && (
             <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
               🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
@@ -135,7 +167,10 @@ export function App() {
       {nami.caption && <div className="caption">{nami.caption}</div>}
       <RingingCard ev={everyday} />
       {nami.game === "console" && (
-        <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} />
+        <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} onSwitch={() => nami.setGame("minecraft")} />
+      )}
+      {nami.game === "minecraft" && (
+        <MinecraftPanel view={nami.mcView} onView={nami.setMcView} onClose={nami.closeGame} onSwitch={() => nami.setGame("console")} />
       )}
       {nami.game === "rally" && (
         <RallyGame onReact={nami.onGameReact} onScore={nami.onGameScore} onEnd={nami.onGameEnd} onClose={nami.closeGame} />
@@ -166,9 +201,12 @@ export function App() {
         <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>
         <button className={`round-btn ${nami.game === "rally" ? "active" : ""}`} title="Play Neon Rally with Nami"
           onClick={() => (nami.game === "rally" ? nami.closeGame() : (nami.setGame("rally"), stage.current?.setShot("face")))}>🎮</button>
-        <button className={`round-btn ${nami.game === "console" ? "active" : gameView ? "playing" : ""}`}
-          title="Let Nami play a console game in your emulator while you watch"
-          onClick={() => (nami.game === "console" ? nami.closeGame() : nami.setGame("console"))}>🕹</button>
+        <button className={`round-btn ${nami.game === "console" || nami.game === "minecraft" ? "active" : gameView || mcPlaying ? "playing" : ""}`}
+          title="Play together: Minecraft with Nami, or let her play a console game while you watch"
+          onClick={() => (nami.game === "console" || nami.game === "minecraft" ? nami.closeGame()
+            : nami.setGame(mcPlaying || !gameView ? "minecraft" : "console"))}>🕹</button>
+        <button className={`round-btn ${overlay ? "active" : ""}`} onClick={() => void openOverlay()}
+          title={overlay ? "Bring Nami back from the game overlay" : "Game overlay: Nami in a small window in the corner, on top of your game"}>🪟</button>
         <span className="sep" />
         <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
           onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>

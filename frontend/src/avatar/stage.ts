@@ -93,8 +93,16 @@ export class Stage {
   autoQuality = true;
   private roomName = BUILTIN_ROOM;
   private roomToken = 0;
+  /** The window whose frames drive the loop: the app window, or the game overlay window. */
+  private win: Window = window;
+  private homeHost: HTMLElement;
+  /** Game overlay: frames are capped (0 = uncapped) to leave the GPU to the game. */
+  private frameCap = 0;
+  private sinceFrame = 0;
+  private overlayShot: Shot | null = null;
 
   constructor(private host: HTMLElement) {
+    this.homeHost = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default" });
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -135,9 +143,56 @@ export class Stage {
   }
 
   private onVisibility = () => {
+    // in the overlay the app window is usually hidden behind the game: only the overlay counts
+    if (this.overlaid) return;
     if (document.hidden) cancelAnimationFrame(this.raf);
     else { this.clock.getDelta(); this.loop(); }
   };
+
+  // ---- game overlay ---------------------------------------------------------
+
+  get overlaid() { return this.win !== window; }
+
+  /**
+   * Move the picture into another window (the always-on-top game overlay) and frame her face.
+   * Frames then come from that window (the app window may be minimised or hidden behind
+   * a game, where the browser stops its frames) and are capped at `fps`.
+   */
+  attach(host: HTMLElement, win: Window, fps = 30) {
+    if (this.overlaid) this.detach();
+    this.win.cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.win = win;
+    this.host = host;
+    this.frameCap = fps;
+    host.appendChild(this.renderer.domElement);
+    win.addEventListener("resize", this.onWinResize);
+    this.overlayShot = this.webcam.shot;
+    this.setShot("face");
+    this.resize();
+    this.webcam.snap();
+    this.clock.getDelta();
+    this.loop();
+  }
+
+  /** Back into the app window (overlay closed). */
+  detach() {
+    if (!this.overlaid) return;
+    this.win.removeEventListener("resize", this.onWinResize);
+    this.win.cancelAnimationFrame(this.raf);
+    this.win = window;
+    this.host = this.homeHost;
+    this.frameCap = 0;
+    this.host.appendChild(this.renderer.domElement);
+    this.ro.observe(this.host);
+    if (this.overlayShot && this.overlayShot !== "face") this.setShot(this.overlayShot);
+    this.overlayShot = null;
+    this.resize();
+    this.clock.getDelta();
+    if (!document.hidden) this.loop();
+  }
+
+  private onWinResize = () => this.resize();
 
   /** Shift the picture sideways (fraction of the width, + = right), e.g. to keep her visible beside a game panel. */
   private viewShift = 0;
@@ -335,8 +390,15 @@ export class Stage {
   }
 
   private loop = () => {
-    this.raf = requestAnimationFrame(this.loop);
-    const dt = this.clock.getDelta();
+    this.raf = this.win.requestAnimationFrame(this.loop);
+    let dt = this.clock.getDelta();
+    if (this.frameCap) {
+      // overlay: skip frames above the cap (the screen still refreshes at its own rate)
+      this.sinceFrame += dt;
+      if (this.sinceFrame < 1 / this.frameCap - 0.004) return;
+      dt = Math.min(this.sinceFrame, 0.1);
+      this.sinceFrame = 0;
+    }
     const t = this.clock.elapsedTime;
     const pose = this.director.update(dt, this.mouthOverride ?? this.mouthSource(dt));
     const w = this.walker.update(dt);
@@ -381,7 +443,8 @@ export class Stage {
     this.room.update(t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
-    this.adapt(dt, t);
+    if (!this.frameCap) this.adapt(dt, t);
+    else this.stats.fps = Math.round(1 / Math.max(dt, 0.001));
   };
 
   /** Drop resolution if the GPU can't keep up (integrated graphics). */
@@ -498,6 +561,7 @@ export class Stage {
   }
 
   dispose() {
+    this.detach();
     cancelAnimationFrame(this.raf);
     this.composer?.dispose();
     disposeTree(this.room.group);

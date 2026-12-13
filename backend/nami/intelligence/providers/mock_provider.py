@@ -43,6 +43,7 @@ class MockProvider:
             text = (f"ahh yes, sitting down on the {action.target}" if action.type is ActionType.sit
                     else "ok, getting up" if action.type is ActionType.stand
                     else "gimme the controller, let's see what we've got" if action.target == "console"
+                    else "MINECRAFT! okay, let me into your world" if action.target == "minecraft"
                     else "ooh yes, Neon Rally, you're going DOWN" if action.type is ActionType.play
                     else "ok ok, come on, I'll show you around!" if action.type is ActionType.tour
                     else f"brb, heading to the {action.target}" if action.type is ActionType.walk_to
@@ -67,6 +68,8 @@ class MockProvider:
 def _offline_action(text: str) -> SceneAction | None:
     """Offline mode can't think, but it can still show the room when asked."""
     t = text.lower()
+    if re.search(r"\b(minecraft|mc|mineflayer)\b", t):
+        return SceneAction(type=ActionType.play, target="minecraft")
     if re.search(r"\b(ff7|ffvii|final fantasy|emulator|epsxe|duckstation|pcsx2|ps1|ps2|psx)\b", t):
         return SceneAction(type=ActionType.play, target="console")
     if re.search(r"\b(play|game|rally|pong|1v1)\b", t) and not re.search(r"\b(show|walk|go to)\b", t):

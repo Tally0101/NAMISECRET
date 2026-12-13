@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
-import { api, ApiError, type GamerEvent, type GamerStatus, type SceneAction } from "../lib/api";
+import { api, ApiError, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
+import { loadMcSettings } from "../games/MinecraftPanel";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
@@ -71,8 +72,22 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const speechRef = useRef(new ReplyVoice());
   const [voice, setVoiceState] = useState<string>(() => localStorage.getItem(VOICE_KEY) ?? "");
   const sessionRef = useRef(newSessionId());
+  const [mcView, setMcViewState] = useState<McView | null>(null);
+  const mcRef = useRef<McView | null>(null);
+  mcRef.current = mcView;
+  const mcSince = useRef(0);
+  const mcPrimed = useRef(false);
   const screenRef = useRef<ScreenShare | null>(null);   // Tally's shared screen (opt-in, RAM only)
   const [sharing, setSharing] = useState(false);
+  /** Game overlay window while it's open: its timers keep watching/polling going while
+   *  the app window sits hidden behind a game (browsers slow hidden windows' timers). */
+  const [clockWin, setClockWinState] = useState<Window | null>(null);
+  const clockWinRef = useRef<Window | null>(null);
+  const setClockWindow = useCallback((w: Window | null) => {
+    clockWinRef.current = w;
+    setClockWinState(w);
+    screenRef.current?.useClock(w);
+  }, []);
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
 
@@ -161,6 +176,21 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       api.scene({ event: { type: "play", target: a.target, ok: res.ok, detail: res.detail } }).catch(() => {});
       return res;
     }
+    if (a.type === "play" && a.target === "minecraft") { // she joins Tally's Minecraft world
+      setGame("minecraft");
+      let res: { ok: boolean; detail: string };
+      const saved = loadMcSettings();
+      try {
+        const cur = await api.mc();
+        if (cur.phase === "playing") res = { ok: true, detail: "you're already in Tally's Minecraft world" };
+        else if (!cur.installed || !saved.owner) res = { ok: false, detail: "the Minecraft panel is open; Tally needs to finish setup and press 'Let Nami join'" };
+        else { await api.mcConnect(saved); res = { ok: true, detail: `joining ${saved.host}:${saved.port} as ${saved.username}; you'll say hi in game when you're in` }; }
+      } catch (e) {
+        res = { ok: false, detail: `couldn't join: ${(e as Error).message}. The Minecraft panel is open for Tally` };
+      }
+      api.scene({ event: { type: "play", target: a.target, ok: res.ok, detail: res.detail } }).catch(() => {});
+      return res;
+    }
     if (a.type === "play") { // games open in the UI; she plays through the game's own AI
       setGame(a.target);
       s.setShot("face");
@@ -178,6 +208,14 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   /** Voice-call tool call -> validated action -> result back to the model. */
   const onToolCall = useCallback(async (callId: string, name: string, args: Record<string, unknown>) => {
     const call = callRef.current;
+    if (name === "minecraft") {   // her in-game self picks the move and types her line in game chat
+      try {
+        const r = await api.mcTalk(String(args.request ?? "").slice(0, 500));
+        call?.sendToolResult(callId, { ok: true, in_game_line: r.line, started: r.action ?? "nothing",
+          note: "the result of the move arrives later; don't claim it's done yet" });
+      } catch (e) { call?.sendToolResult(callId, { ok: false, detail: (e as Error).message }); }
+      return;
+    }
     const raw: SceneAction = name === "walk_to" ? { type: "walk_to", target: String(args.place ?? "") }
       : name === "camera" ? { type: "camera", target: String(args.target ?? "") }
       : name === "tour" ? { type: "tour", target: "none" }
@@ -388,6 +426,13 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     if (gamerRef.current?.status === "asking") {   // answering her question while she plays
       try { setGamer(await api.gamerAnswer(t)); rest(); return; } catch { /* fall through to normal chat */ }
     }
+    if (mcRef.current?.phase === "playing" && !(callRef.current && status === "live")) {
+      // she's in Minecraft: her in-game self answers (the line arrives through the game feed)
+      setPhase("thinking");
+      try { await api.mcTalk(t); } catch (e) { pushError((e as Error).message); }
+      rest();
+      return;
+    }
     if (callRef.current && status === "live") {
       callRef.current.sendText(t);
       setPhase("thinking");
@@ -532,9 +577,41 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       } catch { /* backend restarting; try again */ }
     };
     void tick();
-    const id = window.setInterval(tick, 1000);
-    return () => { stop = true; window.clearInterval(id); };
-  }, [game, active, onGamerEvents]);
+    const clock = clockWin ?? window;
+    const id = clock.setInterval(tick, 1000);
+    return () => { stop = true; try { clock.clearInterval(id); } catch { /* overlay closed */ } };
+  }, [game, active, onGamerEvents, clockWin]);
+
+  // ---- Minecraft: keep her feed, speak her lines, show her face
+  const setMcView = useCallback((v: McView) => {
+    setMcViewState((prev) => {
+      const seen = new Set((prev?.events ?? []).map((e) => e.id));
+      const events = [...(prev?.events ?? []), ...v.events.filter((e) => !seen.has(e.id))].slice(-80);
+      return { ...v, events };
+    });
+    const fresh = v.events.filter((e) => e.id > mcSince.current);
+    if (fresh.length) mcSince.current = fresh[fresh.length - 1].id;
+    if (!mcPrimed.current) { mcPrimed.current = true; return; }   // don't replay old lines on open
+    for (const e of fresh) {
+      if (e.kind !== "say") continue;
+      addLine("assistant", `⛏ ${e.text}`, "text");
+      if (e.expression) express(e.expression);
+      if (callRef.current) callRef.current.sendSystemNote(`[minecraft] you just said in game chat: ${e.text}. Say it out loud, briefly.`);
+      else speechRef.current.speak(e.text, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current);
+    }
+  }, [express, setPhase]);
+  const mcLive = mcView && ["starting", "connecting", "playing"].includes(mcView.phase);
+  useEffect(() => {
+    if (game !== "minecraft" && !mcLive) return;
+    let stop = false;
+    const tick = async () => {
+      try { const v = await api.mc(mcSince.current); if (!stop) setMcView(v); } catch { /* backend restarting */ }
+    };
+    void tick();
+    const clock = clockWin ?? window;   // the game overlay's timers keep running behind a game
+    const id = clock.setInterval(tick, 800);
+    return () => { stop = true; try { clock.clearInterval(id); } catch { /* overlay closed */ } };
+  }, [game, mcLive, setMcView, clockWin]);
 
   // ---- screen watching: Tally shares a window/screen; Nami watches along and reacts
   const stopScreen = useCallback((why?: string) => {
@@ -574,6 +651,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       await api.screenStart();          // needs a vision key (NVIDIA or OpenAI)
     } catch (e) { share.stop(); addLine("system", `🖥 ${(e as Error).message}`, "text"); return; }
     screenRef.current = share;
+    share.useClock(clockWinRef.current);
     share.begin();
     setSharing(true);
     addLine("system", "🖥 Nami is watching your screen. Press 🖥 again (or Stop sharing) to stop.", "text");
@@ -602,7 +680,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
-    sharing, startScreen, stopScreen,
+    sharing, startScreen, stopScreen, setClockWindow, mcView, setMcView,
     say, runAction, sessionId: sessionRef.current,
   };
 }

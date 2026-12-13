@@ -18,11 +18,12 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .config import Settings, load_settings
+from .config import REPO_ROOT, Settings, load_settings
 from .everyday import Everyday, make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
+from .gaming.minecraft import McSettings, MinecraftAgent, MinecraftError
 from .gaming.talk import GameTalk
 from .gaming.winapi import desktop as windows_desktop
 from .intelligence.providers import (
@@ -162,6 +163,22 @@ class ResultIn(BaseModel):
     summary: str = Field(min_length=3, max_length=300)
 
 
+class McConnectIn(BaseModel):
+    host: str = Field(default="127.0.0.1", max_length=253)
+    port: int = Field(default=25565, ge=1, le=65535)
+    owner: str = Field(default="", max_length=16)
+    username: str = Field(default="Nami", min_length=1, max_length=16)
+    version: str | None = Field(default=None, max_length=12, pattern=r"^[0-9.]+$")
+
+
+class McTalkIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class McDoIn(BaseModel):
+    command: str = Field(min_length=1, max_length=80)
+
+
 class ScreenLookIn(BaseModel):
     image: str = Field(min_length=30, max_length=2_100_000)
     session_id: str | None = Field(default=None, max_length=64)
@@ -174,7 +191,7 @@ class SessionIn(BaseModel):
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
-               stt: Transcriber | None = None, screen_looker=None) -> FastAPI:
+               stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -763,6 +780,72 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         except LibraryError as e:
             raise lib_error(e) from e
         return {"button": body.button, "key": key}
+
+    # -- Minecraft: Nami joins Tally's world as a player (gaming/minecraft.py) -------
+    def mc_instructions(query: str) -> str:
+        past = sorted(memories.list(status="approved", origin="game"), key=lambda m: m.created_at)[-5:]
+        extra = [m for m in memories.retrieve(query, k=3) if m.origin != "game"]
+        return build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
+                                  memories=format_for_prompt(past + extra))
+
+    def record_mc_cost(result) -> float | None:
+        cost = costs.estimate(UsageReport(
+            model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+            text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+        ledger.record(cost, kind="minecraft", model=result.model)
+        return cost
+
+    mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
+                        on_playing=lambda label: scene.report(SceneReport(playing=label)),
+                        remember=remember_game, spawn=minecraft_spawn)
+    app.state.minecraft = mc
+
+    async def mc_shutdown():   # never leave her bot running in someone's world
+        await mc.disconnect(quiet=True)
+    app.router.on_shutdown.append(mc_shutdown)
+
+    def mc_error(e: Exception) -> HTTPException:
+        return HTTPException(400, detail={"message": str(e)})
+
+    @app.get("/api/minecraft")
+    async def mc_status(since: int = 0):
+        return mc.snapshot(since)
+
+    @app.post("/api/minecraft/install")
+    async def mc_install():
+        try:
+            return await mc.install()
+        except (MinecraftError, TimeoutError) as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/minecraft/connect")
+    async def mc_connect(body: McConnectIn):
+        try:
+            return await mc.connect(McSettings(**body.model_dump()))
+        except MinecraftError as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/minecraft/disconnect")
+    async def mc_disconnect():
+        return await mc.disconnect()
+
+    @app.post("/api/minecraft/talk")
+    async def mc_talk(body: McTalkIn):
+        try:
+            return await mc.talk(body.text)
+        except MinecraftError as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/minecraft/do")
+    async def mc_do(body: McDoIn):
+        from .gaming.minecraft import parse_do
+        action = parse_do(body.command)
+        if action is None:
+            raise HTTPException(400, detail={"message": f"unknown command: {body.command}"})
+        try:
+            return await mc.act(action)
+        except MinecraftError as e:
+            raise mc_error(e) from e
 
     # -- screen watching: Tally shares a window/screen, Nami watches along --------
     # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once
