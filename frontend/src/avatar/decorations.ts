@@ -5,7 +5,7 @@
  * dozen low-segment meshes, shared materials, no shadows, no lights.
  */
 import * as THREE from "three";
-import { buildStoryProps } from "./storyProps";
+import { buildStoryProps, storyPropPositions } from "./storyProps";
 import { roomSeats, roomSpots } from "./customRoom";
 import { decorSlots, type Slot } from "./decorPlacement";
 import { floorOf, type Rect } from "./floor";
@@ -170,7 +170,8 @@ export function buildDecorations(kinds: string[], room: string, storyProps: stri
   if (want.includes("halloween")) needs.push({ kind: "pumpkins", size: 0.6 });
   if (want.includes("birthday")) needs.push({ kind: "balloons", size: 0.5 }, { kind: "cake", size: 0.4 });
   if (want.includes("new_year")) needs.push({ kind: "ny_balloons", size: 0.45 });
-  const slots = decorSlots(room, floorOf(room), roomSpots(room, "neon"), roomSeats(room, "neon"), others, needs.map((n) => n.size));
+  const slots = decorSlots(room, floorOf(room), roomSpots(room, "neon"), roomSeats(room, "neon"), others, needs.map((n) => n.size),
+    storyPropPositions(storyProps, room));   // not on top of her telescope or easel
   const slot: Record<string, Slot | null> = Object.fromEntries(needs.map((n, i) => [n.kind, slots[i]]));
   for (const k of want) {
     switch (k) {

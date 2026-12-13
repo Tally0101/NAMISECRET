@@ -69,8 +69,12 @@ export const SURFACES: Record<string, [number, number, number][]> = {
 export interface Slot { pos: [number, number, number]; surface: boolean }
 
 /** A slot for each floor decoration: safe floor first, then a surface; null if neither is left. */
-export function decorSlots(room: string, map: FloorMap, spots: RoomSpots, seats: RoomSeats, others: Rect[], sizes: number[]): (Slot | null)[] {
-  const floor = floorSpots(map, spots, seats, others, sizes);
-  const free = [...(SURFACES[room] ?? [])];
+export function decorSlots(room: string, map: FloorMap, spots: RoomSpots, seats: RoomSeats, others: Rect[], sizes: number[],
+                           blocked: [number, number, number][] = []): (Slot | null)[] {
+  // things already standing somewhere (her story props): floor ones block the floor, any of them block a surface
+  const near = (a: [number, number, number], b: [number, number, number]) => Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.35 && Math.abs(a[1] - b[1]) < 0.35;
+  const floorBlocks: Rect[] = blocked.filter((b) => b[1] < 0.3).map(([x, , z]) => [x - 0.3, z - 0.3, x + 0.3, z + 0.3]);
+  const floor = floorSpots(map, spots, seats, [...others, ...floorBlocks], sizes);
+  const free = (SURFACES[room] ?? []).filter((s) => !blocked.some((b) => near(s, b)));
   return floor.map((f) => (f ? { pos: [f[0], 0, f[1]], surface: false } : free.length ? { pos: free.shift()!, surface: true } : null));
 }

@@ -54,4 +54,10 @@ describe("holiday decor placement", () => {
     const second = floorSpots(map, spots, seats, [blocker], [0.75])[0];
     expect(second).not.toEqual(first);
   });
+
+  it("doesn't put the tree on top of her story props (telescope on the windowsill)", () => {
+    const telescope: [number, number, number] = [0.62, 0.98, -1.42];
+    const slots = decorSlots("neon", floorOf("neon"), roomSpots("neon", "neon"), roomSeats("neon", "neon"), [], SIZES, [telescope]);
+    for (const s of slots) if (s) expect(Math.hypot(s.pos[0] - telescope[0], s.pos[2] - telescope[2])).toBeGreaterThan(0.35);
+  });
 });

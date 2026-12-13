@@ -149,6 +149,12 @@ const BUILD: Record<StoryProp, (g: THREE.Group) => void> = {
   guitar, easel, telescope, succulents, cranes, poster, yarn, snow_globe: snowGlobe, lanterns,
 };
 
+/** Where her story props stand in this room (so holiday decorations can keep clear of them). */
+export function storyPropPositions(props: string[], room: string): V3[] {
+  const at = room === "neon" ? NEON_AT : COMPACT_AT;
+  return props.filter(isStoryProp).map((p) => at[p][0]);
+}
+
 /** Build her story props for this room (unknown names are ignored). */
 export function buildStoryProps(props: string[], room: string): THREE.Group {
   const root = new THREE.Group();
