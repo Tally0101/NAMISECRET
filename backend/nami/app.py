@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from .config import REPO_ROOT, Settings, load_settings
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN, DecorLayout, DecorStore
+from .everyday import Everyday, make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
@@ -231,6 +232,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     )
     session_costs: dict[str, float] = {}
     scene = SceneStatus()
+    everyday = Everyday(settings.data_dir / "nami.sqlite3", start_thread=True)  # reminders, focus, music
+    scene.extras.append(everyday.describe)
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
@@ -262,6 +265,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app = FastAPI(title="NAMI backend", version="0.1.0")
     app.state.settings = settings
     app.state.store = store
+    app.state.everyday = everyday
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
@@ -353,6 +357,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                    for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
         history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
+        reminder = everyday.on_user_text(body.text)   # "remind me at 6 to ..." sets it before she answers
         life.on_user_turn("text")
         used = memories.retrieve(body.text)
         instructions = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
@@ -386,6 +391,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
             "action": result.action.model_dump() if result.action else None,
             "refused_action": refused.model_dump() if refused else None,
+            "reminder": reminder,
             "provider": result.provider, "model": result.model,
             "latency_ms": round(result.latency_ms, 1),
             "usage": {"input_tokens": result.usage.input_tokens,
@@ -397,6 +403,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     # -- voice turn logging + expression -------------------------------------
     @app.post("/api/turns")
     async def add_turn(body: TurnIn):
+        reminder = everyday.on_user_text(body.text) if body.role == "user" else None
         expr = classify_text(body.text)
         if body.role == "user":
             life.on_user_turn(body.channel)
@@ -409,7 +416,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                   model=settings.realtime_model if body.channel == "voice" else None,
                   personality_version=core.get().personality.version if body.role == "assistant" else None,
                   expression=expr.model_dump() if body.role == "assistant" else None)
-        return {"expression": expr.model_dump(), "state": state.snapshot()}
+        return {"expression": expr.model_dump(), "state": state.snapshot(), "reminder": reminder}
 
     @app.post("/api/expression")
     async def expression(body: TextIn):
@@ -945,6 +952,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {"skipped": False, "speak": look.speak, "line": look.line, "expression": expr,
                 "cost_usd": cost, **screen_view()}
 
+    # -- everyday helper: reminders and alarms, study buddy, music -------------
+    app.include_router(everyday_router(everyday))
     app.include_router(life_router(life, diary_writer))
 
     # -- avatars (user-supplied VRM files in assets/avatars) -------------------

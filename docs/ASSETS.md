@@ -28,7 +28,7 @@ copied. Rooms and props use original, look-alike-free art.
 | Outfits (2) | VRoid Studio outfit textures made by the user; BOOTH VRoid outfits | User-made outfits are fine. BOOTH items are per-licence (many personal-use only) |
 | Furniture: bed, desk, beanbag, chair (3) | Kenney Furniture Kit, Quaternius furniture | Both CC0 |
 | Cat for the pet (5) | Quaternius animals (CC0) or original low-poly cat | CC0. The "fat chaotic black cat" can be a re-proportioned CC0 base |
-| Music for the music player (4) | The user's own tracks; Free Music Archive CC-BY/CC0 | Show attribution for CC-BY tracks in the player |
+| Music for the music player (4) | Built-in stations are generated live by our own code (frontend/src/everyday/stations.ts): original, no licence needed. The user's own tracks play locally and are never bundled. Free Music Archive CC-BY/CC0 later | Show attribution for CC-BY tracks in the player |
 | Sound effects (4–6) | Kenney audio packs; freesound.org CC0 | Check each freesound file (CC0 vs CC-BY) |
 
 The Mixamo, BOOTH and VRoid licences were read from their store pages in Sprint 0.
