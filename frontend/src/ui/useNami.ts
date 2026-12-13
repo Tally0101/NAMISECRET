@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, type SceneAction } from "../lib/api";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
@@ -120,6 +120,43 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     s.mouthSource = (dt) => callRef.current?.lipSync?.sample(dt) ?? speechRef.current.sample(dt);
   });
 
+  // her spot / webcam / walking changes go to the backend so the prompt says what's true
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    s.onScene = (u) => { api.scene(u).catch(() => {}); };
+  });
+
+  /** Perform a validated room action, then report the real result (Nami only learns it from there). */
+  const runAction = useCallback(async (a: SceneAction) => {
+    const s = stage.current;
+    if (!s || a.type === "none") return { ok: false, detail: "nothing to do" };
+    logDebug(`action ${a.type} ${a.target}`);
+    const res = await s.perform(a).catch((e) => ({ ok: false, detail: String(e) }));
+    api.scene({ event: { type: a.type, target: a.target, ok: res.ok, detail: res.detail } }).catch(() => {});
+    logDebug(`action ${a.type} ${a.target}: ${res.ok ? "done" : "failed"} ${res.detail}`);
+    return res;
+  }, [stage]);
+
+  /** Voice-call tool call -> validated action -> result back to the model. */
+  const onToolCall = useCallback(async (callId: string, name: string, args: Record<string, unknown>) => {
+    const call = callRef.current;
+    const raw: SceneAction = name === "walk_to" ? { type: "walk_to", target: String(args.place ?? "") }
+      : name === "camera" ? { type: "camera", target: String(args.target ?? "") }
+      : name === "tour" ? { type: "tour", target: "none" } : { type: "none", target: "none" };
+    const { action } = await api.validateAction(raw).catch(() => ({ action: null }));
+    if (!action) { call?.sendToolResult(callId, { ok: false, detail: `can't ${name} ${JSON.stringify(args)}` }); return; }
+    if (action.type === "tour") {
+      // long: confirm the start now, report the end as a note
+      call?.sendToolResult(callId, { ok: true, status: "tour started; you'll be told when it's finished" });
+      const res = await runAction(action);
+      callRef.current?.sendSystemNote(`[app] tour ${res.ok ? "finished" : "stopped"}: ${res.detail}`);
+      return;
+    }
+    const res = await runAction(action);
+    callRef.current?.sendToolResult(callId, res);
+  }, [runAction]);
+
   const onAction = useCallback((a: RtAction) => {
     switch (a.kind) {
       case "connected":
@@ -166,6 +203,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
           setCharState(r.state);
         }).catch(() => {});
         break;
+      case "toolCall":
+        void onToolCall(a.callId, a.name, a.args);
+        break;
       case "usage": {
         const u = a.usage as { input_tokens?: number; output_tokens?: number };
         setDebug((d) => ({ ...d, tokensIn: d.tokensIn + (u.input_tokens ?? 0), tokensOut: d.tokensOut + (u.output_tokens ?? 0) }));
@@ -185,7 +225,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [express, setPhase]);
+  }, [express, setPhase, onToolCall]);
 
   const startCall = useCallback(async () => {
     if (callRef.current) return;
@@ -262,6 +302,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       addLine("assistant", r.reply, "text");
       express(r.expression);
       setCharState(r.state);
+      if (r.action && r.action.type !== "none") void runAction(r.action);
       setDebug((d) => ({
         ...d, provider: r.provider, model: r.model,
         latencies: [...d.latencies.slice(-29), Math.round(performance.now() - started)],
@@ -278,7 +319,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       express({ emotion: "confused", intensity: 0.5, gesture: "head_tilt" });
       setPhase("idle");
     }
-  }, [express, setPhase, status]);
+  }, [express, setPhase, status, runAction]);
 
   // reply voice: saved choice, else the backend's default (Piper), else the browser voice
   useEffect(() => {

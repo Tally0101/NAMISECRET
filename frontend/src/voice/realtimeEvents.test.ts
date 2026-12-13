@@ -43,3 +43,21 @@ describe("RealtimeEventTracker", () => {
     expect(t.handle({ type: "error" }, 0)).toEqual([{ kind: "error", message: "Realtime error" }]);
   });
 });
+
+describe("tool calls", () => {
+  it("emits room tool calls from response.done", () => {
+    const t = new RealtimeEventTracker();
+    const out = t.handle({
+      type: "response.done",
+      response: { output: [
+        { type: "message" },
+        { type: "function_call", call_id: "c1", name: "walk_to", arguments: '{"place":"desk"}' },
+        { type: "function_call", call_id: "c2", name: "tour", arguments: "not json" },
+      ] },
+    }, 0);
+    expect(out).toEqual([
+      { kind: "toolCall", callId: "c1", name: "walk_to", args: { place: "desk" } },
+      { kind: "toolCall", callId: "c2", name: "tour", args: {} },
+    ]);
+  });
+});

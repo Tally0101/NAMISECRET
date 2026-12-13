@@ -29,6 +29,7 @@ from .intelligence.router import Router
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
+from .scene import SceneReport, SceneStatus, validate_action
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.realtime import RealtimeSessionFactory
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         settings.realtime_vad,
     )
     session_costs: dict[str, float] = {}
+    scene = SceneStatus()
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
@@ -214,7 +216,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         recent = sorted((m for m in memories.list(status="approved") if m.origin != "core"),
                         key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
         instructions = build_instructions(current_core().personality, mode="voice", mood=state.mood_summary(),
-                                          memories=format_for_prompt(recent))
+                                          memories=format_for_prompt(recent), situation=scene.describe())
         try:
             s = await realtime.create(instructions)
         except ProviderError as e:
@@ -235,7 +237,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
         used = memories.retrieve(body.text)
         instructions = build_instructions(current_core().personality, mode="text", mood=state.mood_summary(),
-                                          memories=format_for_prompt(used))
+                                          memories=format_for_prompt(used), situation=scene.describe())
         try:
             result = await p.respond(instructions, history)
         except ProviderError as e:
@@ -256,6 +258,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger.record(cost, kind="chat", model=result.model, session_id=body.session_id)
         return {
             "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
+            "action": result.action.model_dump() if result.action else None,
             "provider": result.provider, "model": result.model,
             "latency_ms": round(result.latency_ms, 1),
             "usage": {"input_tokens": result.usage.input_tokens,
@@ -293,6 +296,22 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger.record(cost, kind="voice", model=body.model, session_id=body.session_id)
         return {"cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
                 "spend": ledger.totals()}
+
+    # -- Nami's body and webcam in the room (frontend performs, then reports) --
+    @app.get("/api/scene")
+    async def get_scene():
+        return scene.snapshot()
+
+    @app.post("/api/scene")
+    async def report_scene(body: SceneReport):
+        scene.report(body)
+        return scene.snapshot()
+
+    @app.post("/api/scene/validate")
+    async def check_action(body: dict):
+        """Validate a voice-call tool call before the frontend performs it."""
+        a = validate_action(body)
+        return {"action": a.model_dump() if a else None}
 
     # -- text-to-speech for chat replies (Piper local, ElevenLabs optional) ---
     def tts_error(e: TtsError) -> HTTPException:

@@ -8,7 +8,7 @@ import openai
 
 from ...expression.events import classify_text
 from .base import REPLY_SCHEMA, ChatMessage, ChatResult, ProviderError, Usage
-from .parsing import parse_structured_reply
+from .parsing import parse_action, parse_structured_reply
 
 
 class OpenAIProvider:
@@ -49,6 +49,7 @@ class OpenAIProvider:
         latency = (time.perf_counter() - t0) * 1000
 
         text, expr = parse_structured_reply(resp.output_text)
+        action = parse_action(resp.output_text)
         u = resp.usage
         cached = 0
         if u is not None and getattr(u, "input_tokens_details", None) is not None:
@@ -64,4 +65,5 @@ class OpenAIProvider:
                 cached_input_tokens=cached,
             ),
             latency_ms=latency,
+            action=action,
         )

@@ -14,6 +14,13 @@ import { ProceduralAvatar } from "./proceduralAvatar";
 import type { AvatarRig } from "./rig";
 import { buildRoom, type Room } from "./room";
 import { loadVrm, type VrmAvatar } from "./vrmAvatar";
+import { mergeWalk, PLACES, SPOTS, Walker, walkPose, yawToward, type Place } from "./locomotion";
+import { SHOTS, Webcam, type Shot } from "./webcam";
+
+/** A validated room action (see backend/nami/scene.py). */
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "none"; target: string }
+export interface SceneResult { ok: boolean; detail: string }
+export interface SceneUpdate { location?: Place; camera?: Shot; walking?: boolean }
 
 export interface StageStats { fps: number; pixelRatio: number; avatar: string }
 
@@ -30,6 +37,14 @@ export class Stage {
   private raf = 0;
   private ro: ResizeObserver;
   private focus = new THREE.Vector3(0, 1.48, 0);
+  /** Moves and turns Nami around the room (the avatar's own root stays local). */
+  private mover = new THREE.Group();
+  readonly walker = new Walker();
+  readonly webcam: Webcam;
+  private feet = new THREE.Vector3();
+  private actionToken = 0;
+  /** Called when her spot, webcam shot or walking changes (the app reports it to the backend). */
+  onScene: (u: SceneUpdate) => void = () => {};
   private frameMs = 16;
   private pixelRatio: number;
   private lastAdapt = 0;
@@ -49,8 +64,10 @@ export class Stage {
     this.scene.fog = new THREE.Fog(0x1a0f2e, 4.5, 9);
     this.room = buildRoom();
     this.scene.add(this.room.group);
+    this.scene.add(this.mover);
+    this.webcam = new Webcam(this.camera);
     this.avatar = new ProceduralAvatar();
-    this.scene.add(this.avatar.root);
+    this.mover.add(this.avatar.root);
     this.frameCamera();
 
     // The avatar follows the store: phase drives body language, gestures play on request.
@@ -76,26 +93,92 @@ export class Stage {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Portrait windows need a wider view to keep the head in frame.
-    this.camera.fov = w / h < 1 ? 45 : 32;
+    this.webcam.portrait = w / h < 1;
     this.camera.updateProjectionMatrix();
   }
 
   private frameCamera() {
-    this.avatar.root.updateMatrixWorld(true);
-    this.avatar.focusPoint(this.focus);
-    this.focus.y -= 0.12; // head-and-shoulders with some room visible, like a video call
     // VRMs are real-scale (smaller head than the stylised placeholder): sit closer.
-    const dist = this.avatar.kind === "vrm" ? 1.4 : 1.75;
-    this.camera.position.set(this.focus.x, this.focus.y + 0.08, this.focus.z + dist);
-    this.camera.lookAt(this.focus);
+    this.webcam.faceDistance = this.avatar.kind === "vrm" ? 1.4 : 1.75;
+    this.mover.updateMatrixWorld(true);
+    this.avatar.focusPoint(this.focus);
+    this.webcam.update(0, this.focus, this.feet.set(this.walker.state.x, 0, this.walker.state.z));
+    this.webcam.snap();
   }
+
+  // ---- her body and webcam in the room ---------------------------------------
+
+  /** Point the webcam (smoothly). */
+  setShot(shot: Shot) {
+    this.webcam.setShot(shot);
+    this.onScene({ camera: shot });
+  }
+
+  /** Walk to a spot, then face the webcam. Resolves false if another action interrupts. */
+  async walkTo(place: Place, follow = true): Promise<boolean> {
+    if (this.walker.place === place && !this.walker.busy) return true;
+    const prevShot = this.webcam.shot;
+    if (follow) this.setShot("follow");
+    this.onScene({ walking: true });
+    const ok = await this.walker.walkTo(place, 0);
+    if (ok) this.onScene({ location: place, walking: false });
+    if (ok && follow && prevShot !== "follow" && prevShot !== "face") this.setShot(prevShot);
+    return ok;
+  }
+
+  /** Glance toward a spot's feature (turns her body), then back to the webcam. */
+  private async present(place: Place, token: number) {
+    const st = this.walker.state, look = SPOTS[place].look;
+    if (place !== "center" && await this.walker.turnTo(yawToward(st.x, st.z, look[0], look[2]) * 0.6) && token === this.actionToken) {
+      this.director.playGesture("explain");
+      await this.wait(1.4);
+    }
+    if (token === this.actionToken) await this.walker.turnTo(0);
+  }
+
+  private wait(seconds: number) { return new Promise<void>((r) => setTimeout(r, seconds * 1000)); }
+
+  /** Perform a validated action. The result is what the app reports back to Nami. */
+  async perform(action: SceneAction): Promise<SceneResult> {
+    const token = ++this.actionToken;
+    const t = action.target;
+    if (action.type === "camera") {
+      if (!(SHOTS as string[]).includes(t)) return { ok: false, detail: `unknown camera target ${t}` };
+      this.setShot(t as Shot);
+      return { ok: true, detail: `webcam now ${t === "face" || t === "room" || t === "follow" || t === "full_body" ? t.replace("_", " ") : "on the " + t}` };
+    }
+    if (action.type === "walk_to") {
+      if (!(PLACES as string[]).includes(t)) return { ok: false, detail: `unknown place ${t}` };
+      const ok = await this.walkTo(t as Place);
+      if (!ok) return { ok: false, detail: "interrupted" };
+      if (token === this.actionToken) void this.present(t as Place, token);
+      return { ok: true, detail: `arrived at the ${t}` };
+    }
+    if (action.type === "tour") {
+      this.setShot("room");
+      await this.wait(2.2);
+      for (const place of ["desk", "shelves", "window", "bed", "tv"] as Place[]) {
+        if (token !== this.actionToken) return { ok: false, detail: "tour interrupted" };
+        if (!await this.walkTo(place)) return { ok: false, detail: "tour interrupted" };
+        this.setShot(place);
+        await this.present(place, token);
+        await this.wait(1.2);
+      }
+      if (token !== this.actionToken) return { ok: false, detail: "tour interrupted" };
+      await this.walkTo("center");
+      this.setShot("face");
+      return { ok: true, detail: "showed the desk, shelves, window, bed and TV, then came back" };
+    }
+    return { ok: true, detail: "" };
+  }
+
 
   async loadVrm(url: string, onProgress?: (p: number) => void) {
     const next = await loadVrm(url, onProgress);
-    this.scene.remove(this.avatar.root);
+    this.mover.remove(this.avatar.root);
     this.avatar.dispose();
     this.avatar = next;
-    this.scene.add(next.root);
+    this.mover.add(next.root);
     this.stats.avatar = next.mouth ? "vrm + 3D mouth" : "vrm";
     this.frameCamera();
   }
@@ -110,14 +193,17 @@ export class Stage {
       setMouth: (m: MouthShape | null) => { this.mouthOverride = m; },
       gesture: (g: Gesture, force = true) => this.director.playGesture(g, { force }),
       idle: (name: IdleClip) => this.director.body.playIdle(name),
+      perform: (a: SceneAction) => this.perform(a),
+      walker: this.walker,
+      webcam: this.webcam,
     };
   }
 
   useProcedural() {
-    this.scene.remove(this.avatar.root);
+    this.mover.remove(this.avatar.root);
     this.avatar.dispose();
     this.avatar = new ProceduralAvatar();
-    this.scene.add(this.avatar.root);
+    this.mover.add(this.avatar.root);
     this.stats.avatar = "procedural";
     this.frameCamera();
   }
@@ -127,8 +213,17 @@ export class Stage {
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     const pose = this.director.update(dt, this.mouthOverride ?? this.mouthSource(dt));
+    const w = this.walker.update(dt);
+    const walk = walkPose(w.phase, Math.min(w.speed / 0.5, 1));
+    pose.bones = mergeWalk(pose.bones, walk.bones);
+    pose.bounce += walk.bob;
+    this.mover.position.set(w.x, 0, w.z);
+    this.mover.rotation.y = w.yaw;
     this.avatar.apply(pose, this.camera);
     this.avatar.update(dt);
+    this.mover.updateMatrixWorld();
+    this.avatar.focusPoint(this.focus);
+    this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
     this.room.update(t);
     this.renderer.render(this.scene, this.camera);
     this.adapt(dt, t);

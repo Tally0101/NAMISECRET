@@ -1,0 +1,85 @@
+"""Nami's body and webcam: validated actions, reported results, prompt honesty."""
+
+from fastapi.testclient import TestClient
+
+from nami.app import create_app
+from nami.expression.events import ExpressionEvent
+from nami.intelligence.providers import ChatResult
+from nami.intelligence.providers.base import REPLY_SCHEMA
+from nami.intelligence.providers.parsing import parse_action
+from nami.scene import (
+    ActionType,
+    SceneAction,
+    SceneEvent,
+    SceneReport,
+    SceneStatus,
+    validate_action,
+)
+
+
+def test_validate_action_accepts_only_known_combinations():
+    assert validate_action({"type": "walk_to", "target": "desk"}) == SceneAction(type=ActionType.walk_to, target="desk")
+    assert validate_action({"type": "camera", "target": "room"}).target == "room"
+    assert validate_action({"type": "camera", "target": "bed"}).target == "bed"
+    assert validate_action({"type": "tour", "target": "whatever"}).target == "none"
+    for bad in ({"type": "walk_to", "target": "room"}, {"type": "walk_to", "target": "kitchen"},
+                {"type": "fly", "target": "desk"}, {"type": "none", "target": "none"}, "walk", None):
+        assert validate_action(bad) is None
+
+
+def test_reply_schema_requires_action_and_stays_strict():
+    assert "action" in REPLY_SCHEMA["required"]
+    a = REPLY_SCHEMA["properties"]["action"]
+    assert a["additionalProperties"] is False and set(a["required"]) == {"type", "target"}
+    assert parse_action('{"reply":"x","action":{"type":"walk_to","target":"window"}}').target == "window"
+    assert parse_action("not json") is None
+
+
+def test_situation_reports_only_confirmed_results():
+    s = SceneStatus(clock=lambda: 100.0)
+    assert "middle of the room" in s.describe()
+    s.report(SceneReport(location="desk", camera="follow",
+                         event=SceneEvent(type=ActionType.walk_to, target="desk", ok=True)))
+    d = s.describe()
+    assert "your desk" in d and "following you" in d and "walk_to desk': done" in d
+    s.report(SceneReport(event=SceneEvent(type=ActionType.walk_to, target="bed", ok=False, detail="path blocked")))
+    assert "FAILED (path blocked)" in s.describe()
+
+
+class CapturingProvider:
+    name, model = "cap", "cap-1"
+
+    def __init__(self):
+        self.instructions = ""
+
+    async def respond(self, instructions, messages):
+        self.instructions = instructions
+        return ChatResult(text="ok come look!", expression=ExpressionEvent(source="model"), provider=self.name,
+                          model=self.model, action=SceneAction(type=ActionType.walk_to, target="desk"))
+
+
+def test_chat_returns_action_and_prompt_includes_reported_scene(settings):
+    prov = CapturingProvider()
+    c = TestClient(create_app(settings, provider=prov))
+    c.post("/api/scene", json={"location": "window", "camera": "room",
+                               "event": {"type": "camera", "target": "room", "ok": True}})
+    r = c.post("/api/chat", json={"session_id": "s1", "text": "can u show me your desk?"})
+    assert r.json()["action"] == {"type": "walk_to", "target": "desk"}
+    assert "You are standing at the window." in prov.instructions
+    assert "Your body and your webcam" in prov.instructions
+    assert c.post("/api/scene", json={"location": "kitchen"}).status_code == 422
+
+
+def test_offline_mode_can_still_give_a_tour(client):
+    r = client.post("/api/chat", json={"session_id": "s2", "text": "can u actually show me?"})
+    assert r.json()["action"] == {"type": "tour", "target": "none"}
+    r = client.post("/api/chat", json={"session_id": "s2", "text": "walk to the window"})
+    assert r.json()["action"] == {"type": "walk_to", "target": "window"}
+
+
+def test_voice_call_gets_room_tools(client, minter):
+    client.post("/api/realtime/session", json={})
+    session = minter.calls[0]["session"]
+    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour"}
+    assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "bed"}).json()["action"]["target"] == "bed"
+    assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "roof"}).json()["action"] is None

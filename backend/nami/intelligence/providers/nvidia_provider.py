@@ -14,7 +14,7 @@ import openai
 
 from ...expression.events import classify_text
 from .base import REPLY_SCHEMA, ChatMessage, ChatResult, ProviderError, Usage
-from .parsing import parse_structured_reply
+from .parsing import parse_action, parse_structured_reply
 
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
@@ -73,7 +73,8 @@ class NvidiaProvider:
 
         if not resp.choices:
             raise ProviderError(self.name, "empty response", retryable=True)
-        text, expr = parse_structured_reply(clean_reply(resp.choices[0].message.content or ""))
+        raw = clean_reply(resp.choices[0].message.content or "")
+        text, expr = parse_structured_reply(raw)
         u = resp.usage
         return ChatResult(
             text=text,
@@ -86,4 +87,5 @@ class NvidiaProvider:
                 cached_input_tokens=0,
             ),
             latency_ms=latency,
+            action=parse_action(raw),
         )

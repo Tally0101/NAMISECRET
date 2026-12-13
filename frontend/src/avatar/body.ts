@@ -19,7 +19,8 @@ export type Vec3 = [number, number, number];
 export type BoneName =
   | "hips" | "spine" | "chest" | "neck"
   | "leftShoulder" | "leftUpperArm" | "leftLowerArm" | "leftHand"
-  | "rightShoulder" | "rightUpperArm" | "rightLowerArm" | "rightHand";
+  | "rightShoulder" | "rightUpperArm" | "rightLowerArm" | "rightHand"
+  | "leftUpperLeg" | "leftLowerLeg" | "rightUpperLeg" | "rightLowerLeg";
 export type BonePose = Partial<Record<BoneName, Vec3>>;
 export interface HeadOffset { pitch: number; yaw: number; roll: number }
 export interface FaceOffset { happy?: number; surprised?: number; relaxed?: number; angry?: number; blush?: number }

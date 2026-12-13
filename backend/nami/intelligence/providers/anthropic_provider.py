@@ -13,7 +13,7 @@ import anthropic
 
 from ...expression.events import classify_text
 from .base import REPLY_SCHEMA, ChatMessage, ChatResult, ProviderError, Usage
-from .parsing import parse_structured_reply
+from .parsing import parse_action, parse_structured_reply
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
@@ -58,10 +58,11 @@ class AnthropicProvider:
         latency = (time.perf_counter() - t0) * 1000
 
         if resp.stop_reason == "refusal":
-            text, expr = "Mm, I'm gonna pass on that one. What else is up?", None
+            text, expr, action = "Mm, I'm gonna pass on that one. What else is up?", None, None
         else:
             raw = next((b.text for b in resp.content if b.type == "text"), "")
             text, expr = parse_structured_reply(raw)
+            action = parse_action(raw)
         u = resp.usage
         return ChatResult(
             text=text,
@@ -74,4 +75,5 @@ class AnthropicProvider:
                 cached_input_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
             ),
             latency_ms=latency,
+            action=action,
         )

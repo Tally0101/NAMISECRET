@@ -13,6 +13,7 @@ export type RtAction =
   | { kind: "assistantDelta"; delta: string }
   | { kind: "assistantDone"; text: string }
   | { kind: "usage"; usage: Record<string, unknown> }
+  | { kind: "toolCall"; callId: string; name: string; args: Record<string, unknown> }
   | { kind: "error"; message: string };
 
 interface ServerEvent {
@@ -74,8 +75,16 @@ export class RealtimeEventTracker {
         break;
       case "response.done": {
         this.responding = false;
-        const resp = evt.response as { usage?: Record<string, unknown> } | undefined;
+        const resp = evt.response as { usage?: Record<string, unknown>; output?: unknown[] } | undefined;
         if (resp?.usage) out.push({ kind: "usage", usage: resp.usage });
+        // Function calls (walk_to / camera / tour) arrive as output items of the finished response.
+        for (const item of resp?.output ?? []) {
+          const it = item as { type?: string; call_id?: string; name?: string; arguments?: string };
+          if (it.type !== "function_call" || !it.call_id || !it.name) continue;
+          let args: Record<string, unknown> = {};
+          try { args = JSON.parse(it.arguments || "{}"); } catch { /* bad JSON: empty args, validated later */ }
+          out.push({ kind: "toolCall", callId: it.call_id, name: it.name, args });
+        }
         break;
       }
       case "error": {

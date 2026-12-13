@@ -24,7 +24,9 @@ _TEXT_MODE = """\
 You are replying in the call's text chat. Keep it casual and short, like
 Discord messages. Return JSON matching the provided schema: `reply` is what you
 say; `emotion`, `intensity` (0-1) and `gesture` describe how your avatar should
-react while saying it. Pick the emotion that matches your reply."""
+react while saying it. Pick the emotion that matches your reply. `action` moves
+your body or webcam (see "Your body and your webcam"); use type "none" when
+you're just talking."""
 
 
 def build_instructions(
@@ -33,6 +35,7 @@ def build_instructions(
     mode: str = "voice",
     mood: str | None = None,
     memories: Sequence[str] = (),
+    situation: str | None = None,
 ) -> str:
     parts = [personality.body]
     if mood:
@@ -42,5 +45,7 @@ def build_instructions(
         parts.append(
             "## Things you remember (may be outdated; confirm before relying on them)\n" + lines
         )
+    if situation:
+        parts.append("## Your room right now (reported by the app; this is what's true)\n" + situation)
     parts.append(_VOICE_MODE if mode == "voice" else _TEXT_MODE)
     return "\n\n".join(parts)

@@ -124,6 +124,24 @@ export class RealtimeCall {
     return ok;
   }
 
+  /** Return a tool result to the model and let it carry on talking. */
+  sendToolResult(callId: string, output: object, respond = true): boolean {
+    const ok = this.send({
+      type: "conversation.item.create",
+      item: { type: "function_call_output", call_id: callId, output: JSON.stringify(output) },
+    });
+    if (ok && respond) this.send({ type: "response.create" });
+    return ok;
+  }
+
+  /** Tell the model something the app observed (no reply requested). */
+  sendSystemNote(text: string): boolean {
+    return this.send({
+      type: "conversation.item.create",
+      item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
+    });
+  }
+
   setMuted(muted: boolean) {
     this.mic?.getAudioTracks().forEach((t) => (t.enabled = !muted));
   }

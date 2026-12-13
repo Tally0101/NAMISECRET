@@ -9,6 +9,7 @@ import random
 import re
 
 from ...expression.events import Emotion, ExpressionEvent, Gesture
+from ...scene import ActionType, Place, SceneAction
 from .base import ChatMessage, ChatResult, Usage
 
 _LINES = [
@@ -31,6 +32,14 @@ class MockProvider:
 
     async def respond(self, instructions: str, messages: list[ChatMessage]) -> ChatResult:
         last = messages[-1].content if messages else ""
+        action = _offline_action(last)
+        if action is not None:
+            text = ("ok ok, come on, I'll show you around!" if action.type is ActionType.tour
+                    else f"brb, heading to the {action.target}" if action.type is ActionType.walk_to
+                    else "one sec, moving the webcam")
+            return ChatResult(text=text, expression=ExpressionEvent(emotion=Emotion.excited, gesture=Gesture.none,
+                              intensity=0.6, source="model"), provider=self.name, model=self.model,
+                              usage=Usage(), latency_ms=5.0, action=action)
         if re.search(r"\b(hi|hey+|hello|yo)\b", last, re.IGNORECASE) and len(messages) <= 1:
             text, emo, ges = _LINES[0]
         else:
@@ -43,3 +52,14 @@ class MockProvider:
             usage=Usage(),
             latency_ms=5.0,
         )
+
+
+def _offline_action(text: str) -> SceneAction | None:
+    """Offline mode can't think, but it can still show the room when asked."""
+    t = text.lower()
+    if re.search(r"\b(show me|tour|look around|show (me )?(your|the) room)\b", t):
+        return SceneAction(type=ActionType.tour)
+    m = re.search(r"\b(go|walk|move)\b.*\b(" + "|".join(p.value for p in Place) + r")\b", t)
+    if m:
+        return SceneAction(type=ActionType.walk_to, target=m.group(2))
+    return None

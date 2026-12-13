@@ -84,6 +84,14 @@ export interface ChatReply {
   cost_usd: number | null;
   session_cost_usd: number | null;
   memories_used?: { id: string; text: string; kind: string }[];
+  /** Validated room/webcam action for the app to perform (null when just talking). */
+  action?: SceneAction | null;
+}
+
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "none"; target: string }
+export interface SceneReport {
+  location?: string; camera?: string; walking?: boolean;
+  event?: { type: SceneAction["type"]; target: string; ok: boolean; detail: string };
 }
 
 export const api = {
@@ -101,6 +109,8 @@ export const api = {
       session_id, model, usage,
     }),
   expression: (text: string) => post<{ expression: ExpressionEvent }>("/api/expression", { text }),
+  scene: (r: SceneReport) => post<unknown>("/api/scene", r),
+  validateAction: (a: SceneAction) => post<{ action: SceneAction | null }>("/api/scene/validate", a),
   ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
   downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
   /** Synthesize speech; returns the encoded audio (wav or mp3). */

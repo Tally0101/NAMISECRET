@@ -8,6 +8,8 @@ config. Verified against the client_secrets API reference (Dec 2026).
 
 from __future__ import annotations
 
+from ..scene import REALTIME_TOOLS
+
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -49,6 +51,9 @@ def build_session_config(*, model: str, voice: str, instructions: str, vad: str)
             },
             "output": {"voice": voice},
         },
+        # Walk around the room / aim the webcam (validated, performed by the app).
+        "tools": REALTIME_TOOLS,
+        "tool_choice": "auto",
     }
 
 

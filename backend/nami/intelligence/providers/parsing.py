@@ -5,6 +5,16 @@ from __future__ import annotations
 import json
 
 from ...expression.events import ExpressionEvent, classify_text, validate_expression
+from ...scene import SceneAction, validate_action
+
+
+def parse_action(raw_text: str) -> SceneAction | None:
+    """The reply's optional room/webcam action, validated (None if absent or invalid)."""
+    try:
+        data = json.loads((raw_text or "").strip())
+    except (ValueError, TypeError):
+        return None
+    return validate_action(data.get("action")) if isinstance(data, dict) else None
 
 
 def parse_structured_reply(raw_text: str) -> tuple[str, ExpressionEvent]:

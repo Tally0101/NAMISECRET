@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from ...expression.events import Emotion, ExpressionEvent, Gesture
+from ...scene import ACTION_SCHEMA, SceneAction
 
 Role = Literal["user", "assistant"]
 
@@ -36,6 +37,7 @@ class ChatResult:
     model: str
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
+    action: SceneAction | None = None
 
 
 class ProviderError(RuntimeError):
@@ -63,7 +65,8 @@ REPLY_SCHEMA: dict = {
         "emotion": {"type": "string", "enum": [e.value for e in Emotion]},
         "intensity": {"type": "number"},
         "gesture": {"type": "string", "enum": [g.value for g in Gesture]},
+        "action": ACTION_SCHEMA,
     },
-    "required": ["reply", "emotion", "intensity", "gesture"],
+    "required": ["reply", "emotion", "intensity", "gesture", "action"],
     "additionalProperties": False,
 }
