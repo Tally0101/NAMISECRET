@@ -272,3 +272,15 @@ strict CSP. Phone chat calls the same chat function as the PC (session `phone-<d
 both sides get a 12-hour recap of the other conversation. Plain HTTP on the LAN; Tailscale for
 encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-signed HTTPS
 (scary certificate warnings on phones), native store apps (see docs/PHONE.md for what they need).
+
+## ADR-025: The sellable Nami is a VRoid export checked by licence + parts list (2026-12-13)
+The paid build may ship one model, `assets/avatars/nami-official.vrm`, and only when
+`nami.avatar_release` passes: the file's VRM licence allows non-author use and commercial use
+(personal profit or corporation, with a licence URL when only licensed people may use her), and a
+committed `nami-official.parts.json`, tied to the export by sha256, says every part is a VRoid
+preset, self-made, CC0, bought with a commercial licence, or commissioned. The VRM can't prove
+where its parts came from, so the parts list is the author's written record. Recommended route:
+the author re-exports "ryoko 2" (or a fresh preset-only Nami) from VRoid Studio with commercial
+settings; commission an artist if a bespoke look is wanted later. Rejected: free VRoid Hub models
+(almost never allow bundling in a sold app, and not unique), and shipping without a parts list.
+The backend serves the official model ahead of the player's own `nami.vrm`. See docs/NAMI_AVATAR.md.

@@ -102,7 +102,8 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
   for holidays (needs the wardrobe), illustrated diary entries, a "set_birthday" chat action.
 
 ## Sprint 4 — Character expression
-- A-1 (P1) Custom Nami VRM (VRoid Studio / commission): Y2K gamer-girl look.
+- A-1 (P1) Custom Nami VRM (VRoid Studio / commission): Y2K gamer-girl look. 🟡 Checker and
+  `nami-official.vrm` loading done; waiting on a commercial-licence VRoid export (docs/NAMI_AVATAR.md).
 - A-2 (P1) Viseme lip sync (MFCC/phoneme), tuned per model.
 - A-3 (P1) Better expression timing: classify per sentence as transcript
   streams; evaluate out-of-band tagging without slowing voice.

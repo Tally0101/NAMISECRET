@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (official Nami avatar)
+- A sellable Nami: put `nami-official.vrm` in assets/avatars and NAMI loads her first.
+  `python -m nami.avatar_release` checks she can ship in the paid build (VRM licence allows
+  commercial use by players, plus a parts list showing every part is a VRoid preset, self-made
+  or properly licensed). VRoid export steps: docs/NAMI_AVATAR.md.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

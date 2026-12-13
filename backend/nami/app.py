@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .avatar_release import OFFICIAL_NAME
 from .companions import CompanionStore, personality_for, register_companions
 from .config import REPO_ROOT, Settings, load_settings
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
@@ -1032,8 +1033,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         files = sorted(p.name for p in avatars_dir.glob("*.vrm")) if avatars_dir.is_dir() else []
         # whole-model outfits for the wardrobe: assets/avatars/outfits/*.vrm
         outfits = sorted(p.name for p in (avatars_dir / "outfits").glob("*.vrm")) if avatars_dir.is_dir() else []
-        return {"avatars": files, "default": "nami.vrm" if "nami.vrm" in files else
-                (files[0] if files else None), "outfits": outfits}
+        # The official, sellable Nami wins over the player's own nami.vrm (docs/NAMI_AVATAR.md).
+        default = next((n for n in (OFFICIAL_NAME, "nami.vrm") if n in files), files[0] if files else None)
+        return {"avatars": files, "default": default, "outfits": outfits}
 
     # -- room decorating layouts (data/decor.json) -----------------------------
     decor_store = DecorStore(settings.data_dir / "decor.json")

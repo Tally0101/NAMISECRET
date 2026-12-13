@@ -9,6 +9,7 @@ copied. Rooms and props use original, look-alike-free art.
 | Asset | Source | Licence | Where |
 |---|---|---|---|
 | Nami avatar "ryoko 2" (VRM 1.0, VRoid) | The user's own model | VRM meta: only the author may use it, personal non-profit use, credit required, no redistribution, no modification | `assets/avatars/nami.vrm`, git-ignored, kept out of the tarball |
+| Official Nami (`nami-official.vrm`, planned) | Re-export from VRoid Studio by the user, commercial settings | Must pass `nami.avatar_release` (VRM licence + parts list), see docs/NAMI_AVATAR.md | `assets/avatars/`, git-ignored; parts list committed |
 | Mouth pack (teeth, tongue) | Made for Nami, provided by the user | The user's own asset | `frontend/public/models/nami_mouth.glb` |
 | Gestures and idle moves | Written in code (`frontend/src/avatar/body.ts`), arm poses solved with IK against the avatar's arm lengths | Ours | — |
 | Room, props, neon signs | Procedural three.js geometry | Ours | `frontend/src/avatar/room.ts` |
