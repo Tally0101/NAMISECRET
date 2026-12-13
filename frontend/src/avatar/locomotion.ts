@@ -84,8 +84,28 @@ export class Walker {
   walkTo(to: Place, faceYaw = 0): Promise<boolean> {
     this.done?.(false);
     if (!this.spots[to]) return Promise.resolve(false);
-    this.path = route(this.place, to, this.spots);
+    if (this.exit) {
+      // standing next to a seat, not on a spot: back out the way she came, through the center
+      const b = this.spots[to]!;
+      this.path = [...this.exit, ...(to === "center" ? [] : [this.spots.center.pos]), ...b.via, b.pos];
+      this.exit = null;
+    } else this.path = route(this.place, to, this.spots);
     this.target = to;
+    this.finalYaw = faceYaw;
+    return new Promise((res) => { this.done = res; });
+  }
+
+  /** Way back to the room's center from where she is now (set after sitting somewhere). */
+  private exit: [number, number][] | null = null;
+
+  /** Walk through the center and then these points (e.g. to stand in front of a seat). */
+  walkPoints(points: [number, number][], faceYaw: number, place: Place, exit: [number, number][]): Promise<boolean> {
+    this.done?.(false);
+    const back = this.exit ?? [...(this.spots[this.place]?.via ?? [])].reverse();
+    const hub: [number, number][] = this.place === "center" && !this.exit ? [] : [this.spots.center.pos];
+    this.path = [...back, ...hub, ...points];
+    this.exit = [...exit].reverse();
+    this.target = place;
     this.finalYaw = faceYaw;
     return new Promise((res) => { this.done = res; });
   }
@@ -95,6 +115,7 @@ export class Walker {
     this.done?.(false);
     this.done = null;
     this.path = [];
+    this.exit = null;
     this.finalYaw = null;
     this.place = this.target = to;
     const spot = this.spots[to] ?? this.spots.center;

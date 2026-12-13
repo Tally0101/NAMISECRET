@@ -2,6 +2,7 @@
  * VRM avatar via @pixiv/three-vrm (MIT). Supports VRM 0.x and 1.0; three-vrm
  * maps VRM 0.x preset names (joy, a, ...) to VRM 1.0 names (happy, aa, ...).
  */
+import { DEFAULT_LEGS, type Legs } from "./sitting";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
@@ -104,6 +105,23 @@ export class VrmAvatar implements AvatarRig {
     this.basePos = this.root.position.clone();
     this.available = new Set(Object.keys(vrm.expressionManager?.expressionMap ?? {}));
     if (vrm.lookAt) vrm.lookAt.target = this.lookTarget;
+  }
+
+  private legCache: Legs | null = null;
+  /** Hip-joint height, thigh and shin lengths of this model, measured once (rest pose, root at origin). */
+  legs(): Legs {
+    if (this.legCache) return this.legCache;
+    const h = this.vrm.humanoid;
+    const up = h.getRawBoneNode("leftUpperLeg"), lo = h.getRawBoneNode("leftLowerLeg"), ft = h.getRawBoneNode("leftFoot");
+    if (!up || !lo || !ft) return (this.legCache = DEFAULT_LEGS);
+    this.root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+    const a = up.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+    const b = lo.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+    const c = ft.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+    const legs = { joint: a.y, thigh: a.distanceTo(b), shin: b.distanceTo(c) + Math.max(0.03, c.y) };
+    const ok = legs.joint > 0.4 && legs.joint < 1.3 && legs.thigh > 0.2 && legs.shin > 0.2;
+    return (this.legCache = ok ? legs : DEFAULT_LEGS);
   }
 
   focusPoint(target: THREE.Vector3) {

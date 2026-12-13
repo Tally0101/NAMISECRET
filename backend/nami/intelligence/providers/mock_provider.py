@@ -34,7 +34,9 @@ class MockProvider:
         last = messages[-1].content if messages else ""
         action = _offline_action(last)
         if action is not None:
-            text = ("gimme the controller, let's see what we've got" if action.target == "console"
+            text = (f"ahh yes, sitting down on the {action.target}" if action.type is ActionType.sit
+                    else "ok, getting up" if action.type is ActionType.stand
+                    else "gimme the controller, let's see what we've got" if action.target == "console"
                     else "ooh yes, Neon Rally, you're going DOWN" if action.type is ActionType.play
                     else "ok ok, come on, I'll show you around!" if action.type is ActionType.tour
                     else f"brb, heading to the {action.target}" if action.type is ActionType.walk_to
@@ -65,6 +67,12 @@ def _offline_action(text: str) -> SceneAction | None:
         return SceneAction(type=ActionType.play, target="rally")
     if re.search(r"\b(show me|tour|look around|show (me )?(your|the) room)\b", t):
         return SceneAction(type=ActionType.tour)
+    m = re.search(r"\b(sit|seat|chill)\b.*\b(bed|chair|couch|sofa|desk)\b", t)
+    if m:
+        seat = {"sofa": "couch", "desk": "chair"}.get(m.group(2), m.group(2))
+        return SceneAction(type=ActionType.sit, target=seat)
+    if re.search(r"\b(stand up|get up)\b", t):
+        return SceneAction(type=ActionType.stand)
     m = re.search(r"\b(go|walk|move)\b.*\b(" + "|".join(p.value for p in Place) + r")\b", t)
     if m:
         return SceneAction(type=ActionType.walk_to, target=m.group(2))

@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import type { Room, RoomQuality } from "./room";
 import { NEON_SPOTS, type RoomSpots } from "./locomotion";
+import { NEON_SEATS, type RoomSeats } from "./sitting";
 
 export interface RoomLayout {
   /** Uniform scale applied to the model (FBX from Unity is often in cm). */
@@ -31,6 +32,8 @@ export interface RoomLayout {
   sky: boolean;
   /** Where she can walk in this room (Nami's room frame). Without it she stays on her mark. */
   spots?: RoomSpots;
+  /** Where she can sit (Nami's room frame). */
+  seats?: RoomSeats;
 }
 
 export const ROOM_LAYOUTS: Record<string, RoomLayout> = {
@@ -50,6 +53,12 @@ export const ROOM_LAYOUTS: Record<string, RoomLayout> = {
       window: { pos: [-0.55, -1.05], via: [[-0.2, -0.5]], look: [-1.0, 1.3, -1.6] },
       couch: { pos: [-1.4, 1.05], via: [[-0.6, 0.9]], look: [-1.5, 0.5, 2.0] },
     },
+    // Heights from the same raycast map: bed top ~0.5 with its right edge at x -1.15; the
+    // couch seat ~0.35 between its front lip (z 1.5) and the back cushions.
+    seats: {
+      bed: { place: "bed", via: [[-0.35, -0.2]], stand: [-0.92, -0.3], hips: [-1.4, -0.3], yaw: Math.PI / 2, height: 0.5 },
+      couch: { place: "couch", via: [[-0.6, 0.9]], stand: [-1.4, 1.22], hips: [-1.4, 1.76], yaw: Math.PI, height: 0.36 },
+    },
   },
 };
 
@@ -57,6 +66,12 @@ export const ROOM_LAYOUTS: Record<string, RoomLayout> = {
 export function roomSpots(name: string, builtin: string): RoomSpots {
   if (name === builtin) return NEON_SPOTS;
   return ROOM_LAYOUTS[name]?.spots ?? { center: { pos: [0, 0.05], via: [], look: [0, 1.4, 2] } };
+}
+
+/** A room's seats: the neon bedroom's, a custom room's, or none. */
+export function roomSeats(name: string, builtin: string): RoomSeats {
+  if (name === builtin) return NEON_SEATS;
+  return ROOM_LAYOUTS[name]?.seats ?? {};
 }
 
 /** Friendly names of places, for what she's told. */

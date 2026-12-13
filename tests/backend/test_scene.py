@@ -80,7 +80,7 @@ def test_offline_mode_can_still_give_a_tour(client):
 def test_voice_call_gets_room_tools(client, minter):
     client.post("/api/realtime/session", json={})
     session = minter.calls[0]["session"]
-    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour", "play_game"}
+    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour", "play_game", "sit", "stand_up"}
     assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "bed"}).json()["action"]["target"] == "bed"
     assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "roof"}).json()["action"] is None
 
@@ -135,3 +135,29 @@ def test_describe_lists_room_places():
     s.report(SceneReport(places=[Place.center, Place.bed, Place.couch]))
     d = s.describe()
     assert "bed (the big bed)" in d and "couch (the couch and cushions)" in d and "desk" not in d
+
+
+def test_sitting_is_validated_room_checked_and_described():
+    from nami.scene import ActionType, Seat, SceneReport, SceneStatus, validate_action
+
+    assert validate_action({"type": "sit", "target": "chair"}).type is ActionType.sit
+    assert validate_action({"type": "sit", "target": "tv"}) is None
+    assert validate_action({"type": "stand", "target": "bed"}).target == "none"
+    s = SceneStatus(clock=lambda: 0)
+    s.report(SceneReport(room="lonely-starlight", places=["center", "bed", "couch"], seats=["bed", "couch"]))
+    assert not s.allows(validate_action({"type": "sit", "target": "chair"}))
+    assert s.allows(validate_action({"type": "sit", "target": "couch"}))
+    assert not s.allows(validate_action({"type": "stand"}))  # not sitting
+    assert "couch (the couch and cushions)" in s.describe()
+    s.report(SceneReport(sitting=Seat.bed))
+    assert "You are sitting on the big bed." in s.describe() and s.allows(validate_action({"type": "stand"}))
+    s.report(SceneReport(standing=True))
+    assert s.sitting is None
+
+
+def test_offline_mode_understands_sit_requests():
+    from nami.intelligence.providers.mock_provider import _offline_action
+
+    assert _offline_action("sit on your bed").target == "bed"
+    assert _offline_action("go sit at your desk").target == "chair"
+    assert _offline_action("stand up please").type.value == "stand"

@@ -178,7 +178,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const raw: SceneAction = name === "walk_to" ? { type: "walk_to", target: String(args.place ?? "") }
       : name === "camera" ? { type: "camera", target: String(args.target ?? "") }
       : name === "tour" ? { type: "tour", target: "none" }
-      : name === "play_game" ? { type: "play", target: String(args.game ?? "") } : { type: "none", target: "none" };
+      : name === "play_game" ? { type: "play", target: String(args.game ?? "") }
+      : name === "sit" ? { type: "sit", target: String(args.seat ?? "") }
+      : name === "stand_up" ? { type: "stand", target: "none" } : { type: "none", target: "none" };
     const { action } = await api.validateAction(raw).catch(() => ({ action: null }));
     if (!action) { call?.sendToolResult(callId, { ok: false, detail: `can't ${name} ${JSON.stringify(args)}` }); return; }
     if (action.type === "tour") {

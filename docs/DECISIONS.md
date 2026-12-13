@@ -151,3 +151,10 @@ A test fails if personal markers appear in tracked core files.
   while she talks, because her own voice can leak into the mic.
 - json_schema output together with images isn't documented for NVIDIA, so the policy asks
   for it and drops it after one refusal; answers are validated either way.
+
+## ADR-015: Sitting is procedural, per room (2026-12-13)
+- No animation files (none we may ship): sitting.ts computes the seated pose from the VRM's
+  measured hip height, thigh and shin, so any model's feet land on the floor and hips on the seat.
+- Seats are data per room (stand point, hip point, facing, height, optional swivel object),
+  measured from the room geometry (raycast map for Lonely Starlight). Same validation path as
+  walking: the room reports seats, the backend allows only those, the app reports the result.

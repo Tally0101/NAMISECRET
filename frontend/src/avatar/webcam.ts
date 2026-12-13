@@ -44,6 +44,8 @@ export class Webcam {
   constructor(private camera: THREE.PerspectiveCamera) {}
 
   setShot(shot: Shot) { this.shot = shot; }
+  /** When she's seated facing somewhere other than the webcam side, face/full-body shots come round to her front. */
+  facingYaw: number | null = null;
 
   /** head: her head (world); body: her feet position (world, y=0). */
   update(dt: number, head: THREE.Vector3, body: THREE.Vector3) {
@@ -52,14 +54,17 @@ export class Webcam {
       case "face": {
         const f = head.clone(); f.y -= 0.12;
         this.targetLook.copy(f);
-        this.targetPos.set(f.x, f.y + 0.08, f.z + this.faceDistance);
+        const y = this.facingYaw ?? 0;
+        this.targetPos.set(f.x + Math.sin(y) * this.faceDistance, f.y + 0.08, f.z + Math.cos(y) * this.faceDistance);
         break;
       }
-      case "full_body":
+      case "full_body": {
+        const y = this.facingYaw ?? 0;
         this.targetLook.set(body.x, 0.85, body.z);
-        this.targetPos.set(body.x, 1.25, body.z + 2.6);
+        this.targetPos.set(body.x + Math.sin(y) * 2.6, 1.25, body.z + Math.cos(y) * 2.6);
         fov = 40;
         break;
+      }
       case "follow":
         this.targetLook.set(body.x, 1.1, body.z);
         this.targetPos.set(body.x * 0.7, 1.5, Math.max(body.z + 2.0, 1.3));

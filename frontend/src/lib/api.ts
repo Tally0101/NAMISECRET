@@ -97,9 +97,10 @@ export interface ChatReply {
   refused_action?: SceneAction | null;
 }
 
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "none"; target: string }
 export interface SceneReport {
   location?: string; camera?: string; walking?: boolean; playing?: string; room?: string; places?: string[];
+  seats?: string[]; sitting?: string; standing?: boolean;
   event?: { type: SceneAction["type"]; target: string; ok: boolean; detail: string };
 }
 

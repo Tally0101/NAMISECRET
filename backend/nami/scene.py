@@ -26,6 +26,12 @@ class Place(str, Enum):
     couch = "couch"        # couch / floor cushions (only in rooms that have one, e.g. Lonely Starlight)
 
 
+class Seat(str, Enum):
+    bed = "bed"            # sit on the edge of the bed
+    chair = "chair"        # the gaming chair at the desk (swivels round to face Tally)
+    couch = "couch"        # couch / cushions (Lonely Starlight)
+
+
 class Shot(str, Enum):
     face = "face"            # close, like a video call (default)
     full_body = "full_body"  # her whole body
@@ -49,6 +55,8 @@ class ActionType(str, Enum):
     camera = "camera"      # target: a Shot or a Place (point the webcam at it)
     tour = "tour"          # target: none; walks around showing each spot
     play = "play"          # target: a Game; opens it with Tally as player 1, you as player 2
+    sit = "sit"            # target: a Seat; walks there and sits down
+    stand = "stand"        # target: none; stands up from wherever she's sitting
 
 
 PLACE_LABELS = {
@@ -64,7 +72,10 @@ ROOM_LABELS = {"neon": "your neon bedroom", "lonely-starlight": "Lonely Starligh
 # what a place is called in a given room, when it isn't the neon bedroom's thing
 ROOM_PLACE_LABELS = {"lonely-starlight": {Place.window: "the hex-light window", Place.bed: "the big bed",
                                           Place.couch: "the couch and cushions"}}
-TARGETS = [p.value for p in Place] + [s.value for s in Shot] + [g.value for g in Game] + ["none"]
+SEAT_LABELS = {Seat.bed: "your bed", Seat.chair: "your gaming chair", Seat.couch: "the couch"}
+ROOM_SEAT_LABELS = {"lonely-starlight": {Seat.bed: "the big bed", Seat.couch: "the couch and cushions"}}
+TARGETS = list(dict.fromkeys([p.value for p in Place] + [s.value for s in Shot] + [g.value for g in Game]
+                             + [s.value for s in Seat] + ["none"]))
 
 
 class SceneAction(BaseModel):
@@ -91,6 +102,10 @@ def validate_action(raw: object) -> SceneAction | None:
         return SceneAction(type=t, target="none")
     if t is ActionType.play and target in {g.value for g in Game}:
         return SceneAction(type=t, target=target)
+    if t is ActionType.sit and target in {s.value for s in Seat}:
+        return SceneAction(type=t, target=target)
+    if t is ActionType.stand:
+        return SceneAction(type=t, target="none")
     return None
 
 
@@ -118,6 +133,13 @@ REALTIME_TOOLS: list[dict] = [
      "description": "Start a game. rally: Neon Rally, Tally vs you. console: the emulator game Tally set up (like FF7); you play it while Tally watches. Only say it started after the result says ok.",
      "parameters": {"type": "object", "properties": {"game": {"type": "string", "enum": [g.value for g in Game]}},
                     "required": ["game"]}},
+    {"type": "function", "name": "sit",
+     "description": "Walk to a seat in your room and sit down (bed, your gaming chair, or the couch if the room has one). Only say you're sitting after the result says ok.",
+     "parameters": {"type": "object", "properties": {"seat": {"type": "string", "enum": [s.value for s in Seat]}},
+                    "required": ["seat"]}},
+    {"type": "function", "name": "stand_up",
+     "description": "Stand up from where you're sitting.",
+     "parameters": {"type": "object", "properties": {}}},
     {"type": "function", "name": "tour",
      "description": "Walk around the room showing each spot on your webcam, then come back.",
      "parameters": {"type": "object", "properties": {}}},
@@ -139,6 +161,9 @@ class SceneReport(BaseModel):
     playing: str | None = Field(default=None, max_length=80)
     room: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9_. -]*$")
     places: list[Place] | None = Field(default=None, max_length=12)  # where she can walk in this room
+    seats: list[Seat] | None = Field(default=None, max_length=6)     # where she can sit in this room
+    sitting: Seat | None = None   # where she's sitting now
+    standing: bool | None = None  # true: she stood up (clears `sitting`)
     event: SceneEvent | None = None
 
 
@@ -152,6 +177,8 @@ class SceneStatus:
         self.playing = ""
         self.room = "neon"
         self.places: list[Place] | None = None   # None: the app hasn't said (allow everything)
+        self.seats: list[Seat] | None = None
+        self.sitting: Seat | None = None
         self.events: deque[tuple[float, SceneEvent]] = deque(maxlen=4)
         self._clock = clock
 
@@ -168,6 +195,12 @@ class SceneStatus:
             self.room = r.room
         if r.places is not None:
             self.places = list(dict.fromkeys(r.places))
+        if r.seats is not None:
+            self.seats = list(dict.fromkeys(r.seats))
+        if r.standing:
+            self.sitting = None
+        if r.sitting is not None:
+            self.sitting = r.sitting
         if r.event is not None:
             self.events.append((self._clock(), r.event))
 
@@ -175,13 +208,22 @@ class SceneStatus:
         return {"location": self.location.value, "camera": self.camera, "walking": self.walking,
                 "playing": self.playing, "room": self.room,
                 "places": [p.value for p in self.places] if self.places is not None else None,
+                "seats": [x.value for x in self.seats] if self.seats is not None else None,
+                "sitting": self.sitting.value if self.sitting else None,
                 "events": [e.model_dump() | {"at": t} for t, e in self.events]}
 
     def place_label(self, p: Place) -> str:
         return ROOM_PLACE_LABELS.get(self.room, {}).get(p) or PLACE_LABELS[p]
 
+    def seat_label(self, s: Seat) -> str:
+        return ROOM_SEAT_LABELS.get(self.room, {}).get(s) or SEAT_LABELS[s]
+
     def allows(self, action) -> bool:
         """Can this room do it? (None places = not reported yet: let the app decide.)"""
+        if action is not None and action.type is ActionType.sit and self.seats is not None:
+            return Seat(action.target) in self.seats
+        if action is not None and action.type is ActionType.stand:
+            return self.sitting is not None
         if action is None or self.places is None:
             return True
         if action.type is ActionType.walk_to:
@@ -209,8 +251,16 @@ class SceneStatus:
                 lines.append(f"You're in {room}. You can't walk around in this room yet, so stay where "
                              "you are and don't say you're going anywhere; the webcam can still do face, "
                              "full body, room and follow.")
-        lines += [f"You are standing at {self.place_label(self.location)}." +
-                 (" You are walking right now." if self.walking else ""),
+        if self.seats is not None:
+            if self.seats:
+                lines.append("Seats here: " + ", ".join(f"{x.value} ({self.seat_label(x)})" for x in self.seats)
+                             + ". Use the sit action to sit down and stand to get up; only say you're "
+                             "sitting once it's done.")
+            else:
+                lines.append("There's nowhere you can sit in this room yet.")
+        where = (f"You are sitting on {self.seat_label(self.sitting)}." if self.sitting
+                 else f"You are standing at {self.place_label(self.location)}.")
+        lines += [where + (" You are walking right now." if self.walking else ""),
                  f"Your webcam is {cam}."]
         if self.playing:
             lines.append(f"You are playing a game with Tally right now: {self.playing}. "

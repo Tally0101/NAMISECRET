@@ -14,7 +14,8 @@ import type { IdleClip } from "./body";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
-import { loadCustomRoom, roomSpots } from "./customRoom";
+import { loadCustomRoom, roomSeats, roomSpots } from "./customRoom";
+import { mergeSit, NEON_SEATS, SEAT_NAMES, seatedAngles, seatsOf, Sitter, DEFAULT_LEGS, type RoomSeats, type SeatName } from "./sitting";
 import { buildRoom, contactShadowTexture, type Room, type RoomQuality } from "./room";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -37,9 +38,12 @@ import { mergeWalk, PLACES, placesOf, Walker, walkPose, yawToward, type Place } 
 import { SHOTS, Webcam, type Shot } from "./webcam";
 
 /** A validated room action (see backend/nami/scene.py). */
-export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "none"; target: string }
+export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "none"; target: string }
 export interface SceneResult { ok: boolean; detail: string }
-export interface SceneUpdate { location?: Place; camera?: Shot; walking?: boolean; room?: string; places?: Place[] }
+export interface SceneUpdate {
+  location?: Place; camera?: Shot; walking?: boolean; room?: string; places?: Place[];
+  seats?: SeatName[]; sitting?: SeatName; standing?: boolean;
+}
 
 export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean }
 
@@ -59,6 +63,9 @@ export class Stage {
   /** Moves and turns Nami around the room (the avatar's own root stays local). */
   private mover = new THREE.Group();
   readonly walker = new Walker();
+  readonly sitter = new Sitter();
+  private seats: RoomSeats = NEON_SEATS;
+  private swivelFrom = 0;
   readonly webcam: Webcam;
   private feet = new THREE.Vector3();
   private actionToken = 0;
@@ -164,6 +171,7 @@ export class Stage {
 
   /** Walk to a spot, then face the webcam. Resolves false if another action interrupts. */
   async walkTo(place: Place, follow = true): Promise<boolean> {
+    if (this.sitter.active && !await this.standUp()) return false;
     if (this.walker.place === place && !this.walker.busy) return true;
     const prevShot = this.webcam.shot;
     if (follow) this.setShot("follow");
@@ -171,6 +179,33 @@ export class Stage {
     const ok = await this.walker.walkTo(place, 0);
     if (ok) this.onScene({ location: place, walking: false });
     if (ok && follow && prevShot !== "follow" && prevShot !== "face") this.setShot(prevShot);
+    return ok;
+  }
+
+  /** Walk to a seat and sit down. Resolves true once she's seated. */
+  async sit(name: SeatName): Promise<boolean> {
+    const seat = this.seats[name];
+    if (!seat) return false;
+    if (this.sitter.name === name && this.sitter.seated) return true;
+    if (this.sitter.active && !await this.standUp()) return false;
+    const prevShot = this.webcam.shot;
+    this.setShot("follow");
+    this.onScene({ walking: true });
+    if (!await this.walker.walkPoints([...seat.via, seat.stand], seat.yaw, seat.place, seat.via)) return false;
+    this.onScene({ location: seat.place, walking: false });
+    const chair = seat.swivel ? this.room.group.getObjectByName(seat.swivel.name) : null;
+    this.swivelFrom = chair?.rotation.y ?? 0;
+    if (!await this.sitter.sitDown(name, seat)) return false;
+    this.setShot(prevShot === "follow" ? "full_body" : prevShot);
+    this.onScene({ sitting: name });
+    return true;
+  }
+
+  /** Stand up from the seat she's on (no-op when standing). */
+  async standUp(): Promise<boolean> {
+    if (!this.sitter.active) return true;
+    const ok = await this.sitter.standUp();
+    if (ok) this.onScene({ standing: true });
     return ok;
   }
 
@@ -197,6 +232,17 @@ export class Stage {
       return { ok: false, detail: here.length > 1
         ? `there's no ${t} to go to in this room; places here: ${here.join(", ")}`
         : "can't walk around in this room yet; face, full body, room and follow shots work" };
+    if (action.type === "sit") {
+      const here = seatsOf(this.seats);
+      if (!(SEAT_NAMES as string[]).includes(t) || !this.seats[t as SeatName])
+        return { ok: false, detail: here.length ? `there's no ${t} to sit on here; seats here: ${here.join(", ")}` : "there's nowhere to sit in this room yet" };
+      const ok = await this.sit(t as SeatName);
+      return ok ? { ok: true, detail: `sitting on the ${t}` } : { ok: false, detail: "interrupted before sitting down" };
+    }
+    if (action.type === "stand") {
+      if (!this.sitter.active) return { ok: true, detail: "already standing" };
+      return await this.standUp() ? { ok: true, detail: "stood up" } : { ok: false, detail: "interrupted" };
+    }
     if (action.type === "camera") {
       if (!(SHOTS as string[]).includes(t)) return { ok: false, detail: `unknown camera target ${t}` };
       this.setShot(t as Shot);
@@ -253,6 +299,9 @@ export class Stage {
       idle: (name: IdleClip) => this.director.body.playIdle(name),
       perform: (a: SceneAction) => this.perform(a),
       walker: this.walker,
+      sitter: this.sitter,
+      sit: (n: SeatName) => this.sit(n),
+      standUp: () => this.standUp(),
       webcam: this.webcam,
       room: this.room,
       THREE,
@@ -278,6 +327,19 @@ export class Stage {
     const walk = walkPose(w.phase, Math.min(w.speed / 0.5, 1));
     pose.bones = mergeWalk(pose.bones, walk.bones);
     pose.bounce += walk.bob;
+    const sit = this.sitter.update(dt);
+    if (sit) { w.x = sit.x; w.z = sit.z; }
+    // seated facing away from the webcam side (e.g. the Lonely Starlight couch): shots come round to her front
+    const sy = this.sitter.seat?.yaw ?? 0;
+    this.webcam.facingYaw = this.sitter.seated && Math.abs(Math.atan2(Math.sin(sy), Math.cos(sy))) > 0.6 ? sy : null;
+    if (this.sitter.w > 0 && this.sitter.seat) {
+      const a = seatedAngles(this.avatar.legs?.() ?? DEFAULT_LEGS, this.sitter.seat.height);
+      pose.bones = mergeSit(pose.bones, this.sitter.w, a);
+      pose.bounce += a.drop * this.sitter.w;
+      const sw = this.sitter.seat.swivel;
+      const chair = sw && this.sitter.state === "sitting_down" ? this.room.group.getObjectByName(sw.name) : null;
+      if (chair && sw) chair.rotation.y = this.swivelFrom + (sw.yaw - this.swivelFrom) * Math.min(1, this.sitter.w * 1.6);
+    }
     this.mover.position.set(w.x, 0, w.z);
     this.mover.rotation.y = w.yaw;
     this.avatar.apply(pose, this.camera);
@@ -329,7 +391,8 @@ export class Stage {
 
   /** Tell the backend which room this is and where she can walk (so she only offers real moves). */
   reportRoom() {
-    this.onScene({ room: this.roomName, places: placesOf(this.walker.spots), location: this.walker.place });
+    this.onScene({ room: this.roomName, places: placesOf(this.walker.spots), seats: seatsOf(this.seats),
+      location: this.walker.place, ...(this.sitter.seated && this.sitter.name ? { sitting: this.sitter.name } : { standing: true }) });
   }
 
   /** Show the built-in neon bedroom or an extra room from assets/rooms. */
@@ -351,9 +414,12 @@ export class Stage {
     this.roomName = name;
     // new room, new walk map: she starts on its center mark
     const spots = roomSpots(name, BUILTIN_ROOM);
+    this.sitter.reset();
+    this.seats = roomSeats(name, BUILTIN_ROOM);
     this.walker.setSpots(spots);
     this.webcam.spots = spots;
-    this.onScene({ location: "center", walking: false, room: name, places: placesOf(spots) });
+    this.onScene({ location: "center", walking: false, room: name, places: placesOf(spots),
+      seats: seatsOf(this.seats), standing: true });
     if ((PLACES as string[]).includes(this.webcam.shot)) this.setShot("face");
     this.scene.add(next.group);
     this.applyQuality();

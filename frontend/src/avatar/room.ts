@@ -690,6 +690,7 @@ export function buildRoom(quality: RoomQuality = "high"): Room {
   backrest.position.set(0, 0.52, 0.25);
   backrest.rotation.x = -0.12;
   chair.add(backrest);
+  chair.name = "gamerChair"; // swivels round when she sits (stage.ts / sitting.ts)
   add(chair, -1.55, 0, -0.42, 0.55);
   contact(0.75, 0.75, -1.55, -0.42, 0.5);
 

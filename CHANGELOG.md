@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added (sitting)
+- Nami can sit down and stand up: "sit on the bed", "sit in your chair" (text chat `sit`/`stand`
+  actions, voice `sit`/`stand_up` tools). Neon bedroom: the gaming chair (it swivels round to
+  face the webcam) and the foot of the bed. Lonely Starlight: the edge of the big bed and the
+  couch. She walks there, turns, lowers onto the seat and puts her hands on her lap; her
+  leg angles come from her own model's leg lengths so her feet reach the floor. The room
+  reports its seats, the backend refuses seats the room doesn't have, and she's told she's
+  sitting only once it's done. Walking anywhere stands her up first.
+
 ### Fixed (room visuals, Play panel)
 - The white glow that swallowed Nami near the CRT (High quality): glow sprites behind her were
   added on top of her see-through VRoid clothes, and the CRT's point light sat where she

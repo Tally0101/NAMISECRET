@@ -10,6 +10,8 @@ export interface AvatarRig {
   apply(pose: AvatarPose, camera: THREE.Camera): void;
   update(dt: number): void;
   dispose(): void;
+  /** Leg geometry at rest (for sitting so her feet reach the floor). */
+  legs?(): import("./sitting").Legs;
 }
 
 let toonGradient: THREE.DataTexture | null = null;
