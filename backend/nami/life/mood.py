@@ -53,6 +53,7 @@ EVENT_NUDGES: dict[str, dict[str, float]] = {
     "game_together": {"happiness": 0.05, "affection": 0.04},             # finishing any game together
     "welcome_back": {"happiness": 0.12, "affection": 0.06, "energy": 0.05, "frustration": -0.12},
     "woken_up": {"energy": 0.08, "happiness": 0.04},                     # grumbles cutely, then happy
+    "story": {"excitement": 0.06, "happiness": 0.05},                  # something new in her life
     "birthday": {"happiness": 0.12, "excitement": 0.12, "affection": 0.06},
 }
 

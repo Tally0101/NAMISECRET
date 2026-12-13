@@ -419,3 +419,11 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
   position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); width: 240px; font-size: 12px;
   padding: 6px 10px; border-radius: 10px; background: rgba(10,6,24,.85); border: 1px solid var(--edge); text-align: center;
 }
+/* ---- story events: Nami's news ---- */
+.round-btn { position: relative; }
+.round-btn .news-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%;
+  background: #ff6fb5; box-shadow: 0 0 6px #ff6fb5; }
+.life-news { margin: 0.35rem 0; }
+.life-news.new { color: #ffd1ec; }
+.life-news.new::after { content: " new"; font-size: 0.7rem; color: #ff6fb5; }
+.life .pill-btn.small { margin: 0.15rem 0.2rem 0 0; }
