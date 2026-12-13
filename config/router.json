@@ -1,5 +1,5 @@
 {
-  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override.",
+  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override. NVIDIA (text chat only): set NAMI_CHAT_PROVIDER=nvidia; model checked on build.nvidia.com 2026-12-13.",
   "routes": {
     "chat": {
       "provider": "openai",
@@ -28,7 +28,8 @@
       "gpt-6.3-astra",
       "gpt-6.2-astra",
       "gpt-6-luna",
-      "claude-opus-5-5"
+      "claude-opus-5-5",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b"
     ],
     "voice": [
       "gpt-realtime-2.1-mini",

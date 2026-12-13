@@ -19,7 +19,7 @@ verified and what isn't.
   simulated character state, errors).
 - Voice calls via OpenAI Realtime (speech-to-speech over WebRTC) with
   server-side turn detection and barge-in. The API key never leaves the backend.
-- Text chat via Claude (default), OpenAI, or an offline mode, with Windows
+- Text chat via OpenAI, Claude, NVIDIA, or an offline mode, with Windows
   text-to-speech so Nami still talks.
 - Placeholder 3D Nami (built in code) or any VRM model; blinking, breathing,
   eye contact, listening/thinking/speaking body language, emotion → face,
@@ -50,6 +50,7 @@ project folder does the same thing.
 Keys (`.env`):
 - `OPENAI_API_KEY` — needed for voice calls.
 - `ANTHROPIC_API_KEY` — Claude for text chat (optional; or run `ant auth login`).
+- `NVIDIA_API_KEY` — NVIDIA (build.nvidia.com) for text chat; set `NAMI_CHAT_PROVIDER=nvidia`. See docs/MODELS.md.
 - No keys → offline mode: the app runs, Nami gives canned replies.
 
 Avatar: put a `.vrm` file at `assets/avatars/nami.vrm`, or run

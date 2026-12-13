@@ -84,3 +84,55 @@ def test_openai_auth_error_maps_to_provider_error():
     with pytest.raises(ProviderError) as ei:
         asyncio.run(p.respond("i", MSGS))
     assert "rejected" in str(ei.value) and not ei.value.retryable
+
+
+# --- NVIDIA (build.nvidia.com, OpenAI-compatible Chat Completions) ---
+
+from nami.config import load_settings  # noqa: E402
+from nami.intelligence.providers import make_provider  # noqa: E402
+from nami.intelligence.providers.nvidia_provider import NVIDIA_BASE_URL, NvidiaProvider, clean_reply  # noqa: E402
+
+
+def _nv_client(resp=None, exc=None):
+    fake = FakeOpenAIResponses(resp, exc)
+    return fake, NS(chat=NS(completions=fake))
+
+
+def test_nvidia_structured_reply_and_request_shape():
+    content = '<think>hmm</think>```json\n{"reply":"gg ez","emotion":"smug","intensity":0.6,"gesture":"smirk"}\n```'
+    resp = NS(model="nvidia/x", choices=[NS(message=NS(content=content))],
+              usage=NS(prompt_tokens=50, completion_tokens=8))
+    fake, client = _nv_client(resp)
+    p = NvidiaProvider("nvapi-test", "nvidia/x", client=client)
+    r = asyncio.run(p.respond("You are Nami. Your user goes by Tally.", MSGS))
+    assert r.text == "gg ez" and r.provider == "nvidia" and r.usage.output_tokens == 8
+    assert r.expression.emotion == "smug"
+    sent = fake.kwargs
+    assert sent["messages"][0] == {"role": "system", "content": "You are Nami. Your user goes by Tally."}
+    assert sent["messages"][1]["content"] == MSGS[0].content
+    assert sent["response_format"]["type"] == "json_schema"
+    assert sent["extra_body"] == {"reasoning_effort": "none"}
+
+
+def test_nvidia_errors_map_to_provider_error():
+    req = httpx.Request("POST", NVIDIA_BASE_URL + "/chat/completions")
+    exc = openai.APIStatusError("no credits", response=httpx.Response(402, request=req), body=None)
+    _, client = _nv_client(exc=exc)
+    with pytest.raises(ProviderError) as ei:
+        asyncio.run(NvidiaProvider("k", "m", client=client).respond("i", MSGS))
+    assert "credits" in str(ei.value)
+
+
+def test_clean_reply_keeps_plain_json():
+    assert clean_reply('{"reply":"hi"}') == '{"reply":"hi"}'
+
+
+def test_nvidia_key_unlocks_provider(tmp_path, monkeypatch):
+    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "NAMI_CHAT_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
+    s = load_settings(tmp_path / "none.env")
+    assert "nvidia" in s.available_providers and s.chat_provider == "nvidia"
+    p = make_provider("nvidia", s)
+    assert p.name == "nvidia" and p.model == s.nvidia_chat_model
+    assert str(p._client.base_url).rstrip("/") == NVIDIA_BASE_URL

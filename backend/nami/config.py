@@ -33,12 +33,15 @@ def load_dotenv(path: Path) -> None:
 class Settings(BaseModel):
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
+    nvidia_api_key: str | None = None
 
-    # Text (non-realtime) conversation provider: anthropic | openai | mock
+    # Text (non-realtime) conversation provider: anthropic | openai | nvidia | mock
     chat_provider: str = "mock"
     anthropic_model: str = "claude-opus-5-5"
     anthropic_effort: str = "low"
     openai_chat_model: str = "gpt-5.4-mini"
+    nvidia_chat_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    nvidia_reasoning_effort: str = "none"  # none | low | high (none = fastest replies)
 
     # Realtime speech-to-speech
     realtime_model: str = "gpt-realtime-2.1-mini"
@@ -68,6 +71,8 @@ class Settings(BaseModel):
             out.append("anthropic")
         if self.openai_api_key:
             out.append("openai")
+        if self.nvidia_api_key:
+            out.append("nvidia")
         return out
 
     @property
@@ -85,12 +90,15 @@ def load_settings(env_file: Path | None = None) -> Settings:
     s = Settings(
         openai_api_key=_env("OPENAI_API_KEY"),
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
+        nvidia_api_key=_env("NVIDIA_API_KEY"),
     )
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),
         "anthropic_model": _env("NAMI_ANTHROPIC_MODEL"),
         "anthropic_effort": _env("NAMI_ANTHROPIC_EFFORT"),
         "openai_chat_model": _env("NAMI_OPENAI_CHAT_MODEL"),
+        "nvidia_chat_model": _env("NAMI_NVIDIA_CHAT_MODEL"),
+        "nvidia_reasoning_effort": _env("NAMI_NVIDIA_REASONING_EFFORT"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),
         "realtime_vad": _env("NAMI_REALTIME_VAD"),
@@ -109,7 +117,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         overrides["openai_chat_model"] = chat.model
     if chat.provider == "anthropic" and overrides["anthropic_model"] is None:
         overrides["anthropic_model"] = chat.model
-    if overrides["chat_provider"] is None and chat.provider in ("openai", "anthropic"):
+    if chat.provider == "nvidia" and overrides["nvidia_chat_model"] is None:
+        overrides["nvidia_chat_model"] = chat.model
+    if overrides["chat_provider"] is None and chat.provider in ("openai", "anthropic", "nvidia"):
         overrides["chat_provider"] = chat.provider
     voice = router.route("voice")
     if voice.provider == "openai-realtime" and overrides["realtime_model"] is None:
@@ -138,6 +148,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
     if s.chat_provider not in s.available_providers:
         # Requested provider has no key: fall back to the best available one.
         s.chat_provider = next(
-            (p for p in ("openai", "anthropic") if p in s.available_providers), "mock"
+            (p for p in ("openai", "anthropic", "nvidia") if p in s.available_providers), "mock"
         )
     return s

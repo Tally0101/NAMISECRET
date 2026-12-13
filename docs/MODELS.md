@@ -26,3 +26,21 @@ once API keys are in `.env`. It costs a few cents per model.
 
 Sources: developers.openai.com/api/docs/models/all, developers.openai.com/api/docs/pricing,
 developers.openai.com/api/docs/guides/live-conversations, openai.com/index/introducing-gpt-6-2-astra-sol.
+
+## NVIDIA (text chat only, added 2026-12-13)
+
+Checked on build.nvidia.com: the API is OpenAI-compatible at
+`https://integrate.api.nvidia.com/v1` (Chat Completions), and keys start with `nvapi-`.
+
+| Model id | Why |
+|---|---|
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` | **Default.** Fast mixture-of-experts model that accepts `response_format: json_schema` (so Nami's emotion and gesture tags still work) and `reasoning_effort: none` for snappy replies |
+| `nvidia/nemotron-3-ultra` | Bigger and slower (550B). Try it with `NAMI_NVIDIA_CHAT_MODEL` if replies feel shallow |
+
+Turn it on with `NVIDIA_API_KEY=nvapi-...` and `NAMI_CHAT_PROVIDER=nvidia` in `.env`, or pick
+"nvidia" in Settings. Nami's personality (nami_core) and approved memories go into the prompt
+exactly as for OpenAI and Claude. Voice calls still use OpenAI Realtime.
+
+Limits: the free trial runs on credits (requests stop with "out of NVIDIA credits" when they run
+out) and about 40 requests a minute. NVIDIA doesn't publish per-token prices for the trial, so
+the spend panel can't estimate NVIDIA costs.

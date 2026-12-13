@@ -17,6 +17,13 @@ def make_provider(name: str, settings) -> ChatProvider:
         from .openai_provider import OpenAIProvider
 
         return OpenAIProvider(settings.openai_api_key, settings.openai_chat_model)
+    if name == "nvidia":
+        if not settings.nvidia_api_key:
+            raise ProviderError("nvidia", "NVIDIA_API_KEY is not set")
+        from .nvidia_provider import NvidiaProvider
+
+        return NvidiaProvider(settings.nvidia_api_key, settings.nvidia_chat_model,
+                              settings.nvidia_reasoning_effort)
     if name == "mock":
         return MockProvider()
     raise ProviderError(name, "unknown provider")
