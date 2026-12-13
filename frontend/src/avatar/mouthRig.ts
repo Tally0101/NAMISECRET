@@ -1,8 +1,11 @@
 /**
- * 3D mouth interior (upper teeth, lower teeth, tongue) for VRM avatars.
+ * 3D mouth interior (dark mouth cavity, upper teeth, lower teeth, tongue) for VRM avatars.
  *
- * The meshes come from nami_mouth.glb (Tally's mouth asset pack, see
- * assets/mouth/README.md). Many VRMs, including VRoid exports, only open the
+ * Default style "anime": simple flat shapes built in code (a smooth white tooth
+ * band, a small tongue and a dark cavity), matching the avatar's anime shading.
+ * Style "pack" uses the detailed meshes from nami_mouth.glb (Tally's mouth asset
+ * pack, see assets/mouth/README.md), which read as jagged at normal viewing
+ * distance. Many VRMs, including VRoid exports, only open the
  * mouth with morph targets and have no jaw bone, so this module:
  *
  *   1. Measures the mouth from the avatar's own "aa" morph target: where the
@@ -85,6 +88,50 @@ export function jawDrop(weights: Record<string, number>, drops: Record<string, n
   return Math.min(Math.max(d, 0), max);
 }
 
+// ---- anime-style mouth parts ------------------------------------------------
+
+/** Colours for the anime mouth (flat, unlit like the MToon face). */
+export const ANIME_COLORS = { cavity: 0x2b0d18, upperTeeth: 0xf6f1ea, lowerTeeth: 0xe4dbd3, tongue: 0xb84a5c };
+
+/** Pack-space front of the teeth (pack README: +Z front, bite line y=0). */
+const FRONT_Z = 0.0074;
+
+function flat(color: number): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+}
+
+/** A curved band following the dental arch: front at FRONT_Z - inset, given half-width and height. */
+function archBand(halfWidth: number, height: number, inset: number, color: number): THREE.Mesh {
+  const r = 0.02;
+  const span = 2 * Math.asin(Math.min(halfWidth / r, 0.99));
+  const geo = new THREE.CylinderGeometry(r, r, height, 24, 1, true, -span / 2, span);
+  const m = new THREE.Mesh(geo, flat(color));
+  m.position.z = FRONT_Z - inset - r;
+  return m;
+}
+
+/**
+ * Build the anime mouth in pack units (dental width {@link PACK_DENTAL_WIDTH}).
+ * The cavity's height is driven by the jaw in {@link MouthRig.update}.
+ */
+export function buildAnimeMouth(): { upper: THREE.Object3D; lower: THREE.Object3D; tongue: THREE.Object3D; cavity: THREE.Mesh } {
+  const upper = archBand(0.0152, 0.0045, 0.0012, ANIME_COLORS.upperTeeth);
+  upper.position.y = 0.0040; // bottom edge just below the bite line, top hidden by the upper lip
+  upper.name = "upper_teeth";
+  const lower = archBand(0.0125, 0.0014, 0.0022, ANIME_COLORS.lowerTeeth);
+  lower.position.y = -0.0010;
+  lower.name = "lower_teeth";
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), flat(ANIME_COLORS.tongue));
+  tongue.scale.set(0.012, 0.0032, 0.0065);
+  tongue.position.set(0, -0.0012, FRONT_Z - 0.0085);
+  tongue.name = "tongue";
+  // Unit circle, scaled each frame: dark back of the mouth so it never reads as a flat pink gash.
+  const cavity = new THREE.Mesh(new THREE.CircleGeometry(1, 32), flat(ANIME_COLORS.cavity));
+  cavity.position.z = FRONT_Z - 0.0095;
+  cavity.name = "cavity";
+  return { upper, lower, tongue, cavity };
+}
+
 // ---- three.js / VRM glue --------------------------------------------------
 
 type MorphBind = { primitives: THREE.Mesh[]; index: number; weight: number };
@@ -110,9 +157,11 @@ export interface MouthTuning {
   jawFollow: number;
   /** Extra retreat when the lips are closed, so teeth never poke through the seam. */
   closedRetreat: number;
+  /** "anime": flat shapes built in code (default). "pack": the detailed glb meshes. */
+  style?: "anime" | "pack";
 }
 // Tuned visually on the default avatar (ryoko 2) from front and side views.
-export const DEFAULT_TUNING: MouthTuning = { back: 0.002, lift: 0.0012, widthRatio: 0.88, jawFollow: 0.85, closedRetreat: 0.007 };
+export const DEFAULT_TUNING: MouthTuning = { back: -0.002, lift: 0.0004, widthRatio: 0.8, jawFollow: 0.85, closedRetreat: 0.011, style: "anime" };
 
 export class MouthRig {
   readonly group = new THREE.Group();
@@ -123,31 +172,42 @@ export class MouthRig {
   private restScale = 1;
   private restPos = new THREE.Vector3();
   private jawBack = 0;
+  private cavity: THREE.Mesh | null = null;
   tuning: MouthTuning;
   lastDrop = 0;
 
-  private constructor(private vrm: VRM, private fit: MouthFit, pack: THREE.Object3D, tuning: MouthTuning) {
+  private constructor(private vrm: VRM, private fit: MouthFit, pack: THREE.Object3D | null, tuning: MouthTuning) {
     this.tuning = { ...tuning };
     this.group.name = "NamiMouth";
     this.jaw.name = "NamiMouthJaw";
-    const upper = pack.getObjectByName("upper_teeth");
-    const lower = pack.getObjectByName("lower_teeth");
-    const tongue = pack.getObjectByName("tongue");
-    if (!upper || !lower || !tongue) throw new Error("mouth pack is missing upper_teeth, lower_teeth or tongue");
-    for (const [obj, shade] of [[upper, 0.92], [lower, 0.85], [tongue, 0.8]] as const) {
-      obj.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        // Flat, unlit like the anime-shaded (MToon) face; a touch dimmer because it sits inside the mouth.
-        m.material = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(shade, shade, shade) });
-        m.frustumCulled = false;
-        m.renderOrder = -1; // draw before the (possibly blended) face so lips occlude it
-      });
+    let upper: THREE.Object3D | undefined, lower: THREE.Object3D | undefined, tongue: THREE.Object3D | undefined;
+    if (pack) {
+      upper = pack.getObjectByName("upper_teeth");
+      lower = pack.getObjectByName("lower_teeth");
+      tongue = pack.getObjectByName("tongue");
+      if (!upper || !lower || !tongue) throw new Error("mouth pack is missing upper_teeth, lower_teeth or tongue");
+      for (const [obj, shade] of [[upper, 0.92], [lower, 0.85], [tongue, 0.8]] as const) {
+        obj.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) m.material = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(shade, shade, shade) });
+        });
+      }
+    } else {
+      const parts = buildAnimeMouth();
+      ({ upper, lower, tongue } = parts);
+      this.cavity = parts.cavity;
     }
+    if (this.cavity) this.slide.add(this.cavity);
     this.slide.add(upper);
     this.jaw.add(lower, tongue);
     this.slide.add(this.jaw);
     this.group.add(this.slide);
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.frustumCulled = false;
+      m.renderOrder = -1; // draw before the (possibly blended) face so lips occlude it
+    });
   }
 
   /** Measure the avatar, load the pack and attach. Returns null if the VRM has no usable "aa" morph. */
@@ -167,8 +227,8 @@ export class MouthRig {
     const head = vrm.humanoid.getRawBoneNode("head");
     if (!best || !head) return null;
 
-    const gltf = await new GLTFLoader().loadAsync(url);
-    const rig = new MouthRig(vrm, best.fit, gltf.scene, tuning);
+    const pack = tuning.style === "pack" ? (await new GLTFLoader().loadAsync(url)).scene : null;
+    const rig = new MouthRig(vrm, best.fit, pack, tuning);
     rig.measureDrops(best.mesh);
     rig.place(best.mesh, head);
     return rig;
@@ -248,6 +308,13 @@ export class MouthRig {
     const open = Math.min(drop / (this.drops.aa || this.maxDrop * 0.5), 1);
     this.slide.position.z = -(1 - open) * this.tuning.closedRetreat / this.restScale;
     this.jaw.rotation.x = Math.min(drop * 8, 0.18); // slight hinge so the lower arch tips back
+    if (this.cavity) {
+      // Spans from above the bite line down to the dropped jaw; slightly narrower than the mouth.
+      const half = 0.006 + local / 2;
+      this.cavity.scale.set(0.022, half, 1);
+      this.cavity.position.y = 0.006 - half;
+      this.cavity.visible = drop > 0.0006;
+    }
   }
 
   info() {

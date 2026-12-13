@@ -50,3 +50,19 @@ describe("jaw drop", () => {
     expect(jawDrop({ unknown: 1 }, drops, 0.02)).toBe(0);
   });
 });
+
+describe("buildAnimeMouth", () => {
+  it("builds flat cavity, teeth and tongue in pack units", async () => {
+    const { buildAnimeMouth, ANIME_COLORS, PACK_DENTAL_WIDTH } = await import("./mouthRig");
+    const m = buildAnimeMouth();
+    expect(m.upper.name).toBe("upper_teeth");
+    expect(m.lower.name).toBe("lower_teeth");
+    expect(m.tongue.name).toBe("tongue");
+    expect((m.cavity.material as unknown as { color: { getHex(): number } }).color.getHex()).toBe(ANIME_COLORS.cavity);
+    // the tooth band stays inside the dental arch and sits behind the cavity's front
+    const geo = (m.upper as unknown as { geometry: { computeBoundingBox(): void; boundingBox: { max: { x: number } } } }).geometry;
+    geo.computeBoundingBox();
+    expect(geo.boundingBox.max.x).toBeLessThan(PACK_DENTAL_WIDTH / 2);
+    expect(m.cavity.position.z).toBeLessThan(m.tongue.position.z);
+  });
+});
