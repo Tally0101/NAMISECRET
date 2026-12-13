@@ -53,6 +53,16 @@ with approval, model-id check, spending limits), then v3-2.
 Sprint 1 follow-ups (P2): crossed-arms and chin-rest idles (need a desk to lean on);
 finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 
+## Play together (features 1-5 of the 20-feature plan, 2026-12-13) 🟡
+
+| # | Feature | Status |
+|---|---|---|
+| 1 | Clip button (buffer, F9 / 🎬 / "clip that", 9:16 MP4 with captions) | ✅ headless-tested; ⬜ fps cost on the iGPU not measured; ⬜ caption styles/frames, tag removal for paid plans (no paywalls yet) |
+| 2 | Stream co-host (OBS overlay, Twitch + YouTube chat, filter, rate limit, thanks) | 🟡 filter/parser/rate limit unit-tested, overlay checked headless; ⬜ not run against live Twitch/YouTube (hosts blocked from the cloud); ⬜ follower alerts (EventSub + OAuth); ⬜ overlay lip sync for lines spoken by the main app; ⬜ framing tune in the overlay |
+| 3 | Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?" | ✅ logic tested, played headless; ⬜ trivia/quiz with a live model |
+| 4 | Watch party (tab sound -> local Whisper, scene-change looks, 20-40 s reactions, quiet mode, black-screen warning) | 🟡 needs a live run with NVIDIA/OpenAI vision and real tab audio |
+| 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

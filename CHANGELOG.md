@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Added (play together: features 1-5 of the 20-feature plan)
+- ✨ panel in the bottom bar with five tabs. Guide: docs/PLAY.md.
+- 🎬 Clip button: an opt-in clip buffer records a 9:16 picture (Nami; the shared game on top
+  only while 🖥 watching is on; captions of what you both said; a small "made with NAMI" tag)
+  with her voice, in ~10 s pieces kept in memory. 🎬, F9 or "Nami, clip that!" saves the last
+  30 s as an H.264 MP4 in Videos\NAMI (ffmpeg; WebM if ffmpeg is missing). After a big game
+  moment she offers "that was clip-worthy!". Your microphone is never recorded.
+- 🎲 Mini-games: Trivia Night (you vs Nami; her AI writes question batches in a strict format,
+  cached per topic so replays are free; built-in set offline), Neon Beat (4-lane rhythm game,
+  generated original tune, she plays the same chart), Neon Eights (card game against her), and
+  "How well do you know me?" (she quizzes you from approved memories, never saved; then you
+  quiz her back). She reacts with her own lines on big moments.
+- 🍿 Watch party: screen watching in watch mode. Shares the tab's sound too; speech becomes
+  text on this PC (Whisper) so she knows what was said. Looks less often (scene changes),
+  reacts at most every 20-40 s, optional "quiet during intense scenes", and warns when the
+  picture is black (Netflix and other protected services block capture). Nothing stored.
+- 📡 Stream co-host: OBS Browser Source page at http://127.0.0.1:8765/overlay (see-through,
+  Nami without the room, speech bubble, her voice; ?chat=1 shows filtered chat). She reads
+  Twitch chat (anonymous read-only, no key) and YouTube live chat (YOUTUBE_API_KEY), answers
+  one message every N seconds (you set N), thanks subs/gifts/raids, "mods only" mode, your own
+  blocklist plus a built-in one; links, spam and caps are dropped, bad usernames become
+  "someone in chat", her replies pass the same filter, and her stream prompt has no memories.
+- 🏆 Trophies: stats in SQLite (games together, wins/losses, hours played, clips, watch hours)
+  and 18 earned-only achievements in config/achievements.json (some name a free reward and a
+  Steam API name for later). Toast when one unlocks.
 ### Added (Minecraft)
 - Nami plays Minecraft Java with Tally as a real player (Mineflayer bot in `minecraft/`, run by
   the backend). Her chat brain (NVIDIA free tier, OpenAI, Anthropic) gets the live game status

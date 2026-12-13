@@ -1,0 +1,100 @@
+// Headless check of the play-together features (✨ panel): mini-games, clip buffer + save,
+// trophies, co-host settings and the transparent OBS overlay page. Works in offline/mock mode.
+//   node tests/e2e/play.mjs [baseUrl] [outDir]
+import { chromium } from "playwright";
+
+const base = process.argv[2] ?? "http://127.0.0.1:8765";
+const out = process.argv[3] ?? ".";
+const browser = await chromium.launch({
+  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+const results = {};
+
+await page.goto(base, { waitUntil: "networkidle" });
+await page.waitForSelector("canvas");
+await page.waitForTimeout(3000);
+const open = async () => { if (!(await page.$(".play-tabs"))) await page.click('button[title^="Mini-games"]'); await page.waitForSelector(".play-tabs"); };
+const tab = async (name) => { await open(); await page.click(`.play-tab:has-text("${name}")`); await page.waitForTimeout(300); };
+
+// clip buffer on early so it has something to save
+await tab("clips");
+await page.check('.play-list input[type="checkbox"]');
+await page.waitForSelector(".clip-fab");
+
+// trivia (offline: built-in questions)
+await tab("games");
+await page.click('.play-card:has-text("Trivia Night")');
+await page.click('.play-game button:has-text("start")');
+await page.waitForSelector(".quiz-choice");
+for (let i = 0; i < 8; i++) {
+  await page.click(".quiz-choice >> nth=0");
+  await page.waitForSelector('.play-game button:has-text("⏎")');
+  if (i === 0) await page.screenshot({ path: `${out}/play-trivia.png` });
+  await page.click('.play-game button:has-text("⏎")');
+}
+await page.waitForSelector(".game-result");
+results.trivia = await page.textContent(".game-result");
+await page.click('.play-game button[aria-label="Close game"]');
+
+// cards
+await tab("games");
+await page.click('.play-card:has-text("Neon Eights")');
+await page.click('.play-game button:has-text("deal")');
+await page.waitForSelector(".card-table");
+await page.screenshot({ path: `${out}/play-cards.png` });
+await page.click('.play-game button[aria-label="Close game"]');
+
+// rhythm
+await tab("games");
+await page.click('.play-card:has-text("Neon Beat")');
+await page.click('.play-game button:has-text("start")');
+for (let i = 0; i < 12; i++) { await page.keyboard.press("dfjk"[i % 4]); await page.waitForTimeout(250); }
+await page.screenshot({ path: `${out}/play-rhythm.png` });
+await page.click('.play-game button[aria-label="Close game"]');
+
+// save a clip (buffer has run for a while)
+await page.waitForTimeout(4000);
+await page.click(".clip-fab");
+await page.waitForSelector('.play-toast:has-text("Saved")', { timeout: 60000 });
+results.clip = await page.textContent('.play-toast:has-text("Saved")');
+
+// trophies
+await tab("trophies");
+await page.waitForSelector(".trophy-shelf");
+results.trophies = await page.locator(".trophy.won").count();
+await page.screenshot({ path: `${out}/play-trophies.png` });
+
+// co-host
+await tab("stream");
+await page.fill('label:has-text("Answer at most") input', "15");
+await page.click('.play-list button:has-text("start co-hosting")');
+await page.waitForSelector('.play-list button:has-text("stop co-hosting")');
+await page.fill('.play-list .chat-input input', "go to www.spam.com");
+await page.click('.play-list .chat-input button');
+await page.waitForTimeout(800);
+await page.screenshot({ path: `${out}/play-cohost.png` });
+
+// watch tab renders
+await tab("watch");
+results.watch = await page.isVisible('button:has-text("start a watch party")');
+
+// overlay page: transparent background
+const ov = await browser.newPage({ viewport: { width: 600, height: 800 } });
+ov.on("pageerror", (e) => errors.push(`overlay: ${e}`));
+await ov.goto(`${base}/overlay`, { waitUntil: "networkidle" });
+await ov.waitForTimeout(4000);
+await ov.screenshot({ path: `${out}/play-overlay.png`, omitBackground: true });
+results.overlayCorner = await ov.evaluate(() => {
+  const c = document.querySelector("canvas");
+  const g = document.createElement("canvas"); g.width = c.width; g.height = c.height;
+  const x = g.getContext("2d"); x.drawImage(c, 0, 0);
+  return Array.from(x.getImageData(2, 2, 1, 1).data);   // top-left pixel: should be see-through
+});
+
+console.log(JSON.stringify({ results, errors }, null, 1));
+await browser.close();
+if (errors.length) process.exit(1);
