@@ -16,6 +16,39 @@
 - Piper voice is now an optional extra (`uv sync --extra piper`; the start scripts include it).
   Without Piper the default reply voice is the computer's own voice.
 
+### Changed (Minecraft polish)
+- Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
+  loses them, keeps following through her own death.
+- Mining: crafts what stone/ore needs (logs -> planks -> sticks -> table -> wooden/stone
+  pickaxe); `craft ITEM` command; nearest blocks first; 30 s per block and 40 s per walk limits.
+- Building: builds at the spot she was asked, tops up with dirt when short, mixes building
+  blocks, checks reach from her eyes, walks on the ground (never towers up to reach), steps out of
+  the way; heart is 6 tall and tower 5 so she can reach the top; fail reasons in the result.
+- Fighting: counts hits, never targets players.
+
+### Added (memory viewer)
+- 🧠 Memory now shows everything Nami remembers about you, with where each memory came from
+  (you typed it, picked up in chat, a game you played, imported), when, and how often she used it.
+- Edit a memory in place (text, category, fact/guess/joke): Enter saves, Esc cancels.
+- 📌 Pin up to 10 memories: pinned ones go into every reply and voice call, not only when the
+  topic comes up. Pinned memories are listed first.
+- Search box and category filter.
+- "Forget everything…" asks first, then deletes all her memories of you, optionally keeping pinned
+  ones and optionally the conversation log too. Memories from `nami_core/shared_memories.json`
+  stay (edit that file); those are shown locked (🔒) under "from your core file".
+
+### Added (first-launch welcome)
+- New players get a short welcome the first time NAMI opens: Nami waves and introduces
+  herself, asks what to call you, lets you pick and test her voice, and helps you give her a
+  brain: Free (NVIDIA key, with the steps to get one), your own OpenAI or Anthropic key, a NAMI
+  plan licence key, or "later" (offline replies). Then she points at every toolbar button with a
+  glowing ring and says what it does. Buttons added later get a stop automatically (their tooltip).
+- "skip" on every step (and Esc). It opens by itself only once, and not for anyone who already
+  has a `user_profile.json`. ⚙ Settings → "welcome tour" opens it again.
+- Pasted keys are saved to `.env` on this PC (POST /api/keys) and switch Nami's brain right away;
+  an OpenAI key turns on live voice calls without a restart. Nothing echoes a key back. Your name
+  goes to `nami_core/user_profile.json` (POST /api/profile/name), keeping anything else in it.
+- The NAMI plan option needs the plans update (PR #9); until then it says to update NAMI.
 ### Added (auto-clips)
 - ✨ Auto-clips: while the clip buffer is on, Nami saves funny or hype moments herself. A local
   "hype meter" adds up laughing, hype words, shouting, game moments (Neon Rally, Minecraft deaths,

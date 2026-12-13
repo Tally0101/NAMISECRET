@@ -103,6 +103,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - M-3 (P1) Relevance retrieval (embeddings + recency + importance), top-k
   injected into instructions; debug panel shows what was retrieved.
 - M-4 (P1) Memory UI: browse by category, edit, correct, delete, export.
+  DONE 2026-12-13: memory viewer (search, category filter, edit, pin, forget everything; ADR-032).
 - M-5 (P2) Personality editor UI with validation + version bump.
 - M-6 (P2) Evaluate Letta vs in-house design (ADR-009).
 - M-7 (P2) Character state UI + "reset mood"; state influences voice style.
@@ -134,7 +135,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 
 ## Sprint 7 — Production release 🟡
 - ✅ R-2 Backend frozen with PyInstaller, bundled in the installer, started/stopped by the shell
-  (packaging/, ADR-032). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
+  (packaging/, ADR-034). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
 - ✅ Sales site (website/): Stripe Checkout, licence keys, gated download, account page,
   Plus/Gamer cloud brain with monthly budgets. ✅ Licence gate (docs/LICENSING.md).
 - Open: test the installer on Windows (mic permission, first start); code signing; original
@@ -142,6 +143,8 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - R-3 Store keys in Windows Credential Manager instead of .env. R-4b auto-updater.
   R-5 CI on pull requests (pytest, vitest, build, cargo check, smoke). R-6 Security review.
   Lost-key email recovery. Steam build (Steam checkout for plans).
+- ✅ First-launch welcome (name, voice, AI brain incl. pasting a key, toolbar tour), skippable,
+  reopen from Settings (ADR-033). Next: try it on Tally's PC as a new player.
 
 ## Performance backlog
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU

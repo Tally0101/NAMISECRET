@@ -31,7 +31,7 @@ from ..intelligence.providers import ChatMessage, ProviderError
 SHAPES = ("pillar", "wall", "tower", "hut", "heart", "bridge")
 EMOTES = ("jump", "spin", "crouch", "dance")
 ACTIONS = ("follow", "guard", "come", "stop", "goto", "collect", "attack", "build", "look",
-           "emote", "eat", "give", "sleep", "explore")
+           "emote", "eat", "give", "sleep", "explore", "craft")
 NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 WORD = re.compile(r"^[a-z0-9_]{1,32}$")
 TAG = re.compile(r"\[\[\s*do\s*:\s*([^\]\n]{1,80})\]\]", re.I)
@@ -86,6 +86,11 @@ def parse_do(text: str) -> dict | None:
         return {"type": t, "shape": rest[0], "block": block}
     if t == "emote":
         return {"type": t, "kind": rest[0] if rest and rest[0] in EMOTES else "dance"}
+    if t == "craft":
+        if not rest or not WORD.match(rest[0]):
+            return None
+        count = int(rest[1]) if len(rest) > 1 and rest[1].isdigit() else 1
+        return {"type": t, "item": rest[0], "count": max(1, min(count, 16))}
     if t == "give":
         if not rest or not WORD.match(rest[0]):
             return None
@@ -117,6 +122,9 @@ _QUICK = [
     (re.compile(r"\b(get|mine|collect|find)\b.*\b(stone|cobble|cobblestone)\b"), "collect stone 8"),
     (re.compile(r"\b(get|mine|collect|find)\b.*\b(dirt)\b"), "collect dirt 8"),
     (re.compile(r"\b(get|mine|collect|find)\b.*\b(diamonds?)\b"), "collect diamond 3"),
+    (re.compile(r"\b(make|craft|need)\b.*\bstone pick(axe)?\b"), "craft stone_pickaxe"),
+    (re.compile(r"\b(make|craft|need)\b.*\bpick(axe)?\b"), "craft wooden_pickaxe"),
+    (re.compile(r"\b(make|craft)\b.*\b(crafting table|workbench)\b"), "craft crafting_table"),
     (re.compile(r"\b(get|mine|collect|find)\b.*\b(iron)\b"), "collect iron 4"),
     (re.compile(r"\b(get|mine|collect|find)\b.*\b(coal)\b"), "collect coal 6"),
     (re.compile(r"\b(kill|attack|fight|hit)\b"), "attack nearest"),
@@ -147,13 +155,13 @@ def quick_intent(text: str, owner: str | None = None) -> dict | None:
     return None
 
 
-CANNED = {"stop": "Okay okay, stopping!", "follow": "Right behind you!", "guard": "I got your back!",
+CANNED = {"craft": "Crafting time!", "stop": "Okay okay, stopping!", "follow": "Right behind you!", "guard": "I got your back!",
           "come": "Coming!", "collect": "On it!", "attack": "Hiyaaa!", "build": "Ooh, building time!",
           "emote": "Watch this!", "eat": "Snack break!", "sleep": "Bedtime!", "explore": "Adventure!"}
 
 
 def describe_action(a: dict) -> str:
-    keys = ("block", "count", "shape", "target", "player", "kind", "item", "x", "y", "z")
+    keys = ("block", "item", "count", "shape", "target", "player", "kind", "x", "y", "z")
     return " ".join([a["type"], *[str(a[k]) for k in keys if a.get(k) not in (None, "")]])
 
 
@@ -171,6 +179,8 @@ Commands (nothing else exists):
 - follow NAME | guard NAME (follow and fight monsters near them) | come NAME | look NAME | stop
 - collect BLOCK COUNT (BLOCK: wood, stone, dirt, sand, coal, iron, diamond, flowers, or an exact block id)
 - attack MOB (or "attack nearest") | eat | sleep (needs a bed nearby) | explore
+- craft ITEM [COUNT] (e.g. wooden_pickaxe, stone_pickaxe, crafting_table, stick, oak_planks, torch;
+  pickaxes: you gather the wood/stone yourself. Mining stone/ores makes the pickaxe you need on its own)
 - build SHAPE [BLOCK] (SHAPE: pillar, wall, tower, hut, heart, bridge; uses blocks in your inventory)
 - emote jump|spin|crouch|dance | give ITEM [COUNT] [NAME] | goto X Y Z
 If Tally asks for something you can't do, say so playfully instead of pretending. Only say you

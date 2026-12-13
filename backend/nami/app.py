@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+from typing import Literal
 import uuid
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from pydantic import BaseModel, Field
 from .companions import CompanionStore, personality_for, register_companions
 from .config import REPO_ROOT, Settings, load_settings
 from .licensing import masked, normalize_key, plan_status, write_license_key
+from .config import REPO_ROOT, BadKeyError, Settings, load_settings, save_api_key
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
 from .everyday import Everyday
@@ -119,6 +121,14 @@ class MemoryPatch(BaseModel):
     category: str | None = None
     kind: str | None = None
     status: str | None = None
+    pinned: bool | None = None
+
+
+class ForgetAllIn(BaseModel):
+    # The panel sends this exact phrase after the player confirms, so a stray request can't wipe her memory.
+    confirm: Literal["forget everything"]
+    keep_pinned: bool = False
+    conversation_log: bool = False
 
 
 class LimitsIn(BaseModel):
@@ -132,6 +142,13 @@ class ConfigIn(BaseModel):
 
 class LicenseIn(BaseModel):
     key: str = Field(max_length=64)
+class ApiKeyIn(BaseModel):
+    provider: str = Field(max_length=20)
+    key: str = Field(max_length=300)
+
+
+class ProfileNameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
 
 
 class EmulatorIn(BaseModel):
@@ -426,6 +443,41 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             fallback = next((p for p in ("openai", "anthropic", "nvidia") if p in settings.available_providers), "mock")
             holder["provider"] = make_provider(fallback, settings)
         return await get_license()
+    # -- welcome screen: the player's name and their own AI key ---------------
+    @app.post("/api/keys")
+    async def set_api_key(body: ApiKeyIn):
+        """Save a pasted key to .env and switch Nami's brain to it. The answer is the usual
+        config (which keys are set, as booleans), never the key."""
+        try:
+            save_api_key(settings, body.provider, body.key)
+            holder["provider"] = make_provider(body.provider, settings)
+        except BadKeyError as e:
+            raise HTTPException(400, str(e)) from e
+        except ProviderError as e:
+            raise provider_error(e) from e
+        if body.provider == "openai":
+            realtime.set_api_key(settings.openai_api_key or "")
+        return await get_config()
+
+    @app.post("/api/profile/name")
+    async def set_profile_name(body: ProfileNameIn):
+        """What Nami calls the player. Written to nami_core/user_profile.json (personal,
+        git-ignored); other fields there are kept. Not echoed back."""
+        name = " ".join(body.name.split())
+        if not name or any(not ch.isprintable() for ch in name):
+            raise HTTPException(400, "Type the name you'd like Nami to call you.")
+        path = settings.core_dir / "user_profile.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data["name"] = name
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(path)
+        return {"ok": True, "user_profile_loaded": core.get().user is not None}
 
     # -- realtime voice ----------------------------------------------------
     @app.post("/api/realtime/session")
@@ -433,8 +485,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if not settings.realtime_available:
             raise HTTPException(400, "Voice calls need OPENAI_API_KEY in .env")
         budget_check()
-        recent = sorted((m for m in memories.list(status="approved") if m.origin != "core"),
-                        key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
+        pins = [m for m in memories.pinned() if m.origin != "core"]
+        recent = pins + sorted((m for m in memories.list(status="approved") if m.origin != "core" and not m.pinned),
+                               key=lambda m: m.last_used_at or m.created_at, reverse=True)[:8]
         instructions = build_instructions(persona(), mode="voice", mood=state.mood_summary(),
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
@@ -648,8 +701,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise HTTPException(422, str(e)) from e
         return {"memory": m.to_dict(), "created": created}
 
+    @app.post("/api/memories/forget-all")
+    async def forget_all_memories(body: ForgetAllIn):
+        deleted = memories.forget_all(keep_pinned=body.keep_pinned)
+        turns = store.clear() if body.conversation_log else 0
+        return {"deleted": deleted, "turns_deleted": turns,
+                "kept_core": len(memories.list(origin="core"))}
+
     @app.patch("/api/memories/{mem_id}")
     async def edit_memory(mem_id: str, body: MemoryPatch):
+        if mem_id.startswith("core_"):
+            raise HTTPException(409, "This one comes from nami_core/shared_memories.json: edit it there.")
         try:
             m = memories.update(mem_id, **body.model_dump())
         except KeyError as e:
