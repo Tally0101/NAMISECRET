@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added (Minecraft)
+- Nami plays Minecraft Java with Tally as a real player (Mineflayer bot in `minecraft/`, run by
+  the backend). Her chat brain (NVIDIA free tier, OpenAI, Anthropic) gets the live game status
+  and answers with a line (typed in game chat and spoken in NAMI) plus at most one validated
+  command: follow, guard, come, collect, attack, build (pillar/wall/tower/hut/heart/bridge),
+  emote, eat, give, sleep, explore, goto, stop. She reacts to big moments on her own, owns
+  failures without retry loops, and works offline for plain requests. 🕹 panel gets a
+  ⛏ Minecraft tab; "let's play Minecraft" in chat or on a call opens/joins; voice calls get a
+  `minecraft` tool. `scripts/minecraft-server.ps1` sets up a private offline-mode server on
+  127.0.0.1 (official jar, SHA-1 checked, EULA asked). Guide: docs/MINECRAFT.md.
+
 ### Added (screen watching)
 - 🖥 now works: pick a window, a tab or your whole screen in the browser's picker and Nami
   watches along. She comments in chat and out loud (or in her own voice during a call) when

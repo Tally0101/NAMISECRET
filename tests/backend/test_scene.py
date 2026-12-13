@@ -80,7 +80,7 @@ def test_offline_mode_can_still_give_a_tour(client):
 def test_voice_call_gets_room_tools(client, minter):
     client.post("/api/realtime/session", json={})
     session = minter.calls[0]["session"]
-    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour", "play_game", "sit", "stand_up"}
+    assert {t["name"] for t in session["tools"]} == {"walk_to", "camera", "tour", "play_game", "sit", "stand_up", "minecraft"}
     assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "bed"}).json()["action"]["target"] == "bed"
     assert client.post("/api/scene/validate", json={"type": "walk_to", "target": "roof"}).json()["action"] is None
 

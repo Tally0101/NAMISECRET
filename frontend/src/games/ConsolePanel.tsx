@@ -18,10 +18,11 @@ const STATUS_TEXT: Record<GamerStatus["status"], string> = {
   stopped: "stopped", error: "stopped (problem)",
 };
 
-export function ConsolePanel({ status, onStatus, onClose }: {
+export function ConsolePanel({ status, onStatus, onClose, onSwitch }: {
   status: GamerStatus | null;
   onStatus: (s: GamerStatus) => void;
   onClose: () => void;
+  onSwitch?: () => void;
 }) {
   const [view, setView] = useState<GamerView | null>(null);
   const [gameId, setGameId] = useState<string>("");
@@ -88,6 +89,7 @@ export function ConsolePanel({ status, onStatus, onClose }: {
       <header>
         <span className="game-title">PLAY A GAME</span>
         <span className="game-score">{st ? STATUS_TEXT[st.status] : "…"}{st?.reason ? ` · ${st.reason}` : ""}</span>
+        {onSwitch && <button className="pill-btn small ghost" onClick={onSwitch} title="Play Minecraft together">⛏ minecraft</button>}
         <button className="icon-btn small" title="Close (she keeps playing)" onClick={onClose}>✕</button>
       </header>
       <div className="console-body">

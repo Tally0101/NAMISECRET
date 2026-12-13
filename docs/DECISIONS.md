@@ -166,3 +166,16 @@ A test fails if personal markers appear in tracked core files.
 - Same vision provider choice as game play (NVIDIA when chat runs on NVIDIA, else OpenAI).
   The model answers {seen, speak, line}; repeats are dropped. The last few `seen` notes are
   RAM-only context (scene describe) and are cleared on stop. Nothing is persisted.
+
+## ADR-017: Minecraft = Mineflayer body + chat-provider brain with command tags (2026-12-13)
+- Mineflayer (MIT, 1.8.8-26.1) runs as a Node child process of the backend, JSON lines over
+  stdio, so no ports are opened and the bot dies with NAMI. No screenshots or vision: the bot
+  reads the world state directly, which is cheaper and works on any text provider.
+- Her brain is the normal ChatProvider.respond (works on NVIDIA/OpenAI/Anthropic/mock without new
+  structured-output code): one line plus at most one `[[do: ...]]` tag, parsed against a closed
+  grammar in Python and executed only from a fixed switch in bot.mjs. A keyword parser covers
+  offline mode and plain requests the model forgets to tag.
+- Loop guards: at most 2 reactions to results in a row, and a failed job isn't retried on her own
+  for 60 s.
+- Joining: Open to LAN requires Microsoft auth, so the recommended path is a private offline-mode
+  server bound to 127.0.0.1 (scripts/minecraft-server.ps1) or the OfflineLAN Fabric mod.
