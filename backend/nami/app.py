@@ -949,6 +949,16 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         names = sorted(p.stem for p in anims_dir.glob("*.vrma")) if anims_dir.is_dir() else []
         return {"animations": names}
 
+    # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
+    anims_dir = settings.animations_dir
+    if anims_dir.is_dir():
+        app.mount("/animations", StaticFiles(directory=anims_dir), name="animations")
+
+    @app.get("/api/animations")
+    async def list_animations():
+        names = sorted(p.stem for p in anims_dir.glob("*.vrma")) if anims_dir.is_dir() else []
+        return {"animations": names}
+
     # -- extra rooms (user-supplied models in assets/rooms/<name>/room.fbx) ----
     rooms_dir = settings.rooms_dir
     if rooms_dir.is_dir():
