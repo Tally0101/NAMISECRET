@@ -151,6 +151,16 @@ Sprint 4.
   (mock provider): pair from the QR link, send, history after reload. NOT tested on a real
   phone, on Windows Firewall, or over Tailscale.
 
+## Electron for the see-through overlay (checked 2026-12-13)
+- npm registry: electron latest 45.7.0, engines node >= 22.12.0. Pinned 45.7.0 in desk-overlay.
+- Docs at tag v45.7.0 (docs/api/browser-window.md, structures/base-window-options.md,
+  tutorial/custom-window-styles.md): `transparent`, `backgroundColor` "#00000000",
+  `setAlwaysOnTop(flag, level)`, `setIgnoreMouseEvents(ignore[, options])`, `focusable: false`
+  implies skipTaskbar on Windows, and "transparent windows are not resizable".
+- Electron 45's package downloads its binary on first run (index.js -> install.js), not in
+  postinstall; the launcher runs install.js itself during "installing".
+- Tried here: the window under Xvfb (swiftshader) loads /desk, connects to the mirror stream,
+  and capturePage() has alpha 0 around her. Not tried on Windows over a real game yet.
 ## 2026-12-13: sellable Nami avatar
 - VRoid Studio guidelines (vroid.com/en/studio/guidelines): anyone may sell or use commercially
   "any mesh, texture, or preset item" exported from VRoid Studio unless an item shows special

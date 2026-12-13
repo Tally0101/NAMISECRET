@@ -55,6 +55,7 @@ from .phone import (
     register_phone,
 )
 from .play.routes import PlayDeps, register_play
+from .desk import register_desk
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
@@ -1019,6 +1020,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         settings=settings, provider=lambda: holder["provider"], personality=persona,
         mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
         ledger=ledger, costs=costs, watch=watch))
+    # -- Nami on the game: see-through overlay window mirrors the app (nami/desk.py) --
+    register_desk(app, Path(settings.frontend_dist), REPO_ROOT / "desk-overlay")
     # -- everyday helper: reminders and alarms, study buddy, music -------------
     app.include_router(everyday_router(everyday))
     app.include_router(life_router(life, diary_writer))
