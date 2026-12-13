@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -64,6 +65,16 @@ def test_memories_are_recalled_not_invented(core_dir: Path):
     assert "Never invent memories" in mem
 
 
+# Private names are checked by hash so the names themselves never appear in the repo.
+_PRIVATE_NAME_HASHES = {'2732a22be6f27634fd4d2af843eac57e3b63c460d01456a511be6dc0c58a2221', '8c981f6306a145c823762db9bda42f78b36d6e0b10d51097922c8b0235aa1911'}
+
+
+def _has_hashed_marker(text: str) -> bool:
+    words = {w.strip(".,;:!?'\"()[]{}").lower() for w in text.split()}
+    words |= {w.removesuffix("'s") for w in words}
+    return any(hashlib.sha256(w.encode()).hexdigest() in _PRIVATE_NAME_HASHES for w in words)
+
+
 def test_shared_core_files_hold_no_personal_details():
     """The tracked files must stay shareable: the user's details live only in
     the git-ignored personal files and are filled in at load time."""
@@ -72,6 +83,7 @@ def test_shared_core_files_hold_no_personal_details():
         text = (SHIPPED / name).read_text(encoding="utf-8")
         for marker in personal_markers:
             assert marker not in text, f"{marker!r} found in {name}"
+        assert not _has_hashed_marker(text), f"a private name was found in {name}"
 
 
 @pytest.mark.skipif(shutil.which("git") is None or not (REPO_ROOT / ".git").exists(), reason="needs git checkout")
