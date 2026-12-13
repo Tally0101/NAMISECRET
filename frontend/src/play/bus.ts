@@ -4,7 +4,8 @@
  */
 export type PlayEvent =
   | { type: "line"; role: "user" | "assistant" | "system"; text: string }
-  | { type: "moment"; game: string; kind: string; detail: string }
+  | { type: "moment"; game: string; kind: string; detail: string; important?: boolean }
+  | { type: "expression"; emotion: string; intensity: number }
   | { type: "game"; game: "rally" | "trivia" | "rhythm" | "cards" | "knowme" | "console"; result: "win" | "loss" | "draw" | "finished"; seconds: number };
 
 type Listener = (e: PlayEvent) => void;

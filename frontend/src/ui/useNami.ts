@@ -115,6 +115,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const mood = MOOD_FOR[safe.emotion] ?? safe.emotion;
     if (safe.intensity >= 0.4) w?.dispatch({ type: "set_mood", mood: mood as Mood });
     setDebug((d) => ({ ...d, expression: safe }));
+    playBus.emit({ type: "expression", emotion: safe.emotion, intensity: safe.intensity });   // auto-clips
   }, [stage]);
 
   // restore the saved world (outfit, location, mode...) and save it when it changes.
@@ -537,7 +538,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const onGameReact = useCallback(async (r: Reaction): Promise<string | null> => {
     express({ emotion: r.emotion, intensity: r.intensity, gesture: r.gesture, source: "game" });
     if (!r.moment) return null;              // ordinary point: just her face
-    if (r.moment.important) playBus.emit({ type: "moment", game: "rally", kind: r.moment.kind, detail: r.moment.detail });
+    playBus.emit({ type: "moment", game: "rally", kind: r.moment.kind, detail: r.moment.detail, important: r.moment.important });
     if (callRef.current) {                   // in a call she reacts herself, out loud
       callRef.current.sendSystemNote(`[game moment] ${r.moment.kind.replace("_", " ")}: ${r.moment.detail}. React briefly.`);
       return null;
@@ -622,6 +623,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     if (fresh.length) mcSince.current = fresh[fresh.length - 1].id;
     if (!mcPrimed.current) { mcPrimed.current = true; return; }   // don't replay old lines on open
     for (const e of fresh) {
+      if (e.kind === "info") {               // "death: killed by a zombie", "found: picked up diamond!"
+        const m = /^(\w+): (.+)$/.exec(e.text);
+        if (m) playBus.emit({ type: "moment", game: "minecraft", kind: m[1], detail: m[2] });
+      }
       if (e.kind !== "say") continue;
       addLine("assistant", `⛏ ${e.text}`, "text");
       if (e.expression) express(e.expression);

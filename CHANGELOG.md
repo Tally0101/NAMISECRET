@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added (auto-clips)
+- ✨ Auto-clips: while the clip buffer is on, Nami saves funny or hype moments herself. A local
+  "hype meter" adds up laughing, hype words, shouting, game moments (Neon Rally, Minecraft deaths,
+  diamonds, creepers) and her own big reactions; she waits 4 s for the punchline, then saves the
+  last 30 s as `NAMI_<time>_auto.mp4` with a caption + hashtags `.txt` ready to post. Clips tab:
+  on/off, how often (low/normal/high), copy caption, delete. Cooldown 1-3 min, max 8 an hour.
+  `DELETE /api/clips/file/{name}`. Minecraft events and all rally moments now reach the play bus.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

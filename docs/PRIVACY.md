@@ -79,6 +79,9 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
 - **Clips:** off until you tick the clip buffer. It records Nami's 3D view, the shared screen only
   while 🖥 watching is on, captions of chat lines and her voice. Never your microphone. Pieces stay
   in memory (about the last 40 s) and are written only when you save, to Videos\NAMI.
+  Auto-clips (on while the buffer is on, can be unticked) save the same picture by themselves on
+  hype moments, judged on this PC from chat lines, game events and her expressions; each auto-clip
+  shows a toast with "delete it", and nothing is uploaded or posted.
 - **Watch party:** same opt-in picker and pill as screen watching. The tab's sound is turned into
   text locally (Whisper) and only the text (last 6 lines) is kept in RAM for her prompt; cleared on stop.
 - **Stream co-host:** chat is read only while co-hosting is on and isn't saved (only the settings

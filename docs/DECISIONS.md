@@ -272,3 +272,13 @@ strict CSP. Phone chat calls the same chat function as the PC (session `phone-<d
 both sides get a 12-hour recap of the other conversation. Plain HTTP on the LAN; Tailscale for
 encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-signed HTTPS
 (scary certificate warnings on phones), native store apps (see docs/PHONE.md for what they need).
+
+## ADR-025: Auto-clips use a local hype meter, not an AI judge (2026-12-13)
+**Context:** Tally wants Nami to save funny/hype moments herself, ready to post.
+**Decision:** `frontend/src/play/hype.ts` scores events already on the play bus (chat lines,
+game moments, her expressions) with fixed weights that fade (8 s half-life); crossing a
+threshold (by sensitivity) saves the clip buffer after a 4 s post-roll. Captions come from
+templates per moment kind. Cooldown 60-180 s, max 8 per hour, manual clips reset the meter.
+**Why:** no extra model cost or latency, works offline and with any provider, predictable and
+testable. **Trade-off:** misses visual-only moments and quiet funny ones; an AI judge or audio
+loudness could be added later behind the same `HypeMeter.feed` interface.

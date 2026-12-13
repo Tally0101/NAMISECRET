@@ -27,7 +27,7 @@ export interface CoHostView {
   chat: { user: string; text: string; platform: string }[]; feed: CoHostFeedItem[];
 }
 
-export interface ClipInfo { file: string; bytes: number; at: number }
+export interface ClipInfo { file: string; bytes: number; at: number; auto?: boolean; caption?: string | null }
 
 export const playApi = {
   stats: () => call<PlayStatsView>("/api/play/stats"),
@@ -36,6 +36,7 @@ export const playApi = {
   bump: (key: "watch_seconds" | "clips_made" | "cohost_sessions", n = 1) => post<Unlocked>("/api/play/stats/bump", { key, n }),
   clips: () => call<{ folder: string; mp4: boolean; clips: ClipInfo[] }>("/api/clips"),
   clipUrl: (name: string) => `${API_BASE}/api/clips/file/${encodeURIComponent(name)}`,
+  deleteClip: (name: string) => call<{ deleted: string[] }>(`/api/clips/file/${encodeURIComponent(name)}`, { method: "DELETE" }),
   openClips: () => post<{ opened: boolean; folder: string }>("/api/clips/open-folder", {}),
   trivia: (topic: string, fresh = false) => post<{ topic: string; source: string; questions: Question[] }>("/api/play/trivia", { topic, fresh }),
   knowme: () => post<{ questions: Question[]; reason?: string }>("/api/play/knowme", {}),

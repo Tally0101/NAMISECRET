@@ -18,6 +18,16 @@ Tick "Keep the last 30 seconds ready". Then 🎬 (bottom right), **F9**, or sayi
 the clip only while 🖥 screen watching is on. If ffmpeg isn't installed the clip is saved as WebM
 pieces; install ffmpeg (for example `winget install Gyan.FFmpeg`) for MP4.
 
+### ✨ Auto-clips
+On by default whenever the clip buffer is on (untick "Auto-clips" in the Clips tab to stop).
+Nami adds up "hype": laughing ("hahaha", 😂), hype words ("let's go", "no way", "clutch"),
+shouting in caps, game moments (Neon Rally match points and long rallies, Minecraft deaths,
+diamonds, creepers, low health) and her own big reactions. When enough happens close together
+she waits 4 seconds for the punchline, then saves the last 30 s as `NAMI_<time>_auto.mp4` with a
+`.txt` caption and hashtags beside it. The Clips tab lists them with ✨, "copy caption" and
+"delete". "How often": only the big ones / normal / lots (1-3 min apart, at most 8 an hour).
+No AI calls, nothing is posted for you. Auto-clips don't count toward the clip trophies.
+
 ## 🍿 Watch party
 "Start a watch party", pick the browser tab with the video and tick **Share tab audio**. She
 reacts now and then and you can ask her to stay quiet during intense scenes. Netflix/Disney+

@@ -68,6 +68,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 2 | Stream co-host (OBS overlay, Twitch + YouTube chat, filter, rate limit, thanks) | 🟡 filter/parser/rate limit unit-tested, overlay checked headless; ⬜ not run against live Twitch/YouTube (hosts blocked from the cloud); ⬜ follower alerts (EventSub + OAuth); ⬜ overlay lip sync for lines spoken by the main app; ⬜ framing tune in the overlay |
 | 3 | Mini-games: Trivia Night, Neon Beat, Neon Eights, "How well do you know me?" | ✅ logic tested, played headless; ⬜ trivia/quiz with a live model |
 | 4 | Watch party (tab sound -> local Whisper, scene-change looks, 20-40 s reactions, quiet mode, black-screen warning) | 🟡 needs a live run with NVIDIA/OpenAI vision and real tab audio |
+| 1b | Auto-clips (hype meter from chat lines, game moments, her face; post-ready caption .txt; delete) | ✅ unit-tested, auto-clip saved headless; ⬜ tuned on real play sessions; ⬜ loudness from her voice / game audio as a signal; ⬜ AI-picked captions |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
 ## Sprint 2 — Natural conversation

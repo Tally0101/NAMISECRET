@@ -170,7 +170,7 @@ export class ClipRecorder {
 
   // -- saving ----------------------------------------------------------------------
   /** Finish the current piece, upload the last ~30 s, keep recording. */
-  async save(seconds = CLIP_SECONDS): Promise<SavedClip> {
+  async save(seconds = CLIP_SECONDS, extra: { auto?: boolean; caption?: string } = {}): Promise<SavedClip> {
     if (!this.running || !this.rec) throw new Error("the clip buffer is off");
     const last = new Promise<Blob>((resolve) => { this.flush = resolve; });
     const old = this.rec;
@@ -188,6 +188,6 @@ export class ClipRecorder {
     };
     const { id } = await post("/api/clips/begin", "{}", true);
     for (let i = 0; i < pieces.length; i++) await post(`/api/clips/${id}/part/${i}`, pieces[i].blob);
-    return post(`/api/clips/${id}/finish`, JSON.stringify({ seconds, total_seconds: totalSeconds }), true);
+    return post(`/api/clips/${id}/finish`, JSON.stringify({ seconds, total_seconds: totalSeconds, auto: !!extra.auto, caption: extra.caption ?? null }), true);
   }
 }
