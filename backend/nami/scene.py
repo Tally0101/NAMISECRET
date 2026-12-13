@@ -182,6 +182,7 @@ class SceneStatus:
         self.events: deque[tuple[float, SceneEvent]] = deque(maxlen=4)
         self._clock = clock
         self.screen = lambda: None   # app.py: what she last saw on Tally's shared screen (or None)
+        self.extras: list = []       # app.py: more "right now" lines, e.g. everyday.describe (reminders, focus, music)
 
     def report(self, r: SceneReport) -> None:
         if r.location is not None:
@@ -270,6 +271,10 @@ class SceneStatus:
         if seen is not None:
             lines.append(f"Tally is sharing their screen with you right now (you only watch, you can't "
                          f"click anything). Last thing you saw: {seen}")
+        for extra in self.extras:
+            text = extra()
+            if text:
+                lines.append(text)
         now = self._clock()
         for t, e in self.events:
             if now - t > 600:

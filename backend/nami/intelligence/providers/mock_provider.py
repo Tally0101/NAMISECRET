@@ -32,6 +32,12 @@ class MockProvider:
 
     async def respond(self, instructions: str, messages: list[ChatMessage]) -> ChatResult:
         last = messages[-1].content if messages else ""
+        m = re.search(r"The app just set (.+?) \(it's saved", instructions)
+        if m:  # a reminder was set from Tally's words: confirm it even offline
+            return ChatResult(text=f"got it! I set {m.group(1)}. I'll come get you.",
+                              expression=ExpressionEvent(emotion=Emotion.happy, gesture=Gesture.nod,
+                                                         intensity=0.6, source="model"),
+                              provider=self.name, model=self.model, usage=Usage(), latency_ms=5.0)
         action = _offline_action(last)
         if action is not None:
             text = (f"ahh yes, sitting down on the {action.target}" if action.type is ActionType.sit
