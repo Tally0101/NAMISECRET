@@ -138,7 +138,7 @@ export const api = {
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
   turn: (session_id: string, role: "user" | "assistant", text: string, channel: "voice" | "text") =>
-    post<{ expression: ExpressionEvent; state: CharacterState }>("/api/turns", {
+    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null }>("/api/turns", {
       session_id, role, text, channel,
     }),
   usage: (session_id: string, model: string, usage: unknown) =>

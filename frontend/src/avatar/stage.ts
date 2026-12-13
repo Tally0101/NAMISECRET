@@ -6,6 +6,7 @@
  * neither (and is chosen automatically if "high" can't keep up).
  */
 import * as THREE from "three";
+import { dancePose, easeEnergy, mergeDance } from "./dance";
 import type { MouthShape } from "../audio/lipsync";
 import { CLOSED } from "../audio/lipsync";
 import { AnimationDirector } from "./director";
@@ -75,6 +76,12 @@ export class Stage {
   private pixelRatio: number;
   private lastAdapt = 0;
   mouthSource: (dt: number) => MouthShape = () => CLOSED;
+  /** Music: where the beat is (null = no music) and how much she hums (0..1, set per note). */
+  private beatClock: (() => { phase: number; beat: number; energy?: number }) | null = null;
+  private danceEnergy = 0;
+  private danceTarget = 0;
+  private lastBeat: { phase: number; beat: number; energy?: number } = { phase: 0, beat: 0 };
+  hum = 0;
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
   stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", autoLowered: false };
@@ -308,6 +315,15 @@ export class Stage {
     };
   }
 
+  /** Dance to music: `clock` says where the beat is; null stops (she eases out). */
+  setDance(clock: (() => { phase: number; beat: number; energy?: number }) | null, energy = 1) {
+    this.beatClock = clock;
+    this.danceTarget = Math.max(0, Math.min(1, energy));
+    if (!clock) this.hum = 0;
+  }
+
+  get dancing() { return this.danceEnergy > 0.05; }
+
   useProcedural() {
     this.mover.remove(this.avatar.root);
     this.avatar.dispose();
@@ -339,6 +355,20 @@ export class Stage {
       const sw = this.sitter.seat.swivel;
       const chair = sw && this.sitter.state === "sitting_down" ? this.room.group.getObjectByName(sw.name) : null;
       if (chair && sw) chair.rotation.y = this.swivelFrom + (sw.yaw - this.swivelFrom) * Math.min(1, this.sitter.w * 1.6);
+    }
+    this.danceEnergy = easeEnergy(this.danceEnergy, this.beatClock ? this.danceTarget : 0, dt);
+    if (this.danceEnergy > 0.002) {
+      const b = this.beatClock?.() ?? this.lastBeat;
+      this.lastBeat = b;
+      const talking = pose.mouth.open > 0.05;
+      const d = dancePose({ phase: b.phase, beat: b.beat, energy: this.danceEnergy * (b.energy ?? 1) * (talking ? 0.5 : 1),
+                            seated: this.sitter.w > 0.5, walking: w.speed > 0.05 });
+      pose.bones = mergeDance(pose.bones, d.bones);
+      pose.head.pitch += d.head.pitch; pose.head.yaw += d.head.yaw; pose.head.roll += d.head.roll;
+      pose.bounce += d.bounce;
+    }
+    if (this.hum > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
+      pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
     this.mover.position.set(w.x, 0, w.z);
     this.mover.rotation.y = w.yaw;

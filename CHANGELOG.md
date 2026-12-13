@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added (everyday helper: reminders, study buddy, music)
+- ⏰ Reminders and alarms in Nami's voice. Just say or type it: "remind me at 6 to take the
+  bins out", "remind me in 20 minutes to stretch", "wake me up at 7 every day". The app reads
+  Tally's own words (never the model's), saves the reminder in SQLite and Nami confirms it.
+  When it's due she waves and says it in her reply voice (Piper, free), with a pop-up card and
+  a browser notification; alarms keep chiming until "I'm up" (snooze 5/10). If the window is
+  asleep or closed, the backend shows a Windows notification after a minute. The ⏰ drawer
+  lists, adds and deletes them.
+- 📚 Study buddy: pomodoro timer (25/5, 50/10, 15/3 or custom). Nami sits at her desk, keeps
+  replies short while you focus, cheers you on at breaks (an AI line when a model is set up,
+  canned lines offline) and celebrates at the end. Optional calm music while focusing, and an
+  opt-in nudge if your shared screen drifts off task. Focus minutes per day for the week, no
+  streaks.
+- 🎵 Music: four built-in stations (Starlight Lo-fi, Neon Drift, Pixel Party, Cozy Rain)
+  composed live on the PC from chord progressions and a seed, so there's no licensed music
+  at all; or play a song file from your PC (stays local). She dances to the beat (moves change
+  every 8 beats; head bops when sitting) and hums the melody on the radio with a small round mouth.
+
 ### Added (screen watching)
 - 🖥 now works: pick a window, a tab or your whole screen in the browser's picker and Nami
   watches along. She comments in chat and out loud (or in her own voice during a call) when

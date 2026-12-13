@@ -222,7 +222,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       case "userTranscript":
         addLine("user", a.text, "voice");
         if (gamerRef.current?.status === "asking") void api.gamerAnswer(a.text).then(setGamer).catch(() => {});
-        api.turn(sessionRef.current, "user", a.text, "voice").catch(() => {});
+        api.turn(sessionRef.current, "user", a.text, "voice").then((r) => {
+          // "remind me at 6 to ..." said out loud: the app set it; let her confirm it
+          if (r.reminder) callRef.current?.sendSystemNote(`[app] Reminder set for Tally: "${r.reminder.text}" at ${r.reminder.due_local}${r.reminder.repeat === "daily" ? " (every day)" : ""}. Confirm it briefly.`);
+        }).catch(() => {});
         break;
       case "assistantDelta": {
         captionRef.current += a.delta;
@@ -578,6 +581,17 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, [onScreenFrame, stopScreen]);
   useEffect(() => () => { screenRef.current?.stop(); }, []);
 
+  /** Nami says something herself (reminders, study buddy): chat line, face, and her reply voice. */
+  const say = useCallback((text: string, e?: ExpressionEvent) => {
+    addLine("assistant", text, "text");
+    if (e) express(e);
+    if (callRef.current && status === "live") {   // in a realtime call she says it in her own words
+      callRef.current.sendSystemNote(`[app] Say this to Tally now, briefly, in your own words: "${text}"`);
+      return;
+    }
+    speechRef.current.speak(text, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current);
+  }, [express, setPhase, status]);
+
   const closeGame = useCallback(() => {
     // the console game keeps going with the panel closed (stop it from the panel)
     setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
@@ -589,5 +603,6 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
     sharing, startScreen, stopScreen,
+    say, runAction, sessionId: sessionRef.current,
   };
 }

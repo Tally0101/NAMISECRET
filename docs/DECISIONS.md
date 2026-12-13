@@ -166,3 +166,17 @@ A test fails if personal markers appear in tracked core files.
 - Same vision provider choice as game play (NVIDIA when chat runs on NVIDIA, else OpenAI).
   The model answers {seen, speak, line}; repeats are dropped. The last few `seen` notes are
   RAM-only context (scene describe) and are cleared on stop. Nothing is persisted.
+
+## ADR-017: Everyday helper (reminders, study buddy, music) (2026-12-13)
+- Reminders are parsed from Tally's own words by a deterministic parser (backend/nami/everyday),
+  not requested by the model: no schema change, works offline, and the AI can't invent one.
+  The reply prompt gets "the app just set ..." so she confirms what really happened.
+- Firing: the app polls every 5 s, rings (card, chime, notification, her Piper voice). A
+  backend thread shows a Windows toast (PowerShell, text via env vars) if a reminder rang
+  unseen for 60 s. No Tauri notification plugin yet.
+- Music is generated, not recorded: stations.ts composes bars from a seed, music.ts plays
+  them on a handful of WebAudio oscillators. Zero licensing for a paid app and cheap on CPU.
+  User files stay local; a small onset/tempo tracker (beat.ts) finds their beat for dancing.
+- Dancing is additive and procedural (avatar/dance.ts), separate from hand-made clips.
+- Focus timer runs in the page (localStorage), the backend keeps status for the prompt and a
+  minutes-per-session log; totals only, no streaks (fairness rules).

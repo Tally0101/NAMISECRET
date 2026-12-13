@@ -5,8 +5,10 @@ import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Pan
 import { useNami } from "./useNami";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
+import { useEveryday } from "../everyday/useEveryday";
+import { EverydayPanel, FocusPill, RingingCard } from "../everyday/EverydayPanel";
 
-type Panel = "chat" | "settings" | "memory" | null;
+type Panel = "chat" | "settings" | "memory" | "everyday" | null;
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -31,6 +33,8 @@ export function App() {
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
   const clock = useClock(nami.callStart);
+  const everyday = useEveryday({ stage, say: nami.say, runAction: nami.runAction, sessionId: nami.sessionId,
+                                 offline: nami.config?.chat_provider === "mock" });
   const live = nami.status === "live";
   const inCall = live || nami.status === "connecting";
 
@@ -110,6 +114,8 @@ export function App() {
           ) : (
             <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
           )}
+          <FocusPill ev={everyday} />
+          {everyday.now && <span className="indicator on" title={`Playing: ${everyday.now.title}`}>🎵 {everyday.now.title}</span>}
           {gameView && (
             <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
               🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
@@ -127,6 +133,7 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      <RingingCard ev={everyday} />
       {nami.game === "console" && (
         <ConsolePanel status={nami.gamer} onStatus={nami.setGamer} onClose={nami.closeGame} />
       )}
@@ -163,6 +170,8 @@ export function App() {
           title="Let Nami play a console game in your emulator while you watch"
           onClick={() => (nami.game === "console" ? nami.closeGame() : nami.setGame("console"))}>🕹</button>
         <span className="sep" />
+        <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
+          onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>
         <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
         <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
         <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
@@ -187,6 +196,7 @@ export function App() {
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
       )}
+      {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
