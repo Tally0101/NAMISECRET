@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- Default avatar: the user's own VRoid model ("ryoko 2", VRM 1.0) loads from
+  `assets/avatars/nami.vrm` (git-ignored; its licence forbids redistribution
+  and modification). Camera sits closer for real-scale VRM heads.
 - Nami's room restyled after the user's reference image: neon purple/magenta
   lighting, neon cat sign, game shelves with hanging vines, dual-monitor desk
   with lava lamp, mic arm and gaming chair, night-city window with blinds and

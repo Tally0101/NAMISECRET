@@ -71,7 +71,9 @@ export class Stage {
     this.avatar.root.updateMatrixWorld(true);
     this.avatar.focusPoint(this.focus);
     this.focus.y -= 0.12; // head-and-shoulders with some room visible, like a video call
-    this.camera.position.set(this.focus.x, this.focus.y + 0.08, this.focus.z + 1.75);
+    // VRMs are real-scale (smaller head than the stylised placeholder): sit closer.
+    const dist = this.avatar.kind === "vrm" ? 1.4 : 1.75;
+    this.camera.position.set(this.focus.x, this.focus.y + 0.08, this.focus.z + dist);
     this.camera.lookAt(this.focus);
   }
 
