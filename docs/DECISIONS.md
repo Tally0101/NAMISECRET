@@ -193,7 +193,7 @@ A test fails if personal markers appear in tracked core files.
 - Joining: Open to LAN requires Microsoft auth, so the recommended path is a private offline-mode
   server bound to 127.0.0.1 (scripts/minecraft-server.ps1) or the OfflineLAN Fabric mod.
 
-## ADR-019: Everyday helper (reminders, study buddy, music) (2026-12-13)
+## ADR-020: Everyday helper (reminders, study buddy, music) (2026-12-13)
 - Reminders are parsed from Tally's own words by a deterministic parser (backend/nami/everyday),
   not requested by the model: no schema change, works offline, and the AI can't invent one.
   The reply prompt gets "the app just set ..." so she confirms what really happened.
