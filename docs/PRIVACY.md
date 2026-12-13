@@ -63,8 +63,10 @@ profiles tell her never to read other players' names or chat out loud.
   where it came from and whether you approved it. Only approved memories are put in prompts,
   and only into the prompt for that model call. Retrieval runs locally, with no embeddings
   service, so nothing is sent anywhere just to index it.
-- Forget a memory from the Memory panel, or delete `data/nami.sqlite3` to wipe them all.
-  Shared memories from `nami_core/shared_memories.json` are edited in that file.
+- See, edit, pin or forget any memory in the 🧠 Memory panel. "Forget everything…" (with a
+  confirmation) deletes them all at once, and can clear the conversation log too; deleting
+  `data/nami.sqlite3` does the same by hand. Shared memories from
+  `nami_core/shared_memories.json` are edited in that file.
 - The spending ledger stores amounts, model names and session ids only, never message text.
 
 
@@ -115,3 +117,9 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   only the phone page and chat; the main API stays on 127.0.0.1. Paired phones are listed in 📱
   and can be removed at once. Phone texts are stored with your other chats in
   `data/nami.sqlite3` and can be deleted in 🧠. Plain HTTP on the LAN: see docs/PHONE.md.
+
+## Welcome screen (2026-12-13)
+- A key pasted on the welcome screen is saved only in NAMI's `.env` file on this PC and sent only
+  to that AI company when Nami thinks. No screen or endpoint shows it again.
+- The name you give is saved in `nami_core/user_profile.json` on this PC and used only in Nami's
+  prompt, like the rest of that file. Delete or edit that file to change it.

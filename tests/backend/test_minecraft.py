@@ -22,6 +22,7 @@ def test_parse_do_accepts_only_known_commands():
     assert parse_do("build hut cobblestone") == {"type": "build", "shape": "hut", "block": "cobblestone"}
     assert parse_do("goto 10 64 -20") == {"type": "goto", "x": 10, "y": 64, "z": -20}
     assert parse_do("emote moonwalk") == {"type": "emote", "kind": "dance"}
+    assert parse_do("craft stone_pickaxe") == {"type": "craft", "item": "stone_pickaxe", "count": 1}
     for bad in ("rm -rf /", "build castle", "collect ../../x 3", "goto 1 2", "op Nami", "", "goto 1 999 1"):
         assert parse_do(bad) is None, bad
 
@@ -38,6 +39,7 @@ def test_quick_intent_understands_plain_requests():
     assert quick_intent("can you chop some trees") == {"type": "collect", "block": "wood", "count": 6}
     assert quick_intent("STOP") == {"type": "stop"}
     assert quick_intent("build us a little house") == {"type": "build", "shape": "hut", "block": None}
+    assert quick_intent("can you make a pickaxe") == {"type": "craft", "item": "wooden_pickaxe", "count": 1}
     assert quick_intent("lol nice") is None
 
 

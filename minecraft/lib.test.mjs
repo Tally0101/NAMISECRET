@@ -8,7 +8,7 @@ const reg = { blocksByName: Object.fromEntries(["oak_log", "birch_log", "strippe
 test("aliases map words to real blocks", () => {
   assert.deepEqual(blockAliases("wood", reg).sort(), ["birch_log", "oak_log"]);
   assert.deepEqual(blockAliases("diamonds", reg), ["diamond_ore", "deepslate_diamond_ore"]);
-  assert.deepEqual(blockAliases("dirt", reg), ["dirt"]);
+  assert.deepEqual(blockAliases("dirt", reg), ["dirt"]);  // grass_block not in this fake registry
   assert.deepEqual(blockAliases("unobtainium", reg), []);
 });
 

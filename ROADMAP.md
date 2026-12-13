@@ -103,6 +103,7 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - M-3 (P1) Relevance retrieval (embeddings + recency + importance), top-k
   injected into instructions; debug panel shows what was retrieved.
 - M-4 (P1) Memory UI: browse by category, edit, correct, delete, export.
+  DONE 2026-12-13: memory viewer (search, category filter, edit, pin, forget everything; ADR-032).
 - M-5 (P2) Personality editor UI with validation + version bump.
 - M-6 (P2) Evaluate Letta vs in-house design (ADR-009).
 - M-7 (P2) Character state UI + "reset mood"; state influences voice style.
@@ -134,6 +135,8 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
   contextual reactions with rate limits.
 
 ## Sprint 7 — Production release
+- DONE (2026-12-13): first-launch welcome (name, voice, AI brain incl. pasting a key, toolbar
+  tour), skippable, reopen from Settings (ADR-033). Next: try it on Tally's PC as a new player.
 - R-2 Bundle backend as a Tauri sidecar (PyInstaller/uv), start/stop with
   the window. R-3 Store keys in Windows Credential Manager instead of .env.
   R-4 NSIS installer + updater. R-5 CI (pytest, vitest, build, cargo check,
