@@ -1,0 +1,19 @@
+{
+  "name": "nami-website",
+  "private": true,
+  "type": "module",
+  "description": "NAMI sales site: landing page, Stripe Checkout, licence keys, downloads and the Plus/Gamer cloud brain (Cloudflare Pages + Functions + D1 + R2).",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "db:local": "wrangler d1 migrations apply nami --local",
+    "test": "vitest run",
+    "e2e": "node test/e2e.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.50.0"
+  }
+}

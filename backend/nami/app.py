@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .companions import CompanionStore, personality_for, register_companions
 from .config import REPO_ROOT, Settings, load_settings
+from .licensing import masked, normalize_key, plan_status, write_license_key
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
 from .everyday import Everyday
@@ -124,6 +125,10 @@ class LimitsIn(BaseModel):
 
 class ConfigIn(BaseModel):
     chat_provider: str
+
+
+class LicenseIn(BaseModel):
+    key: str = Field(max_length=64)
 
 
 class EmulatorIn(BaseModel):
@@ -368,6 +373,37 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         except ProviderError as e:
             raise provider_error(e) from e
         return await get_config()
+
+    # -- NAMI plan (Plus / Gamer): licence key from the website ------------------
+    license_path = settings.data_dir / "license.json"
+
+    @app.get("/api/license")
+    async def get_license():
+        key = settings.nami_license_key
+        out = {"set": bool(key), "key_hint": masked(key), "cloud_url": settings.nami_cloud_url,
+               "active_brain": holder["provider"].name == "nami-cloud"}
+        if key:
+            out["plan"] = await plan_status(settings.nami_cloud_url, key)
+        return out
+
+    @app.post("/api/license")
+    async def set_license(body: LicenseIn):
+        key = normalize_key(body.key)
+        if not key:
+            raise HTTPException(400, "That doesn't look like a NAMI licence key (NAMI-XXXX-XXXX-XXXX-XXXX).")
+        write_license_key(license_path, key)
+        settings.nami_license_key = key
+        holder["provider"] = make_provider("nami-cloud", settings)  # paying for the plan = use it
+        return await get_license()
+
+    @app.delete("/api/license")
+    async def clear_license():
+        write_license_key(license_path, None)
+        settings.nami_license_key = None
+        if holder["provider"].name == "nami-cloud":
+            fallback = next((p for p in ("openai", "anthropic", "nvidia") if p in settings.available_providers), "mock")
+            holder["provider"] = make_provider(fallback, settings)
+        return await get_license()
 
     # -- realtime voice ----------------------------------------------------
     @app.post("/api/realtime/session")

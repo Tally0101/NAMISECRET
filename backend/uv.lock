@@ -529,14 +529,19 @@ dependencies = [
     { name = "httpx" },
     { name = "openai" },
     { name = "pillow" },
-    { name = "piper-tts" },
     { name = "pydantic" },
     { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+piper = [
+    { name = "piper-tts" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
+    { name = "piper-tts" },
     { name = "pytest" },
 ]
 
@@ -548,14 +553,16 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "openai", specifier = ">=3.68" },
     { name = "pillow", specifier = ">=11.0" },
-    { name = "piper-tts", specifier = ">=1.9.1" },
+    { name = "piper-tts", marker = "extra == 'piper'", specifier = ">=1.9.1" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "uvicorn", specifier = ">=0.56" },
 ]
+provides-extras = ["piper"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.29" },
+    { name = "piper-tts", specifier = ">=1.9.1" },
     { name = "pytest", specifier = ">=9.2" },
 ]
 

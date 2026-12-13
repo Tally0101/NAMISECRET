@@ -150,3 +150,24 @@ Sprint 4.
 - Phone page tested in headless Chromium with iPhone 13 emulation against the real backend
   (mock provider): pair from the QR link, send, history after reload. NOT tested on a real
   phone, on Windows Firewall, or over Tailscale.
+
+## 2026-12-13: packaging and the sales site
+- Stripe webhooks (docs.stripe.com/webhooks, read 2026-12-13): `Stripe-Signature` has `t` and one
+  or more `v1` entries plus unsigned debug entries (`v0`, `secret`, `destination`, `payload`) in any
+  order; signed payload = `<t>.<raw body>`, HMAC-SHA256 with the `whsec_` secret, constant-time
+  compare, libraries default to 5 minutes tolerance. Duplicate deliveries: track event ids.
+- Stripe Checkout Sessions create (docs.stripe.com/api/checkout/sessions/create, 2026-12-13): form
+  encoded, `mode` payment|subscription, `line_items[i][price|quantity]`, `success_url`,
+  `cancel_url`, `client_reference_id`, `customer`, `customer_creation` (payment mode only),
+  `subscription_data`, `metadata`, `allow_promotion_codes`, `automatic_tax`. Example header
+  `Stripe-Version: 2026-11-18.endive` (pinned in wrangler.toml). Subscription period end read from
+  the subscription or, on newer versions, its first item.
+- Tauri 2 resources (v2.tauri.app/develop/resources): object form maps source → target;
+  `"dir/"` copies recursively; resolve with `app.path().resolve(.., BaseDirectory::Resource)`.
+  Sidecar page (v2.tauri.app/develop/sidecar) read; not used (one-folder backend instead).
+- Cloudflare Pages Functions config (developers.cloudflare.com/pages/functions/wrangler-configuration):
+  `pages_build_output_dir`, `[[d1_databases]]` binding, `[vars]`; local `wrangler pages dev`
+  with local D1. wrangler 4.x installed from npm; e2e run locally 2026-12-13 (10 checks).
+- Python licences of the frozen backend listed from package metadata: all permissive except
+  piper-tts (GPL-3.0, excluded) and PyAV's bundled FFmpeg (libx264/libx265 in `av.libs`, GPL;
+  replaced by a stub, faster-whisper only uses it for files).

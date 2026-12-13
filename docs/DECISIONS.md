@@ -272,3 +272,32 @@ strict CSP. Phone chat calls the same chat function as the PC (session `phone-<d
 both sides get a 12-hour recap of the other conversation. Plain HTTP on the LAN; Tailscale for
 encryption/remote. Rejected for v1: a cloud relay (cost, privacy change), self-signed HTTPS
 (scary certificate warnings on phones), native store apps (see docs/PHONE.md for what they need).
+
+## ADR-025: Selling NAMI: Tauri installer + Cloudflare/Stripe site + licence-key cloud brain (2026-12-13)
+
+**Context.** tally asked to package NAMI as a sellable app and build the website that sells it,
+with higher-priced tiers for stronger AI. Blockers: the default avatar's licence forbids
+redistribution, and piper-tts is GPL-3.0.
+
+**Decision.**
+- Installer: Tauri NSIS. The backend is frozen with PyInstaller (one folder, bundled as a Tauri
+  resource) and started/stopped by the shell; the main window loads `http://127.0.0.1:8765`
+  so the packaged app behaves exactly like the browser version. Player files live in the app-data
+  folder (`NAMI_HOME`), shipped files in the bundle (`REPO_ROOT` = `sys._MEIPASS`).
+- Licences: Piper becomes an opt-in extra (not in the paid build); PyAV is replaced by a stub
+  (its FFmpeg is GPL-built); no `.vrm` ships. A release gate and a notices generator fail the
+  build otherwise (docs/LICENSING.md).
+- Website: static pages + Cloudflare Pages Functions + D1 + R2, Stripe Checkout (hosted) with
+  hand-verified webhook signatures, no SDK. Fulfilment is idempotent and runs from both the
+  webhook and the success page.
+- Accounts: the licence key is the login (no passwords to store). Plans: Plus and Gamer use the
+  `nami-cloud` provider, an OpenAI-compatible proxy that picks the plan's model, keeps the AI key
+  server-side and stops at a per-player monthly **USD budget** (not a raw message count), so
+  margins hold whatever the conversation length. Running out falls back to the player's own
+  key / free mode; plans never touch affection or mood (fairness rules).
+- No DRM in the app: the download is gated, the app isn't.
+
+**Alternatives.** Merchant of record (Paddle/Lemon Squeezy) instead of Stripe: simpler tax, higher
+fees; kept as an owner decision (docs/LAUNCH.md). Supabase accounts: one more service and
+passwords to protect; licence keys cover v1. Sidecar via externalBin: needs a one-file
+PyInstaller build that unpacks on every start; a resource folder starts faster.

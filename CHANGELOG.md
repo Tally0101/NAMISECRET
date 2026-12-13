@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added (selling NAMI)
+- Windows installer: the backend is bundled (PyInstaller) and starts and stops with the app;
+  a splash shows while it starts. Your settings, memories and licence live in the app-data
+  folder, so updates never touch them. Build: packaging/README.md.
+- Website (website/): landing page, pricing, Stripe Checkout, licence keys, buyers-only
+  download, account page with Stripe's billing portal, draft legal pages.
+- NAMI plans: Settings → NAMI plan takes the licence key; Plus and Gamer give Nami a cloud brain
+  with no AI key of your own (Gamer uses the stronger model). Monthly allowance per plan.
+- Release gate: builds fail if an avatar/room model, personal file, Piper or GPL FFmpeg is inside.
+
+### Changed
+- Piper voice is now an optional extra (`uv sync --extra piper`; the start scripts include it).
+  Without Piper the default reply voice is the computer's own voice.
+
 ### Added (character creator)
 - 👤 Companions: make your own companion with a name, pronouns, a one-line description,
   personality sliders (shy-bold, chill-hyper, serious-silly, reserved-affectionate,

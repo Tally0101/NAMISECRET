@@ -60,7 +60,7 @@ Settings → Load .vrm file.
 ## Development
 
 ```bash
-cd backend && uv sync && uv run python -m nami     # API on 127.0.0.1:8765
+cd backend && uv sync --extra piper && uv run python -m nami   # API on 127.0.0.1:8765
 cd frontend && npm install && npm run dev           # UI on localhost:5173 (proxies /api)
 cd backend && uv run pytest                         # backend tests
 cd frontend && npm test && npm run build            # frontend tests + type check
@@ -78,6 +78,9 @@ voice), `config/` (personality, character state, pricing), `docs/`.
 - [docs/API_PROVIDERS.md](docs/API_PROVIDERS.md) — providers, models, costs
 - [docs/PRIVACY.md](docs/PRIVACY.md) — what is sent and stored
 - [docs/TESTING.md](docs/TESTING.md) — test suites and manual checklist
+- [docs/LAUNCH.md](docs/LAUNCH.md) — selling NAMI: accounts to create, test run, go live
+- [docs/LICENSING.md](docs/LICENSING.md) — what the paid app may ship
+- [packaging/README.md](packaging/README.md) · [website/README.md](website/README.md) — installer and sales site
 - [ROADMAP.md](ROADMAP.md) — sprints and backlog · [CHANGELOG.md](CHANGELOG.md)
 
 ## Troubleshooting

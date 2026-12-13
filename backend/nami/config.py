@@ -8,11 +8,47 @@ provider adapters; they are never returned by any API endpoint.
 from __future__ import annotations
 
 import os
+import shutil
+import sys
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# Where the shipped files are (nami_core/, config/, frontend/dist). In a source checkout
+# that's the repo; in the packaged app (PyInstaller, see packaging/) it's the unpacked
+# bundle. NAMI_RESOURCE_DIR overrides both.
+FROZEN = bool(getattr(sys, "frozen", False))
+_BUNDLE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+REPO_ROOT = Path(os.environ.get("NAMI_RESOURCE_DIR") or (_BUNDLE if FROZEN else Path(__file__).resolve().parents[2]))
+
+
+def user_root() -> Path:
+    """Where the player's own files live: .env, data/, license, their avatars and rooms.
+
+    Source checkout: the repo (as before). Packaged app: NAMI_HOME (the desktop shell sets
+    it to the app-data folder) or %APPDATA%/NAMI, so an update never touches personal data.
+    """
+    home = os.environ.get("NAMI_HOME")
+    if home:
+        return Path(home)
+    if not FROZEN:
+        return REPO_ROOT
+    base = os.environ.get("APPDATA") or str(Path.home() / ".local" / "share")
+    return Path(base) / "NAMI"
+
+
+def prepare_user_root(root: Path) -> None:
+    """Packaged app, first run: make the user folders and an editable copy of nami_core/
+    (personal files such as user_profile.json are never shipped; players add their own)."""
+    if root == REPO_ROOT:
+        return
+    for sub in ("data", "avatars", "rooms", "animations"):
+        (root / sub).mkdir(parents=True, exist_ok=True)
+    core = root / "nami_core"
+    if not core.is_dir() and (REPO_ROOT / "nami_core").is_dir():
+        # never copy a developer's personal files, even when running from a checkout
+        shutil.copytree(REPO_ROOT / "nami_core", core, ignore=shutil.ignore_patterns(
+            "user_profile.json", "shared_memories.json", "conversation_history.json"))
 
 
 def load_dotenv(path: Path) -> None:
@@ -35,6 +71,9 @@ class Settings(BaseModel):
     anthropic_api_key: str | None = None
     nvidia_api_key: str | None = None
     elevenlabs_api_key: str | None = None
+    # NAMI Plus / Gamer plan: the licence key from the website (sent only to nami_cloud_url)
+    nami_license_key: str | None = None
+    nami_cloud_url: str = "https://nami.example"  # set NAMI_CLOUD_URL once the site has a domain
     # Stream co-host: read YouTube live chat (Twitch chat needs no key)
     youtube_api_key: str | None = None
 
@@ -88,6 +127,8 @@ class Settings(BaseModel):
             out.append("openai")
         if self.nvidia_api_key:
             out.append("nvidia")
+        if self.nami_license_key:
+            out.append("nami-cloud")
         return out
 
     @property
@@ -101,14 +142,24 @@ def _env(name: str, default: str | None = None) -> str | None:
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
-    load_dotenv(env_file or REPO_ROOT / ".env")
+    home = user_root()
+    prepare_user_root(home)
+    load_dotenv(env_file or home / ".env")
+    from .licensing import read_license_key  # local import: licensing imports nothing from here
+
     s = Settings(
         openai_api_key=_env("OPENAI_API_KEY"),
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
         nvidia_api_key=_env("NVIDIA_API_KEY"),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         youtube_api_key=_env("YOUTUBE_API_KEY"),
+        nami_license_key=_env("NAMI_LICENSE_KEY"),
     )
+    if home != REPO_ROOT:  # packaged app: personal files live in the user folder
+        s = s.model_copy(update={
+            "core_dir": home / "nami_core", "state_defaults_path": home / "nami_core" / "character_state.json",
+            "data_dir": home / "data", "avatars_dir": home / "avatars",
+            "rooms_dir": home / "rooms", "animations_dir": home / "animations"})
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),
         "anthropic_model": _env("NAMI_ANTHROPIC_MODEL"),
@@ -126,6 +177,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
         "phone_port": _env("NAMI_PHONE_PORT"),
+        "nami_cloud_url": _env("NAMI_CLOUD_URL"),
     }
     # Model choices come from config/router.json unless .env overrides them.
     from .intelligence.router import (
@@ -165,11 +217,13 @@ def load_settings(env_file: Path | None = None) -> Settings:
         if getattr(s, key) == "off":
             setattr(s, key, None)
     s.data_dir = Path(s.data_dir)
+    if not s.nami_license_key:  # entered in Settings → NAMI plan
+        s.nami_license_key = read_license_key(s.data_dir / "license.json")
     s.port = int(s.port)
     s.phone_port = int(s.phone_port)
     if s.chat_provider not in s.available_providers:
         # Requested provider has no key: fall back to the best available one.
         s.chat_provider = next(
-            (p for p in ("openai", "anthropic", "nvidia") if p in s.available_providers), "mock"
+            (p for p in ("nami-cloud", "openai", "anthropic", "nvidia") if p in s.available_providers), "mock"
         )
     return s

@@ -1,0 +1,9 @@
+{
+  "$comment": "Merged by packaging/build-windows.ps1 (tauri build --config): bundles the frozen backend built by PyInstaller into the installer.",
+  "bundle": {
+    "resources": {
+      "../../build/backend/nami-backend/": "backend/",
+      "../../build/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    }
+  }
+}

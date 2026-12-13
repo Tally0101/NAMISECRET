@@ -1,0 +1,41 @@
+# Cloudflare Pages project for the NAMI website. See website/README.md for setup.
+# Secrets are NOT here. Set them in the Cloudflare dashboard (Pages project → Settings →
+# Variables and Secrets) or with `npx wrangler pages secret put NAME`:
+#   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, AI_API_KEY
+# For local dev put test values in website/.dev.vars (git-ignored).
+name = "nami"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-12-01"
+
+[vars]
+SITE_URL = "http://localhost:8788"            # change to https://<your domain> in the dashboard
+STRIPE_API_BASE = "https://api.stripe.com"
+STRIPE_API_VERSION = "2026-11-18.endive"      # checked on docs.stripe.com 2026-12-13
+STRIPE_AUTOMATIC_TAX = "false"                # "true" once Stripe Tax is set up
+# Stripe Price ids (Products → each product → Pricing). Test-mode ids in test mode.
+STRIPE_PRICE_APP = "price_REPLACE_app_9_99"
+STRIPE_PRICE_PLUS = "price_REPLACE_plus_4_99_month"
+STRIPE_PRICE_GAMER = "price_REPLACE_gamer_9_99_month"
+# Cloud brain (OpenAI-compatible Chat Completions). The key is the AI_API_KEY secret.
+AI_BASE_URL = "https://api.openai.com/v1"
+INSTALLER_OBJECT = "NAMI-setup.exe"           # file name in the R2 bucket
+# Per plan: model, monthly AI budget in USD (what NAMI may spend per player), the message
+# estimate shown to players, and the model's prices per 1M tokens (config/pricing.json).
+TIERS = '''
+{
+  "plus":  { "label": "Plus",  "model": "gpt-6.2-sol",   "budget_usd": 2.5, "approx_messages": 600,
+             "price": { "in": 2.0, "cached_in": 0.1, "out": 10.0 } },
+  "gamer": { "label": "Gamer", "model": "gpt-6.3-astra", "budget_usd": 5.5, "approx_messages": 500,
+             "price": { "in": 8.0, "cached_in": 0.4, "out": 40.0 } }
+}
+'''
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nami"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from `npx wrangler d1 create nami`
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "INSTALLERS"
+bucket_name = "nami-installers"

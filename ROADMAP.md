@@ -123,11 +123,16 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - G-1 Game-window capture, game detection, spoiler-safe advice toggle,
   contextual reactions with rate limits.
 
-## Sprint 7 — Production release
-- R-2 Bundle backend as a Tauri sidecar (PyInstaller/uv), start/stop with
-  the window. R-3 Store keys in Windows Credential Manager instead of .env.
-  R-4 NSIS installer + updater. R-5 CI (pytest, vitest, build, cargo check,
-  smoke). R-6 Security review. R-7 Module docs.
+## Sprint 7 — Production release 🟡
+- ✅ R-2 Backend frozen with PyInstaller, bundled in the installer, started/stopped by the shell
+  (packaging/, ADR-025). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
+- ✅ Sales site (website/): Stripe Checkout, licence keys, gated download, account page,
+  Plus/Gamer cloud brain with monthly budgets. ✅ Licence gate (docs/LICENSING.md).
+- Open: test the installer on Windows (mic permission, first start); code signing; original
+  default avatar; tally's account steps (docs/LAUNCH.md); legal pages filled in.
+- R-3 Store keys in Windows Credential Manager instead of .env. R-4b auto-updater.
+  R-5 CI on pull requests (pytest, vitest, build, cargo check, smoke). R-6 Security review.
+  Lost-key email recovery. Steam build (Steam checkout for plans).
 
 ## Performance backlog
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU

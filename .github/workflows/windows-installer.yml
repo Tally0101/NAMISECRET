@@ -1,0 +1,43 @@
+# Builds the NAMI Windows installer. Runs only when started by hand (Actions → "Windows
+# installer" → Run workflow) or when a version tag like v0.2.0 is pushed. The installer is
+# attached to the run as an artifact; nothing is published anywhere public.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: Backend tests
+        working-directory: backend
+        run: uv run pytest -q
+
+      - name: Build installer (frontend, frozen backend, release check, Tauri NSIS)
+        shell: pwsh
+        run: ./packaging/build-windows.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NAMI-windows-installer
+          path: frontend/src-tauri/target/release/bundle/nsis/*.exe
+          retention-days: 14

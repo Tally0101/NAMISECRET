@@ -24,6 +24,12 @@ def make_provider(name: str, settings) -> ChatProvider:
 
         return NvidiaProvider(settings.nvidia_api_key, settings.nvidia_chat_model,
                               settings.nvidia_reasoning_effort)
+    if name == "nami-cloud":
+        if not settings.nami_license_key:
+            raise ProviderError("nami-cloud", "no NAMI plan licence key entered")
+        from .nami_cloud_provider import NamiCloudProvider
+
+        return NamiCloudProvider(settings.nami_license_key, settings.nami_cloud_url)
     if name == "mock":
         return MockProvider()
     raise ProviderError(name, "unknown provider")

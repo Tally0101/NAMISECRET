@@ -98,3 +98,14 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   only the phone page and chat; the main API stays on 127.0.0.1. Paired phones are listed in 📱
   and can be removed at once. Phone texts are stored with your other chats in
   `data/nami.sqlite3` and can be deleted in 🧠. Plain HTTP on the LAN: see docs/PHONE.md.
+
+## NAMI plans and the packaged app (2026-12-13)
+- With a Plus/Gamer licence key, text chat goes to the NAMI website's `/api/ai/v1` (instead of
+  straight to an AI provider), which forwards it to the plan's AI provider. The site stores only
+  the licence, plan status and a monthly message count and cost per key; it doesn't log message
+  content. The app sends the key only to `NAMI_CLOUD_URL`; no API endpoint returns it (Settings
+  shows the last four characters).
+- Packaged app: everything personal (settings, memories, history, licence, the player's avatars
+  and rooms) lives in the app-data folder; the installer and updates never include or overwrite it.
+- Website: no analytics or ad cookies; the account page remembers the key in the browser's local
+  storage. Stripe handles card details on its own pages.

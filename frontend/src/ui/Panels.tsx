@@ -7,6 +7,7 @@ import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/type
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
+import { PlanSection } from "./PlanSection";
 
 export function Drawer(props: { title: string; onClose: () => void; children: React.ReactNode; side?: "left" | "right" }) {
   return (
@@ -144,6 +145,7 @@ export function SettingsPanel(props: {
             : "restart NAMI to check"}
         </p>
       </section>
+      <PlanSection />
       <section>
         <h3>Audio</h3>
         <label>Microphone

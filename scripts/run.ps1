@@ -42,8 +42,8 @@ if ($Rebuild -or -not (Test-Path "dist\index.html")) { npm run build }
 Pop-Location
 
 Push-Location "$root\backend"
-uv sync --quiet
-$backend = Start-Process -PassThru -NoNewWindow uv -ArgumentList "run", "python", "-m", "nami"
+uv sync --quiet --extra piper   # Piper voice (GPL-3.0) is opt-in; see docs/LICENSING.md
+$backend = Start-Process -PassThru -NoNewWindow uv -ArgumentList "run", "--extra", "piper", "python", "-m", "nami"
 Pop-Location
 
 # wait for the backend
