@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from nami.app import create_app
 from nami.intelligence.providers import MockProvider
-from nami.phone import PhoneHub, client_allowed, continuity_note
+from nami.phone import PhoneHub, client_allowed, continuity_note, host_allowed
 
 
 class Clock:
@@ -25,6 +25,24 @@ class Clock:
 ])
 def test_only_home_network_clients(host, ok):
     assert client_allowed(host) is ok
+
+
+@pytest.mark.parametrize("host,ok", [
+    ("192.168.1.5:8766", True), ("[fe80::1]:8766", True), ("gaming-pc:8766", True), ("gaming-pc.local", True),
+    ("pc.tail1234.ts.net:8766", True), ("localhost:8766", True), ("evil.example.com", False),
+    ("rebind.attacker.net:8766", False), ("", False), (None, False), ("a b", False),
+])
+def test_host_header_rebinding_guard(host, ok):
+    assert host_allowed(host) is ok
+
+
+def phone_client_host(app, host_header):
+    return TestClient(app.state.phone_app(), client=("192.168.1.20", 50000), base_url=f"http://{host_header}")
+
+
+def test_phone_refuses_rebound_domain(app):
+    assert phone_client_host(app, "evil.example.com").get("/").status_code == 403
+    assert phone_client_host(app, "192.168.1.5:8766").get("/").status_code != 403
 
 
 def test_pairing_code_rules(tmp_path):
@@ -74,7 +92,7 @@ def app(settings):
 
 
 def phone_client(app, host="192.168.1.20"):
-    return TestClient(app.state.phone_app(), client=(host, 50000))
+    return TestClient(app.state.phone_app(), client=(host, 50000), base_url="http://192.168.1.5:8766")
 
 
 def test_phone_flow(client, minter):

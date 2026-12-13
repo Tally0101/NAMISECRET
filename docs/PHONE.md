@@ -39,7 +39,7 @@ phone in **📱** at any time: it's signed out at once.
 - Pairing gives the phone a random 256-bit token. The PC keeps only its SHA-256 hash
   (`data/phone/devices.json`). Chat is limited to 20 messages a minute per phone, and
   pairing to 10 wrong codes per 10 minutes.
-- No CORS, a strict Content-Security-Policy and no framing, so other websites can't drive it.
+- No CORS, a strict Content-Security-Policy, no framing, and the address must be an IP, a one-word PC name, a .local or a Tailscale .ts.net name (blocks DNS-rebinding tricks), so other websites can't drive it.
 - **It's plain HTTP.** Your home Wi-Fi password protects it from outsiders, but someone already
   on the same Wi-Fi could read the texts. Don't use it on public or shared Wi-Fi. For
   encryption, use Tailscale:

@@ -68,6 +68,26 @@ def client_allowed(host: str | None) -> bool:
     return ip.is_private and not ip.is_unspecified
 
 
+def host_allowed(host_header: str | None) -> bool:
+    """Defence against DNS rebinding: the page must be opened by IP address, a one-word PC name,
+    a .local name or a Tailscale .ts.net name, never through some website's domain."""
+    if not host_header:
+        return False
+    h = host_header.strip().lower()
+    if h.startswith("["):  # [ipv6]:port
+        h = h[1:h.find("]")] if "]" in h else h
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    try:
+        ipaddress.ip_address(h)
+        return True
+    except ValueError:
+        pass
+    if not h or not all(c.isalnum() or c in "-." for c in h):
+        return False
+    return "." not in h or h.endswith((".local", ".ts.net")) or h == "localhost"
+
+
 def lan_addresses() -> list[str]:
     """This PC's home-network IPv4 addresses (best effort, no packets sent)."""
     found: list[str] = []
@@ -292,7 +312,7 @@ def build_phone_app(hub: PhoneHub, *, chat: ChatFn, history: Callable[[str, int]
     @app.middleware("http")
     async def guard(request: Request, call_next):
         host = request.client.host if request.client else None
-        if not client_allowed(host):
+        if not client_allowed(host) or not host_allowed(request.headers.get("host")):
             return JSONResponse({"detail": "only devices on your home network can use this"}, status_code=403)
         if request.method == "POST" and request.headers.get("origin"):
             own = f"{request.url.scheme}://{request.headers.get('host', '')}"
