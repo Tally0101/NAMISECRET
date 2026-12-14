@@ -1,0 +1,41 @@
+{
+  "title": "Terraria buddy",
+  "creator": "NAMI examples",
+  "description": "Nami learns Terraria, gets a few extra lines, and keeps a little death counter on screen.",
+  "licence": {"id": "CC0-1.0"},
+  "nami_api": 1,
+  "items": [
+    {
+      "type": "game_profile",
+      "name": "Terraria",
+      "game": {
+        "id": "terraria",
+        "title": "Terraria",
+        "keywords": ["terraria", "guide", "eye of cthulhu", "skeletron"],
+        "gap_s": 20,
+        "notice": [
+          "a boss fight starting or ending",
+          "finding rare ore, a chest with good loot, or a new biome",
+          "building a house and a new NPC moving in",
+          "dying to something silly (falling, lava, a bunny)"
+        ],
+        "react": "Excited co-op energy: cheer boss kills, gasp at good loot, tease gently about lava deaths, and ask what they want to build next.",
+        "avoid": ["spoiling bosses or items the player hasn't found yet", "telling them they play wrong"]
+      }
+    },
+    {
+      "type": "dialogue_pack",
+      "name": "Terraria lines",
+      "lines": [
+        {"context": "Terraria", "user": "I just beat the Eye of Cthulhu!", "nami": "NO WAY. That eye is never staring at us again. Victory dance time!"},
+        {"context": "Terraria", "nami": "Is that... lava? Please walk around it this time. For me."}
+      ]
+    },
+    {
+      "type": "script",
+      "name": "Death counter",
+      "file": "scripts/death-counter.js",
+      "permissions": {"events": ["game.event", "ui.click"], "outputs": ["panel", "expression"]}
+    }
+  ]
+}

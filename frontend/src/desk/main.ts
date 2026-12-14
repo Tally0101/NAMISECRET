@@ -9,6 +9,7 @@ import { Stage } from "../avatar/stage";
 import { api, BASE } from "../lib/api";
 import { toExpression, type Gesture } from "../lib/types";
 import { MouthFollower, unpackMouth } from "./mirrorCore";
+import { deskGazeBias } from "../avatar/gaze";
 import "./desk.css";
 
 const params = new URLSearchParams(location.search);
@@ -27,6 +28,17 @@ const mouth = new MouthFollower();
 stage.mouthSource = (dt) => mouth.sample(dt, performance.now());
 stage.setShot(params.get("shot") === "full_body" ? "full_body" : "face");
 api.avatars().then(async (r) => { if (r.default) await stage.loadVrm(api.avatarUrl(r.default)); }).catch(() => {});
+
+// She sits in a corner of the screen: "eye contact" means the middle of the screen (where your
+// face is), not straight out of her little window. Re-aim when the window moves.
+function aimAtScreenCentre() {
+  const sc = screen as Screen & { availLeft?: number; availTop?: number };   // this monitor's origin (Chromium)
+  stage.director.eyes.bias = deskGazeBias(
+    { x: window.screenX - (sc.availLeft ?? 0), y: window.screenY - (sc.availTop ?? 0), w: window.outerWidth, h: window.outerHeight },
+    { w: screen.width, h: screen.height });
+}
+aimAtScreenCentre();
+window.setInterval(aimAtScreenCentre, 2000);
 
 let hideTimer = 0;
 function say(text: string) {

@@ -3,8 +3,9 @@ import { MOUTH_STALE_MS, MouthFollower, MouthGate, packMouth, unpackMouth } from
 
 describe("desk overlay mirror", () => {
   it("packs and unpacks the mouth, clamping junk", () => {
-    expect(packMouth({ open: 1.5, aa: 0.12345, oh: -1, ee: 0 })).toEqual([1, 0.123, 0, 0]);
-    expect(unpackMouth([0.5, "x", 2, null])).toEqual({ open: 0.5, aa: 0, oh: 1, ee: 0 });
+    expect(packMouth({ open: 1.5, aa: 0.12345, oh: -1, ee: 0 })).toEqual([1, 0.123, 0, 0, 0, 0]);
+    expect(packMouth({ open: 0.4, aa: 0, oh: 0, ee: 0, ih: 0.2, ou: 0.3 })).toEqual([0.4, 0, 0, 0, 0.2, 0.3]);
+    expect(unpackMouth([0.5, "x", 2, null])).toEqual({ open: 0.5, aa: 0, oh: 1, ee: 0, ih: 0, ou: 0 });
     expect(unpackMouth("nope").open).toBe(0);
   });
   it("sends while open plus one closing frame, then stays quiet", () => {

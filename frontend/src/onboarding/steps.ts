@@ -44,7 +44,7 @@ export function brainSummary(config: BackendConfig | null): string | null {
     nvidia: "free NVIDIA brain", openai: "your OpenAI key", anthropic: "your Anthropic key", "nami-cloud": "your NAMI plan",
   };
   const brain = names[config.chat_provider] ?? config.chat_provider;
-  return config.realtime_available ? `${brain}, with live voice calls` : brain;
+  return config.realtime_available && (config.call_via ?? "live") === "live" ? `${brain}, with live voice calls` : brain;
 }
 
 /** Light check before sending a pasted key, so typos get a friendly hint. Not a gate: the backend decides. */

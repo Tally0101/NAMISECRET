@@ -11,6 +11,11 @@ What a pack can hold (manifest "items"):
 - room_layout  a decorating layout for a room (data only, built-in items) -> data/decor.json
 - room_model   a room .fbx plus its textures     -> assets/rooms/<name>/
 - companion    a character-creator profile (+ its .vrm only if the licence allows sharing)
+Mods (mods.py, idea 10 step 2; need "nami_api" <= mods.NAMI_API):
+- game_profile   reactions for a new game (data)            -> data/mods/index.json
+- dialogue_pack  extra example lines (data, fenced in the prompt)
+- script         one .js file run only in the app's sandbox, only after the player OKs the
+                 permissions it lists (install needs allow_scripts)
 
 Safety checks on every pack (import AND export): size, file-count and zip-bomb limits; no
 absolute paths, "..", symlinks, encrypted entries or stray files; only .json/.vrm/.vrma/.fbx/
@@ -18,7 +23,8 @@ absolute paths, "..", symlinks, encrypted entries or stray files; only .json/.vr
 models may not point at outside files or web links; JSON is validated with the same models the
 app uses. Every .vrm is licence-checked (vrm_meta.py): a model goes in a pack only if its own
 licence lets everyone use it and allows redistribution, so personal-only models (like most
-VRoid/BOOTH downloads) can never be packed or installed from a pack. Nothing in a pack is run.
+VRoid/BOOTH downloads) can never be packed or installed from a pack. Nothing in a pack is run
+by the backend; a script mod's .js runs only in the frontend sandbox (frontend/src/mods/).
 """
 
 from __future__ import annotations
@@ -43,6 +49,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .companions import CompanionIn, CompanionStore
 from .decor import ROOM_PATTERN, DecorLayout, DecorStore
+from .mods import (MAX_DIALOGUE_LINES, NAMI_API, DialogueLine, ModStore, ScriptPerms, check_game_profile,
+                   check_script, permission_lines)
 from .vrm_meta import VrmError, license_summary, read_glb_json
 
 PACK_FORMAT = 1
@@ -70,7 +78,8 @@ _MAGIC = {
     ".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",),
     ".fbx": (b"Kaydara FBX Binary  \x00", b"; FBX"),
 }
-ALLOWED_EXT = {*_MAGIC, ".webp", ".json"}
+ALLOWED_EXT = {*_MAGIC, ".webp", ".json", ".js"}
+MOD_TYPES = ("game_profile", "dialogue_pack", "script")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,59}$")
 _MOVE = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -88,17 +97,21 @@ class PackLicence(BaseModel):
 
 
 class PackItem(BaseModel):
-    type: Literal["outfit", "move", "room_layout", "room_model", "companion"]
+    type: Literal["outfit", "move", "room_layout", "room_model", "companion", "game_profile", "dialogue_pack", "script"]
     name: str = Field(min_length=1, max_length=60)
     file: str | None = Field(default=None, max_length=120)               # outfit/move/room_model/companion avatar
     textures: list[str] = Field(default_factory=list, max_length=24)     # room_model only
     room: str | None = Field(default=None, pattern=ROOM_PATTERN)         # room_layout
     layout: DecorLayout | None = None                                    # room_layout
     profile: CompanionIn | None = None                                   # companion
+    game: dict[str, Any] | None = None                                   # game_profile (game_reactions.json shape)
+    lines: list[DialogueLine] = Field(default_factory=list, max_length=MAX_DIALOGUE_LINES)  # dialogue_pack
+    permissions: ScriptPerms | None = None                               # script
 
 
 class Manifest(BaseModel):
     nami_pack: Literal[1]
+    nami_api: int = Field(default=1, ge=1, le=1000)   # mod API level the pack needs (mods.NAMI_API)
     title: str = Field(min_length=1, max_length=80)
     creator: str = Field(min_length=1, max_length=60)
     description: str = Field(default="", max_length=600)
@@ -128,7 +141,7 @@ def check_path(name: str) -> str:
     if any(p in ("", ".", "..") for p in parts) or len(parts) > MAX_DEPTH:
         raise PackError(f"unsafe file path in the pack: {name!r}")
     if PurePosixPath(name).suffix.lower() not in ALLOWED_EXT:
-        raise PackError(f"{name!r}: only .vrm, .vrma, .fbx, .png, .jpg, .webp and .json files may be in a pack")
+        raise PackError(f"{name!r}: only .vrm, .vrma, .fbx, .png, .jpg, .webp, .json and .js files may be in a pack")
     return name
 
 
@@ -137,6 +150,12 @@ def check_magic(name: str, data: bytes) -> None:
     if ext == ".webp":
         ok = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     elif ext == ".json":
+        ok = True
+    elif ext == ".js":
+        try:
+            check_script(data)
+        except ValueError as e:
+            raise PackError(f"{name!r}: {e}") from e
         ok = True
     else:
         ok = any(data.startswith(m) for m in _MAGIC[ext])
@@ -226,6 +245,8 @@ def read_pack(blob: bytes) -> tuple[Manifest, dict[str, bytes]]:
         manifest = Manifest.model_validate(json.loads(raw.decode("utf-8")))
     except (UnicodeDecodeError, ValueError) as e:
         raise PackError(f"the pack's manifest has a problem: {_short(e)}") from e
+    if manifest.nami_api > NAMI_API:
+        raise PackError("this pack was made for a newer NAMI; update NAMI to open it")
     listed = {check_path(p): h for p, h in manifest.files.items()}
     if set(listed) != set(files):
         extra = sorted(set(files) - set(listed)) + sorted(set(listed) - set(files))
@@ -257,8 +278,12 @@ def inspect_item(it: PackItem, files: dict[str, bytes]) -> dict:
     """What one item is and whether it can be installed (problems block it, warnings don't)."""
     problems: list[str] = []
     info: dict[str, Any] = {"type": it.type, "name": _clean(it.name, 60)}
-    want = {"outfit": ".vrm", "move": ".vrma", "room_model": ".fbx", "companion": ".vrm"}.get(it.type)
-    if it.type in ("outfit", "move", "room_model") and not it.file:
+    want = {"outfit": ".vrm", "move": ".vrma", "room_model": ".fbx", "companion": ".vrm", "script": ".js"}.get(it.type)
+    if it.type in ("game_profile", "dialogue_pack") and it.file:
+        problems.append("data mods can't bring files")
+    if it.file and not want and PurePosixPath(it.file).suffix.lower() == ".js":
+        problems.append("only script mods can bring a .js file")
+    if it.type in ("outfit", "move", "room_model", "script") and not it.file:
         problems.append("the item has no file")
     if it.file and want and PurePosixPath(it.file).suffix.lower() != want:
         problems.append(f"a {it.type.replace('_', ' ')} needs a {want} file")
@@ -276,6 +301,28 @@ def inspect_item(it: PackItem, files: dict[str, bytes]) -> dict:
             problems.append("a room layout needs a room and a layout")
         else:
             info.update(room=it.room, pieces=len(it.layout.items))
+    if it.type in MOD_TYPES:
+        info["mod"] = True
+    if it.type == "game_profile":
+        if not it.game:
+            problems.append("a game profile needs its game details")
+        else:
+            try:
+                gp = check_game_profile(it.game)
+                info["game"] = gp.title
+            except ValueError as e:
+                problems.append(str(e))
+    if it.type == "dialogue_pack" and not it.lines:
+        problems.append("a dialogue pack needs at least one line")
+    if it.type == "dialogue_pack":
+        info["lines"] = len(it.lines)
+    if it.type == "script":
+        perms = it.permissions or ScriptPerms()
+        info["runs_code"] = True
+        info["permissions"] = perms.model_dump()
+        info["permission_text"] = permission_lines(perms)
+        if not perms.events and not perms.outputs:
+            problems.append("a script mod must list what it wants to do (permissions)")
     if it.type == "companion":
         if it.profile is None:
             problems.append("a companion needs a profile")
@@ -332,14 +379,15 @@ class InstallIn(BaseModel):
     token: str = Field(pattern=r"^[0-9a-f]{16}$")
     items: list[int] = Field(min_length=1, max_length=MAX_ITEMS)
     replace: bool = False                                # replace a move / room layout I already have
+    allow_scripts: bool = False                          # the player OKed the script permissions shown
 
 
 class Workshop:
     def __init__(self, data_dir: Path, avatars_dir: Path, animations_dir: Path, rooms_dir: Path,
-                 decor: DecorStore, companions: CompanionStore):
+                 decor: DecorStore, companions: CompanionStore, mods: ModStore | None = None):
         self.root = Path(data_dir) / "workshop"
         self.avatars_dir, self.animations_dir, self.rooms_dir = Path(avatars_dir), Path(animations_dir), Path(rooms_dir)
-        self.decor, self.companions = decor, companions
+        self.decor, self.companions, self.mods = decor, companions, mods
         self._lock = threading.Lock()
 
     @property
@@ -506,7 +554,7 @@ class Workshop:
             raise PackError("That pack expired. Open it again.")
         blob = path.read_bytes()
         manifest, files = read_pack(blob)     # check again: the file on disk is what gets installed
-        done, skipped, paths, companions = [], [], [], []
+        done, skipped, paths, companions, mod_ids = [], [], [], [], []
         with self._lock:
             for idx in sorted(set(body.items)):
                 if not 0 <= idx < len(manifest.items):
@@ -517,8 +565,12 @@ class Workshop:
                 if not info["ok"]:
                     skipped.append({"index": idx, "name": info["name"], "why": "; ".join(info["problems"])})
                     continue
+                if it.type == "script" and not body.allow_scripts:
+                    skipped.append({"index": idx, "name": info["name"],
+                                    "why": "this mod runs a script; tick that you OK its permissions to install it"})
+                    continue
                 try:
-                    made = self._install_one(it, files, body.replace)
+                    made = self._install_one(it, files, body.replace, manifest)
                 except PackError as e:
                     skipped.append({"index": idx, "name": info["name"], "why": str(e)})
                     continue
@@ -526,13 +578,18 @@ class Workshop:
                 paths += made.get("paths", [])
                 if made.get("companion"):
                     companions.append(made["companion"])
+                if made.get("mod"):
+                    mod_ids.append(made["mod"])
             if done:
                 packs = self.installed()
-                packs.append({"id": secrets.token_hex(6), "title": _clean(manifest.title, 80),
+                pack_id = secrets.token_hex(6)
+                if mod_ids and self.mods is not None:
+                    self.mods.set_pack(mod_ids, pack_id)
+                packs.append({"id": pack_id, "title": _clean(manifest.title, 80),
                               "creator": _clean(manifest.creator, 60), "licence": manifest.licence.id,
                               "installed_at": round(time.time()),
                               "items": [{"type": d["type"], "name": d["name"]} for d in done],
-                              "paths": paths, "companions": companions})
+                              "paths": paths, "companions": companions, "mods": mod_ids})
                 self._save_installed(packs)
         path.unlink(missing_ok=True)
         return {"installed": [{k: v for k, v in d.items() if k != "paths"} for d in done], "skipped": skipped,
@@ -547,7 +604,25 @@ class Workshop:
                 continue
         raise PackError("bad install path")
 
-    def _install_one(self, it: PackItem, files: dict[str, bytes], replace: bool) -> dict:
+    def _install_one(self, it: PackItem, files: dict[str, bytes], replace: bool,
+                     manifest: Manifest | None = None) -> dict:
+        if it.type in MOD_TYPES:
+            if self.mods is None:
+                raise PackError("mods aren't available in this NAMI")
+            title = _clean(manifest.title if manifest else it.name, 80)
+            creator = _clean(manifest.creator if manifest else "", 60)
+            if it.type == "game_profile":
+                payload = {"profile": it.game}
+                script = None
+            elif it.type == "dialogue_pack":
+                payload = {"lines": [ln.model_dump() for ln in it.lines]}
+                script = None
+            else:
+                payload = {"permissions": (it.permissions or ScriptPerms()).model_dump()}
+                script = files[it.file]
+            mod_id = self.mods.add(kind=it.type, name=it.name, title=title, creator=creator,
+                                   payload=payload, script=script)
+            return {"mod": mod_id}
         if it.type == "outfit":
             self.outfits_dir.mkdir(parents=True, exist_ok=True)
             dest = self._free(self.outfits_dir, safe_name(it.name), ".vrm")
@@ -608,6 +683,9 @@ class Workshop:
                     target.unlink()
             for cid in pack.get("companions", []):
                 self.companions.delete(cid)
+            for mid in pack.get("mods", []):
+                if self.mods is not None:
+                    self.mods.remove(mid)
             self._save_installed([p for p in packs if p.get("id") != pack_id])
             return True
 

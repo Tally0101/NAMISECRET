@@ -98,6 +98,9 @@ export function parseCommand(line) {
     case "text":
       if (typeof m.text !== "string" || !m.text.trim()) return null;
       return { cmd: "text", text: m.text.slice(0, 400) };
+    case "dm":   // a NAMI notification; bot.mjs only ever sends it to the bot's owner
+      if (typeof m.text !== "string" || !m.text.trim()) return null;
+      return { cmd: "dm", text: m.text.slice(0, 300) };
     case "ignore":
       if (!id(m.user_id)) return null;
       return { cmd: "ignore", user_id: m.user_id, on: m.on !== false };

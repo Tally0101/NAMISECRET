@@ -64,7 +64,9 @@ export function McChallenges({ view, busy, run }: {
       )}
       {!live && (
         <ul className="challenge-list">
-          {(Object.keys(ch.catalog) as McChallengeKind[]).map((k) => (
+          {(Object.keys(ch.catalog) as McChallengeKind[])
+            .filter((k) => !(k === "speedrun" && view.settings.game === "luanti"))   // splits are Minecraft items
+            .map((k) => (
             <li key={k}>
               <button className="pill-btn small" disabled={busy} onClick={() => start(k)}>{ch.catalog[k].icon} {ch.catalog[k].title}</button>
               <span className="hint"> {ch.catalog[k].blurb}

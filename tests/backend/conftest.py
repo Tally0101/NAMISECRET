@@ -31,6 +31,13 @@ SHARED_CORE = ("identity.md", "personality.md", "behavior.md", "dialogue_example
                "preferences.json", "character_state.json", "voice_config.json")
 
 
+@pytest.fixture(autouse=True)
+def no_real_moderation(monkeypatch):
+    """Tests never call OpenAI moderation (the test settings carry a fake OpenAI key)."""
+    import nami.app
+    monkeypatch.setattr(nami.app, "make_moderator", lambda _settings: None)
+
+
 @pytest.fixture
 def core_dir(tmp_path: Path) -> Path:
     """The shipped shared core files plus the *example* personal files, so tests

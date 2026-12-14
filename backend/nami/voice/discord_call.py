@@ -35,7 +35,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..intelligence.providers import ChatMessage, ProviderError
+from ..safety import AI_REMINDER, CRISIS_SPOKEN, DisclosureClock
 from .tts import DEFAULT_PIPER_VOICE, TtsError, speakable
+
+AI_REMINDER_SPOKEN = ("Quick reminder, everyone: I'm an AI, not a real person. "
+                      "We've been at this a while, so maybe grab some water.")
 
 DISCORD_RATE = 48_000
 MAX_WORDS = 40
@@ -136,7 +140,7 @@ class DiscordCall:
                  on_call: Callable[[str], None] = lambda _t: None,
                  remember: Callable[[str], None] | None = None,
                  spawn: Callable[..., Awaitable[object]] | None = None,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, safety=None):
         self.dir = repo_root / "discord"
         self._token = token
         self.get_provider = get_provider
@@ -145,12 +149,17 @@ class DiscordCall:
         self.tts = tts
         self.budget_check = budget_check
         self.record_cost = record_cost
-        self.voice = voice if voice and voice.startswith("piper:") else f"piper:{DEFAULT_PIPER_VOICE}"
+        # free local voices only (WAV, never billed): Kokoro or Piper
+        self.voice = voice if voice and voice.startswith(("piper:", "kokoro:")) else f"piper:{DEFAULT_PIPER_VOICE}"
         self.owner_name = owner_name
         self.on_call = on_call
         self.remember = remember
         self._spawn = spawn or self._spawn_node
         self.clock = clock
+        # crisis check (nami/safety): a hit gets the fixed spoken helpline line, never a generated one
+        self.safety = safety
+        # "I'm an AI": said in the intro, then again after 3 hours in the same call
+        self.disclosure = DisclosureClock(clock=clock, idle_reset_s=float("inf"))
         self.mode = "name"                 # name | chatty
         self.phase = "off"                 # off | starting | online | in_call | ended
         self.reason = ""
@@ -275,6 +284,14 @@ class DiscordCall:
         self._send({"cmd": "leave"})
         return self.snapshot()
 
+    async def dm(self, text: str) -> bool:
+        """A notification by DM to the bot's owner only (phone_push.py, 'DM me on Discord').
+        Only while her bot is logged in; nobody else can be messaged."""
+        if self.phase not in ("online", "in_call") or not self.bot.get("owner_known"):
+            return False
+        self._send({"cmd": "dm", "text": short_line(text) if len(text) > 300 else text})
+        return True
+
     def ignore(self, user_id: str, on: bool = True) -> dict:
         if not re.fullmatch(r"[0-9]{5,25}", user_id or ""):
             raise DiscordError("bad user id")
@@ -332,6 +349,8 @@ class DiscordCall:
             self._peak_people = len(self.call["members"])
             self.on_call(self.call_label())
             self._emit("info", f"Joined {self.call['channel']} in {self.call['guild']}")
+            self.disclosure = DisclosureClock(clock=self.clock, idle_reset_s=float("inf"))
+            self.disclosure.told("call")      # the intro says she's an AI
             self._spawn_task(self.say(INTRO.format(owner=self.owner_name)))
         elif ev == "members":
             if self.call:
@@ -405,6 +424,13 @@ class DiscordCall:
             await self.say(GOODBYE, wait=True)
             self._send({"cmd": "leave"})
             return {"heard": text, "reply": GOODBYE, "left": True}
+        if self.safety is not None:
+            verdict = await self.safety.check(text, "discord")
+            if verdict.crisis:
+                self._emit("info", "Safety: she shared helpline numbers (nothing was saved)")
+                await self.say(CRISIS_SPOKEN, wait=True)
+                self._followup[user_id] = self.clock()
+                return {"heard": text, "reply": CRISIS_SPOKEN, "crisis": True}
         if wants_hush(text):
             self._send({"cmd": "hush"})
             self._emit("info", f"{name} asked her to stop talking")
@@ -415,6 +441,8 @@ class DiscordCall:
             return {"heard": text, "reply": None}
         if not talking_to_her and self._lock.locked():
             return {"heard": text, "reply": None}
+        if self.disclosure.due("call") == AI_REMINDER:
+            await self.say(AI_REMINDER_SPOKEN, wait=True)
         line = await self.think(f"[{who} in the call] {text[:400]}")
         if line:
             self._followup[user_id] = self.clock()
@@ -430,6 +458,9 @@ class DiscordCall:
                 task = DISCORD_TASK.format(owner=self.owner_name, channel=self.call.get("channel", "?"),
                                            guild=self.call.get("guild", "?"), people=people,
                                            log="\n".join(self._log) or "(nothing yet)")
+                calm = self.safety.calm_rule("discord") if self.safety is not None else None
+                if calm:
+                    task += "\n\n" + calm
                 result = await p.respond(self.instructions(prompt) + "\n" + task,
                                          [*self._history, ChatMessage("user", prompt)])
             except ProviderError as e:

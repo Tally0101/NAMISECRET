@@ -5,8 +5,12 @@
  * no uploads, no gallery, no payments (design for later: docs/WORKSHOP.md).
  */
 import { useCallback, useEffect, useState } from "react";
+import { t, useLang } from "../i18n";
+import { modRuntime } from "../mods/runtime";
+import { permText } from "./ModsTab";
+import { permsFrom } from "../mods/protocol";
 import {
-  exportBlocker, exportItems, PACK_TYPES, TYPE_LABEL, workshopApi,
+  exportBlocker, exportItems, PACK_TYPES, pickedScripts, TYPE_LABEL, workshopApi,
   type ExportForm, type InstallResult, type PackReport, type WorkshopStatus,
 } from "../lib/workshop";
 
@@ -103,6 +107,8 @@ function ImportPack({ onDone }: { onDone: () => void }) {
   const [report, setReport] = useState<PackReport | null>(null);
   const [pick, setPick] = useState<Set<number>>(new Set());
   const [replace, setReplace] = useState(false);
+  const [allowScripts, setAllowScripts] = useState(false);
+  useLang();
   const [result, setResult] = useState<InstallResult | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,6 +118,7 @@ function ImportPack({ onDone }: { onDone: () => void }) {
     try {
       const r = await workshopApi.inspect(f);
       setReport(r);
+      setAllowScripts(false);
       setPick(new Set(r.items.map((it, i) => (it.ok ? i : -1)).filter((i) => i >= 0)));
     } catch (e) { setMsg(`Not installed: ${(e as Error).message}`); }
     setBusy(false);
@@ -120,11 +127,13 @@ function ImportPack({ onDone }: { onDone: () => void }) {
     if (!report) return;
     setBusy(true);
     try {
-      const r = await workshopApi.install(report.token, [...pick], replace);
+      const r = await workshopApi.install(report.token, [...pick], replace, allowScripts);
       setResult(r); setReport(null); onDone();
+      if (r.installed.some((x) => x.mod)) modRuntime.changed();
     } catch (e) { setMsg((e as Error).message); }
     setBusy(false);
   };
+  const scripts = report ? pickedScripts(report.items, pick) : [];
   return (
     <section>
       <h3>Open a pack</h3>
@@ -139,7 +148,7 @@ function ImportPack({ onDone }: { onDone: () => void }) {
               <label>
                 <input type="checkbox" disabled={!it.ok} checked={pick.has(i)}
                   onChange={(e) => { const n = new Set(pick); if (e.target.checked) n.add(i); else n.delete(i); setPick(n); }} />
-                {TYPE_LABEL[it.type]}: {it.name}{it.room ? <small> (room {it.room}, {it.pieces} pieces)</small> : null}
+                {TYPE_LABEL[it.type]}: {it.name}{it.game ? <small> ({it.game})</small> : null}{it.lines ? <small> ({it.lines})</small> : null}{it.room ? <small> (room {it.room}, {it.pieces} pieces)</small> : null}
               </label>
               {it.problems.map((p, j) => <p key={j} className="hint warn">✕ {p}</p>)}
               {it.warnings?.map((w, j) => <p key={j} className="hint">• {w}</p>)}
@@ -148,7 +157,21 @@ function ImportPack({ onDone }: { onDone: () => void }) {
           ))}
           <label className="check"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
             Replace moves or room layouts I already have</label>
-          <button className="pill-btn" disabled={busy || !pick.size} onClick={() => void install()}>install {pick.size} item{pick.size === 1 ? "" : "s"}</button>
+          {scripts.length > 0 && (
+            <div className="mod-consent">
+              {scripts.map((it) => (
+                <div key={it.name}>
+                  <p><b>{it.name}</b>: {t("ws.runsCode")}</p>
+                  <ul>{permText(permsFrom(it.permissions)).map((line) => <li key={line}>{line}</li>)}</ul>
+                </div>
+              ))}
+              <p className="hint">{t("ws.sandbox")}</p>
+              <label className="check"><input type="checkbox" checked={allowScripts} onChange={(e) => setAllowScripts(e.target.checked)} />
+                {t("ws.allowScripts")}</label>
+              {!allowScripts && <p className="hint warn">{t("ws.needsOk")}</p>}
+            </div>
+          )}
+          <button className="pill-btn" disabled={busy || !pick.size || (scripts.length > 0 && !allowScripts)} onClick={() => void install()}>install {pick.size} item{pick.size === 1 ? "" : "s"}</button>
           <p className="hint">Nothing is installed until you press install. Remove a pack any time below.</p>
         </div>
       )}
