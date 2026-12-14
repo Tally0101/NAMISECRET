@@ -1,5 +1,6 @@
 /**
- * 👗 panel: her wardrobe, moves, room decorating and pet (features 11, 12, 14, 15).
+ * 👗 panel: her wardrobe, moves, room decorating and pet (features 11, 12, 14, 15), and
+ * 🧰 Share: the Creator Workshop's .namipack import/export (idea 10, WorkshopTab.tsx).
  * Everything here is free today; the tier badges only show what would be free,
  * seasonal or earned once a shop exists (no payments are built).
  */
@@ -10,8 +11,9 @@ import { MOVE_LABELS, MOVE_NAMES } from "../avatar/moves";
 import { DECOR, decorDef } from "../avatar/decor";
 import { cleanPetName, PET_KINDS, savePet, savedPet, type PetConfig, type PetKind } from "../avatar/pets";
 import { api } from "../lib/api";
+import { WorkshopTab } from "./WorkshopTab";
 
-type Tab = "outfits" | "moves" | "decor" | "pet";
+type Tab = "outfits" | "moves" | "decor" | "pet" | "share";
 type Notice = (kind: string, detail: string, fallback: string) => void;
 
 const TIER: Record<string, string> = { free: "free", seasonal: "seasonal", earned: "earned" };
@@ -21,7 +23,7 @@ export function StylePanel(props: { stage: Stage | null; notice: Notice; onDecor
   return (
     <div className="style-panel">
       <div className="tabs" role="tablist">
-        {([["outfits", "👗 Outfits"], ["moves", "💃 Moves"], ["decor", "🛋 Decorate"], ["pet", "🐾 Pet"]] as [Tab, string][]).map(([t, label]) => (
+        {([["outfits", "👗 Outfits"], ["moves", "💃 Moves"], ["decor", "🛋 Decorate"], ["pet", "🐾 Pet"], ["share", "🧰 Share"]] as [Tab, string][]).map(([t, label]) => (
           <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "on" : ""}`} onClick={() => setTab(t)}>{label}</button>
         ))}
       </div>
@@ -29,6 +31,7 @@ export function StylePanel(props: { stage: Stage | null; notice: Notice; onDecor
       {tab === "moves" && <Moves stage={props.stage} />}
       {tab === "decor" && <Decorate {...props} />}
       {tab === "pet" && <PetTab {...props} />}
+      {tab === "share" && <WorkshopTab />}
     </div>
   );
 }

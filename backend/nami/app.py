@@ -59,6 +59,8 @@ from .desk import register_desk
 from .scene import SceneReport, SceneStatus, validate_action
 from .gaming.reactions import load_profiles as load_reaction_profiles
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
+from .coach import Coach
+from .workshop import Workshop, register_workshop
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.discord_call import DiscordCall, DiscordError
@@ -245,6 +247,11 @@ class ScreenGameIn(BaseModel):
     game: str = Field(pattern="^[a-z0-9_]{2,30}$")
 
 
+class CoachSettingsIn(BaseModel):
+    recap: bool | None = None
+    no_spoilers: bool | None = None
+
+
 class SessionIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
@@ -302,6 +309,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     scene = SceneStatus()
     everyday = Everyday(settings.data_dir / "nami.sqlite3", start_thread=True)  # reminders, focus, music
     scene.extras.append(everyday.describe)
+    coach = Coach(settings.data_dir / "coach.json")   # post-game recap, hint-first help, no spoilers
+    scene.extras.append(coach.standing_rules)
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
@@ -496,8 +505,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         reminder = everyday.on_user_text(body.text)   # "remind me at 6 to ..." sets it before she answers
         life.on_user_turn("text")
         used = memories.retrieve(body.text)
+        now_note = situation(body.session_id, via)
+        help_rule = coach.chat_rule(body.session_id, body.text)   # "how do I beat this?": hint first
+        if help_rule:
+            now_note += "\n" + help_rule
         instructions = build_instructions(persona(), mode="text", mood=state.mood_summary(),
-                                          memories=format_for_prompt(used), situation=situation(body.session_id, via))
+                                          memories=format_for_prompt(used), situation=now_note)
         try:
             result = await p.respond(instructions, history)
         except ProviderError as e:
@@ -1162,11 +1175,16 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             watch.start(body.mode if body else "game", body.game if body else None)
         except ScreenError as e:
             raise HTTPException(400, detail={"message": str(e)}) from e
+        if watch.mode == "game":
+            coach.begin()            # notes for the post-game recap (RAM only)
+        else:
+            coach.forget()
         return screen_view()
 
     @app.post("/api/screen/stop")
     async def screen_stop():
         watch.stop()
+        coach.end()
         return screen_view()
 
     @app.post("/api/screen/look")
@@ -1191,11 +1209,54 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return {"skipped": True, **screen_view()}
         if not watch.active:  # Tally stopped sharing while she was looking: say nothing
             return {"skipped": True, **screen_view()}
+        if watch.mode == "game":
+            coach.note(look.seen, watch.game_title())
         cost = costs.estimate(UsageReport(model=look.model, text_in=look.input_tokens, text_out=look.output_tokens))
         ledger.record(cost, kind="screen", model=look.model, session_id=body.session_id)
         expr = classify_text(look.line).model_dump() if look.speak else None
         return {"skipped": False, "speak": look.speak, "line": look.line, "expression": expr,
                 "cost_usd": cost, **screen_view()}
+
+    # -- post-game coach: recap after a game session (docs/COACH.md) -----------
+    @app.get("/api/coach")
+    async def coach_status():
+        return coach.view()
+
+    @app.post("/api/coach/settings")
+    async def coach_settings(body: CoachSettingsIn):
+        coach.set(recap=body.recap, no_spoilers=body.no_spoilers)
+        return coach.view()
+
+    @app.post("/api/coach/forget")
+    async def coach_forget():
+        coach.forget()
+        return coach.view()
+
+    @app.post("/api/coach/recap")
+    async def coach_recap(body: SessionIn):
+        why = coach.ready()
+        if why is not None:
+            return {"recap": None, "reason": why, **coach.view()}
+        p = holder["provider"]
+        text, cost = None, 0.0
+        if p.name != "mock":
+            try:
+                ledger.check()
+                instructions = build_instructions(persona(), mode="text", mood=state.mood_summary())
+                result = await p.respond(instructions, [ChatMessage("user", coach.recap_prompt())])
+                text = result.text
+                cost = costs.estimate(UsageReport(
+                    model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+                    text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+                ledger.record(cost, kind="coach", model=result.model, session_id=body.session_id)
+            except (ProviderError, BudgetExceeded):
+                text = None              # offline or over budget: the kind template below
+        recap = coach.build(text)
+        if body.session_id:
+            store.add(session_id=body.session_id, role="assistant", text=recap.line, channel="text",
+                      personality_version=persona().version)
+        return {"recap": recap.view(), "expression": classify_text(recap.line).model_dump(),
+                "cost_usd": cost, **coach.view()}
 
     # -- play together: clips, stream co-host, mini-games, watch party, stats (nami/play) --
     app.state.play = register_play(app, PlayDeps(
@@ -1256,6 +1317,10 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     # -- custom companions (character creator) --------------------------------
     register_companions(app, companions, lambda: core.get().personality.name)
+
+    # -- Creator Workshop: local .namipack import/export (nami/workshop.py, docs/WORKSHOP.md) --
+    register_workshop(app, Workshop(settings.data_dir, settings.avatars_dir, settings.animations_dir,
+                                    settings.rooms_dir, decor_store, companions))
 
     # -- phone companion: separate home-network server, off by default (docs/PHONE.md) --
     def phone_me() -> dict:

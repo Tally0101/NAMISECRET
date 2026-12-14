@@ -474,3 +474,23 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .ltm .forget-confirm label { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 3px 0; }
 .ltm .forget-confirm .row { gap: 6px; margin-top: 6px; }
 .ltm .row select { width: auto; flex: 0 1 auto; margin: 0; }
+
+/* post-game coach recap card (src/coach) */
+.coach-card {
+  position: absolute; top: 70px; left: 50%; transform: translateX(-50%); width: min(420px, 92%); z-index: 6;
+  padding: 12px 16px; border-radius: 16px; background: rgba(18, 10, 40, .92); border: 1px solid rgba(255, 120, 200, .35);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .4);
+}
+.coach-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coach-wins { list-style: none; margin: 8px 0; padding: 0; }
+.coach-wins li { margin: 4px 0; color: #b8ffd9; }
+.coach-tip { margin: 6px 0; }
+.coach-tip span { display: inline-block; font-size: 12px; padding: 1px 8px; margin-right: 6px; border-radius: 10px; background: rgba(255, 120, 200, .25); }
+
+/* Creator Workshop tab (👗 → 🧰 Share) */
+.workshop-list { display: grid; gap: 4px; margin: 6px 0; }
+.workshop-list label { display: flex; gap: 8px; align-items: center; }
+.workshop-list small { color: var(--muted); }
+.workshop-item.bad { opacity: .6; }
+.workshop-form { display: grid; gap: 6px; margin: 8px 0; }
+.workshop-form input, .workshop-form select, .workshop-form textarea { width: 100%; }

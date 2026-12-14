@@ -1,3 +1,4 @@
+import { CoachCard } from "../coach/CoachCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
@@ -223,6 +224,7 @@ export function App() {
 
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
+      {nami.recap && <CoachCard recap={nami.recap} onClose={nami.closeRecap} />}
       <LyricLine ev={everyday} />
       <RingingCard ev={everyday} />
       {nami.game === "console" && (
