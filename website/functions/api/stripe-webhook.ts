@@ -1,8 +1,9 @@
 // POST /api/stripe-webhook: Stripe snapshot events, signature-checked against STRIPE_WEBHOOK_SECRET.
 // Subscribe the endpoint to: checkout.session.completed, checkout.session.async_payment_succeeded,
-// customer.subscription.updated, customer.subscription.deleted.
+// customer.subscription.updated, customer.subscription.deleted, charge.dispute.created,
+// charge.refunded. A dispute (chargeback) revokes the key; a refund is logged for the owner.
 import type { Ctx } from "../_lib/env";
-import { fulfill, updateSubscription } from "../_lib/db";
+import { fulfill, paymentProblem, updateSubscription } from "../_lib/db";
 import { json } from "../_lib/http";
 import { verifyStripeSignature } from "../_lib/stripe";
 
@@ -27,6 +28,12 @@ export const onRequestPost = async ({ request, env }: Ctx) => {
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
         await updateSubscription(env, obj);
+        break;
+      case "charge.dispute.created":
+        await paymentProblem(env, "dispute", obj.charge, obj.id, true);
+        break;
+      case "charge.refunded":
+        await paymentProblem(env, "refund", obj, obj.id, false);
         break;
     }
   } catch (e) {

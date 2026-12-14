@@ -13,6 +13,7 @@ const SITE = "http://127.0.0.1:8788";
 const WHSEC = "whsec_e2e_secret";
 const calls = [];
 const sessions = new Map();
+let chargeCustomer = null;
 
 // ---- fake Stripe + fake AI ------------------------------------------------------------
 const fake = createServer(async (req, res) => {
@@ -34,6 +35,15 @@ const fake = createServer(async (req, res) => {
     const s = sessions.get(req.url.split("/").pop());
     return s ? send(200, s) : send(404, { error: { message: "No such session" } });
   }
+  if (req.method === "GET" && req.url.startsWith("/v1/charges/"))
+    return send(200, { id: req.url.split("/").pop(), object: "charge", customer: chargeCustomer });
+  if (req.method === "POST" && req.url === "/ai/realtime/client_secrets")
+    return send(200, { value: `ek_fake_${calls.length}`, expires_at: Math.floor(Date.now() / 1000) + 120, session: JSON.parse(body).session });
+  if (req.method === "POST" && req.url === "/ai/realtime/calls") {
+    res.writeHead(201, { "content-type": "application/sdp", location: "/v1/realtime/calls/rtc_e2e1" });
+    return res.end("v=0\r\no=answer");
+  }
+  if (req.method === "POST" && /^\/ai\/realtime\/calls\/[^/]+\/hangup$/.test(req.url)) return send(200, {});
   if (req.method === "POST" && req.url === "/v1/billing_portal/sessions") return send(200, { url: "https://billing.stripe.test/p" });
   if (req.method === "POST" && req.url === "/ai/chat/completions") {
     const b = JSON.parse(body);
@@ -52,7 +62,8 @@ writeFileSync(".dev.vars", [
   "STRIPE_API_BASE=http://127.0.0.1:8790", "AI_BASE_URL=http://127.0.0.1:8790/ai", `SITE_URL=${SITE}`,
   // tiny Gamer budget so the monthly allowance check is reachable: one reply costs ~$0.0108
   `TIERS=${JSON.stringify({ plus: { label: "Plus", model: "gpt-6.2-sol", budget_usd: 2.5, approx_messages: 600, price: { in: 2, cached_in: 0.1, out: 10 } },
-    gamer: { label: "Gamer", model: "gpt-6.3-astra", budget_usd: 0.015, approx_messages: 500, price: { in: 8, cached_in: 0.4, out: 40 } } })}`,
+    gamer: { label: "Gamer", model: "gpt-6.3-astra", budget_usd: 0.015, approx_messages: 500, daily_share: 1, price: { in: 8, cached_in: 0.4, out: 40 } } })}`,
+  "RATE_PER_MINUTE=30",
   "STRIPE_PRICE_APP=price_app", "STRIPE_PRICE_PLUS=price_plus", "STRIPE_PRICE_GAMER=price_gamer",
 ].join("\n"));
 execFileSync("node_modules/.bin/wrangler", ["d1", "migrations", "apply", "nami", "--local", "--persist-to", state], { stdio: "ignore", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" } });
@@ -208,6 +219,86 @@ try {
     const link = await fetch(inv.link, { redirect: "manual" });
     assert.equal(link.status, 302);
     assert.match(link.headers.get("location"), new RegExp(`/invite\\.html\\?code=${inv.code.slice(7)}$`));
+  });
+
+  let friendKey, friendCustomer;
+  await check("plan screen looks: a screenshot reaches the plan's model, web links refused, usage by feature", async () => {
+    await post("/api/checkout", { product: "app" });
+    const s = [...sessions.keys()].at(-1);
+    friendKey = (await (await fetch(`${SITE}/api/session?id=${s}`)).json()).key;
+    friendCustomer = sessions.get(s).customer;
+    await post("/api/checkout", { product: "plus", license_key: friendKey });
+    assert.equal((await (await fetch(`${SITE}/api/session?id=${[...sessions.keys()].at(-1)}`)).json()).tier, "plus");
+    const auth = { authorization: `Bearer ${friendKey}`, "x-nami-purpose": "screen" };
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const r = await post("/api/ai/v1/chat/completions", { messages: [{ role: "user", content: [
+      { type: "text", text: "what's happening?" }, { type: "image_url", image_url: { url: png, detail: "low" } }] }] }, auth);
+    assert.equal(r.status, 200);
+    const sent = JSON.parse(calls.at(-1).body);
+    assert.equal(sent.model, "gpt-6.2-sol");
+    assert.equal(sent.messages[0].content[1].image_url.url, png);
+    const bad = await post("/api/ai/v1/chat/completions", { messages: [{ role: "user", content: [
+      { type: "image_url", image_url: { url: "https://example.com/x.png" } }] }] }, auth);
+    assert.equal(bad.status, 400);
+    const me = await (await fetch(`${SITE}/api/ai/v1/me`, { headers: { authorization: `Bearer ${friendKey}` } })).json();
+    assert.equal(me.tier, "plus"); assert.equal(me.messages_used, 1); assert.equal(me.warning, "none");
+    assert.equal(me.voice_minutes_left, 20);   // $0.625 today ÷ $0.03/min
+    assert.ok(me.chat_messages_left > 590 && me.chat_messages_left < 600);
+    assert.match(me.resets_on, /^\d{4}-\d{2}-01$/);
+    assert.equal(me.budget_usd, undefined);    // no dollar amounts to players
+  });
+
+  await check("plan voice: the site keeps the client secret, relays the call, bills minutes, hangs up old calls", async () => {
+    const auth = { authorization: `Bearer ${friendKey}` };
+    const start = await post("/api/ai/v1/realtime/client_secrets", { session: { type: "realtime", model: "gpt-realtime-2.1",
+      instructions: "be Nami", audio: { output: { voice: "marin" } }, tools: [] } }, auth);
+    assert.equal(start.status, 200);
+    const s = await start.json();
+    assert.match(s.nami_call, /^vc_[0-9a-f]{32}$/);
+    assert.equal(s.model, "gpt-realtime-2.1-mini"); assert.equal(s.minutes_left, 19);
+    assert.ok(!JSON.stringify(s).includes("ek_fake"), "client secret must stay on the site");
+    const minted = calls.at(-1);
+    assert.equal(minted.auth, "Bearer sk-ai-server-secret");
+    assert.equal(JSON.parse(minted.body).session.model, "gpt-realtime-2.1-mini");
+    const relay = () => fetch(`${SITE}/api/ai/v1/realtime/calls?nami_call=${s.nami_call}`,
+      { method: "POST", headers: { ...auth, "content-type": "application/sdp" }, body: "v=0\r\no=offer" });
+    const ans = await relay();
+    assert.equal(ans.status, 201); assert.match(await ans.text(), /^v=0/);
+    assert.match(calls.at(-1).auth, /^Bearer ek_fake_/);
+    assert.equal((await relay()).status, 409);   // the secret is single use
+    const tick = await (await post("/api/ai/v1/realtime/minutes", { nami_call: s.nami_call }, auth)).json();
+    assert.equal(tick.ended, false); assert.equal(tick.minutes_left, 19);
+    // a second call hangs up the first one (one call at a time)
+    const s2 = await (await post("/api/ai/v1/realtime/client_secrets", { session: { instructions: "be Nami" } }, auth)).json();
+    assert.ok(calls.some((c) => c.url === "/ai/realtime/calls/rtc_e2e1/hangup"));
+    assert.deepEqual(await (await post("/api/ai/v1/realtime/minutes", { nami_call: s.nami_call }, auth)).json(),
+      { ended: true, minutes_left: 0, end_in_seconds: 0 });
+    const end = await (await post("/api/ai/v1/realtime/minutes", { nami_call: s2.nami_call, ended: true }, auth)).json();
+    assert.equal(end.ended, true);
+    const me = await (await fetch(`${SITE}/api/ai/v1/me`, { headers: auth })).json();
+    assert.equal(me.voice_minutes_left, 18);   // two one-minute calls
+    assert.equal(me.messages_used, 1);         // voice isn't counted as messages
+    // the chat endpoint isn't a way around voice billing
+    assert.equal((await post("/api/ai/v1/chat/completions", { messages: [{ role: "user", content: "x" }] },
+      { ...auth, "x-nami-purpose": "voice" })).status, 400);
+  });
+
+  await check("abuse caps: requests per minute are limited per key", async () => {
+    const auth = { authorization: `Bearer ${friendKey}`, "x-nami-purpose": "minecraft" };
+    const rs = await Promise.all(Array.from({ length: 61 }, () =>
+      post("/api/ai/v1/chat/completions", { messages: [{ role: "user", content: "mine" }] }, auth)));
+    const limited = rs.filter((r) => r.status === 429);
+    assert.ok(limited.length >= 1, "at least one request over 30/min is refused");
+    assert.equal((await limited[0].json()).error.code, "rate_limited");
+  });
+
+  await check("a chargeback revokes the key", async () => {
+    chargeCustomer = friendCustomer;
+    const ev = JSON.stringify({ id: "evt_dp", type: "charge.dispute.created", data: { object: { id: "dp_1", charge: "ch_1" } } });
+    assert.equal((await post("/api/stripe-webhook", ev, signed(ev))).status, 200);
+    assert.equal((await fetch(`${SITE}/api/ai/v1/me`, { headers: { authorization: `Bearer ${friendKey}` } })).status, 401);
+    assert.equal((await post("/api/ai/v1/realtime/client_secrets", { session: { instructions: "x" } },
+      { authorization: `Bearer ${friendKey}` })).status, 401);
   });
 
   await check("no response anywhere contains a secret", async () => {

@@ -14,6 +14,7 @@ export interface Env {
   AI_API_KEY: string;             // secret: the only AI key, never sent to players
   INSTALLER_OBJECT: string;
   TIERS: string;                  // JSON, see wrangler.toml
+  RATE_PER_MINUTE?: string;       // AI requests per key per minute (default 20)
 }
 
 export type Ctx = EventContext<Env, string, Record<string, unknown>>;

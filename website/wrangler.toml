@@ -19,14 +19,21 @@ STRIPE_PRICE_GAMER = "price_REPLACE_gamer_9_99_month"
 # Cloud brain (OpenAI-compatible Chat Completions). The key is the AI_API_KEY secret.
 AI_BASE_URL = "https://api.openai.com/v1"
 INSTALLER_OBJECT = "NAMI-setup.exe"           # file name in the R2 bucket
-# Per plan: model, monthly AI budget in USD (what NAMI may spend per player), the message
-# estimate shown to players, and the model's prices per 1M tokens (config/pricing.json).
+# Per plan: chat model, monthly AI budget in USD (what NAMI may spend per player; Steam-sold
+# keys get steam_budget_usd because Steam keeps 30%), the message estimate shown to players,
+# the model's prices per 1M tokens (config/pricing.json), the most one UTC day may use
+# (daily_share), and live voice: model, estimated cost per minute (audio in/out + transcript)
+# and the most of the month voice may use (share). Estimates: see docs/LAUNCH.md.
 TIERS = '''
 {
-  "plus":  { "label": "Plus",  "model": "gpt-6.2-sol",   "budget_usd": 2.5, "approx_messages": 600,
-             "price": { "in": 2.0, "cached_in": 0.1, "out": 10.0 } },
-  "gamer": { "label": "Gamer", "model": "gpt-6.3-astra", "budget_usd": 5.5, "approx_messages": 500,
-             "price": { "in": 8.0, "cached_in": 0.4, "out": 40.0 } }
+  "plus":  { "label": "Plus",  "model": "gpt-6.2-sol",   "budget_usd": 2.5, "steam_budget_usd": 2.0,
+             "approx_messages": 600, "daily_share": 0.25,
+             "price": { "in": 2.0, "cached_in": 0.1, "out": 10.0 },
+             "voice": { "model": "gpt-realtime-2.1-mini", "usd_per_min": 0.03, "share": 0.6 } },
+  "gamer": { "label": "Gamer", "model": "gpt-6.3-astra", "budget_usd": 5.5, "steam_budget_usd": 4.5,
+             "approx_messages": 500, "daily_share": 0.25,
+             "price": { "in": 8.0, "cached_in": 0.4, "out": 40.0 },
+             "voice": { "model": "gpt-realtime-2.1-mini", "usd_per_min": 0.03, "share": 0.6 } }
 }
 '''
 

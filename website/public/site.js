@@ -30,7 +30,12 @@ const TIER = { free: "No plan (bring your own AI key or use free mode)", plus: "
 function describe(s) {
   const lines = [`<b>Plan:</b> ${TIER[s.tier] || s.tier}${s.status && s.status !== "active" && s.tier !== "free" ? ` (${s.status})` : ""}`,
                  `<b>App:</b> ${s.owns_app ? "owned" : s.can_download ? "included with your plan" : "not purchased"}`];
-  if (s.tier !== "free") lines.push(`<b>This month:</b> ${s.messages_used} messages, ${s.allowance_used_pct}% of your allowance`);
+  if (s.tier !== "free") {
+    lines.push(`<b>This month:</b> ${s.allowance_used_pct}% of your allowance used. About ${s.chat_messages_left} messages left this month, ` +
+               `and up to ${s.voice_minutes_left} voice minutes today. Resets ${s.resets_on}.`);
+    if (s.warning === "low") lines.push(`<b>Running low.</b> Your plan still works; when it runs out NAMI switches to the free brain until it resets.`);
+    if (s.warning === "out") lines.push(`<b>Used up for this month.</b> NAMI uses the free brain until ${s.resets_on}.`);
+  }
   if (s.renews_at) lines.push(`<b>Renews:</b> ${new Date(s.renews_at).toLocaleDateString()}`);
   return lines.join("<br>");
 }

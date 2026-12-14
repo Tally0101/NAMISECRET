@@ -72,3 +72,66 @@ describe("room and invite codes", () => {
     expect(validLongCode(42)).toBeNull();
   });
 });
+
+import { cleanMessages, MAX_IMAGES } from "../functions/_lib/content";
+import { cleanSession, minutesRun } from "../functions/_lib/voice";
+import { limitsFor, resetsOn } from "../functions/_lib/tiers";
+
+describe("plan limits", () => {
+  const t = { label: "Plus", model: "m", budget_usd: 2.5, steam_budget_usd: 2.0, approx_messages: 600,
+              price: { in: 1, cached_in: 0.1, out: 2 } } as TierConfig;
+  it("gives Steam keys the smaller allowance and scales the message estimate", () => {
+    expect(limitsFor(t, "web").budget).toBe(2.5);
+    const s = limitsFor(t, "steam");
+    expect(s.budget).toBe(2.0);
+    expect(s.approx_messages).toBe(480);
+    expect(s.daily).toBeCloseTo(0.5);
+    expect(s.voice_budget).toBeCloseTo(1.2);
+    expect(s.voice.model).toBe("gpt-realtime-2.1-mini");
+  });
+  it("resets on the first of next month", () => {
+    expect(resetsOn(new Date("2026-12-14T10:00:00Z"))).toBe("2027-01-01");
+  });
+});
+
+describe("cloud brain messages", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  it("accepts text and small screenshots, drops unknown fields", () => {
+    const r = cleanMessages([{ role: "system", content: "hi", name: "x" },
+      { role: "user", content: [{ type: "text", text: "what's on screen?" }, { type: "image_url", image_url: { url: png, detail: "weird" } }] }]);
+    expect("error" in r).toBe(false);
+    if ("error" in r) return;
+    expect(r.images).toBe(1);
+    expect(r.messages[0]).toEqual({ role: "system", content: "hi" });
+    expect((r.messages[1].content as any)[1].image_url.detail).toBe("low");
+  });
+  it("refuses web image links, too many pictures and pictures from the assistant", () => {
+    const img = (url: string) => ({ type: "image_url", image_url: { url } });
+    expect("error" in cleanMessages([{ role: "user", content: [img("https://evil.example/x.png")] }])).toBe(true);
+    expect("error" in cleanMessages([{ role: "user", content: Array(MAX_IMAGES + 1).fill(img(png)) }])).toBe(true);
+    expect("error" in cleanMessages([{ role: "assistant", content: [img(png)] }])).toBe(true);
+    expect("error" in cleanMessages([{ role: "tool", content: "x" }])).toBe(true);
+  });
+});
+
+describe("plan voice", () => {
+  it("forces the plan's voice model and keeps only known session fields", () => {
+    const s = cleanSession({ type: "realtime", model: "gpt-realtime-2.1", instructions: "be Nami", extra: 1,
+      audio: { output: { voice: "marin" }, input: { turn_detection: { type: "server_vad", silence_duration_ms: 50 } } },
+      tools: [{ type: "function", name: "walk_to", description: "walk", parameters: { type: "object" } }] }, "gpt-realtime-2.1-mini") as any;
+    expect(s.model).toBe("gpt-realtime-2.1-mini");
+    expect(s.extra).toBeUndefined();
+    expect(s.max_output_tokens).toBe(1024);
+    expect(s.audio.input.turn_detection.silence_duration_ms).toBe(200);
+    expect(s.tools[0].name).toBe("walk_to");
+  });
+  it("refuses odd voices and non-function tools", () => {
+    expect("error" in cleanSession({ instructions: "x", audio: { output: { voice: "../x" } } }, "m")).toBe(true);
+    expect("error" in cleanSession({ instructions: "x", tools: [{ type: "mcp", name: "x" }] }, "m")).toBe(true);
+  });
+  it("bills whole minutes by the site's clock, at least one, at most the session limit", () => {
+    expect(minutesRun(1000, 1000)).toBe(1);
+    expect(minutesRun(1000, 1061)).toBe(2);
+    expect(minutesRun(0, 99_999)).toBe(60);
+  });
+});

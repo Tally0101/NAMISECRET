@@ -1,13 +1,17 @@
 // D1 access for licences, plans and usage. Schema: website/migrations/0001_init.sql.
 import type { Env } from "./env";
 import { newLicenseKey } from "./keys";
-import { LIVE_STATUSES, period, tiers, type Product, type Tier } from "./tiers";
+import { stripe } from "./stripe";
+import { day, limitsFor, LIVE_STATUSES, period, resetsOn, tiers, type Product, type Tier } from "./tiers";
 
-export interface License { key: string; email: string | null; stripe_customer: string | null; owns_app: number; revoked: number }
+export interface License {
+  key: string; email: string | null; stripe_customer: string | null; owns_app: number; revoked: number;
+  channel: string;   // web | steam
+}
 export interface Plan { tier: Tier | null; status: string | null; current_period_end: number | null }
 
 export async function getLicense(env: Env, key: string): Promise<License | null> {
-  return env.DB.prepare("SELECT key, email, stripe_customer, owns_app, revoked FROM licenses WHERE key = ?")
+  return env.DB.prepare("SELECT key, email, stripe_customer, owns_app, revoked, channel FROM licenses WHERE key = ?")
     .bind(key).first<License>();
 }
 
@@ -28,28 +32,52 @@ export async function usageNow(env: Env, key: string): Promise<{ messages: numbe
   return row ?? { messages: 0, cost_usd: 0 };
 }
 
-export async function addUsage(env: Env, key: string, cost: number): Promise<void> {
-  await env.DB.prepare(
-    `INSERT INTO usage (license_key, period, messages, cost_usd) VALUES (?, ?, 1, ?)
-     ON CONFLICT (license_key, period) DO UPDATE SET messages = messages + 1, cost_usd = cost_usd + excluded.cost_usd`)
-    .bind(key, period(), cost).run();
+export interface Spend { month: number; today: number; voice: number }
+
+export async function spendNow(env: Env, key: string): Promise<Spend> {
+  const [m, d, v] = await env.DB.batch([
+    env.DB.prepare("SELECT cost_usd FROM usage WHERE license_key = ? AND period = ?").bind(key, period()),
+    env.DB.prepare("SELECT cost_usd FROM usage_daily WHERE license_key = ? AND day = ?").bind(key, day()),
+    env.DB.prepare("SELECT cost_usd FROM usage_purpose WHERE license_key = ? AND period = ? AND purpose = 'voice'")
+      .bind(key, period()),
+  ]);
+  const first = (r: D1Result) => Number((r.results?.[0] as any)?.cost_usd ?? 0);
+  return { month: first(m), today: first(d), voice: first(v) };
 }
 
-/** Public status for the app (/api/ai/v1/me) and the account page. No email, no Stripe ids. */
+/** Public status for the app (/api/ai/v1/me) and the account page. No email, no Stripe ids,
+ *  and no dollar amounts: players see messages, minutes and percentages. */
 export async function status(env: Env, lic: License) {
   const plan = await currentPlan(env, lic.key);
   const used = await usageNow(env, lic.key);
   const t = plan.tier ? tiers(env)[plan.tier] : null;
-  return {
+  const base = {
     tier: plan.tier ?? "free",
     status: plan.status,
     owns_app: !!lic.owns_app,
+    channel: lic.channel ?? "web",
     period: period(),
+    resets_on: resetsOn(),
     messages_used: used.messages,
-    messages_cap: t?.approx_messages ?? 0,
-    allowance_used_pct: t ? Math.min(100, Math.round((used.cost_usd / t.budget_usd) * 100)) : 0,
     renews_at: plan.current_period_end ? new Date(plan.current_period_end * 1000).toISOString() : null,
     can_download: !!lic.owns_app || plan.tier !== null,
+  };
+  if (!t) return { ...base, messages_cap: 0, allowance_used_pct: 0, today_used_pct: 0,
+                   chat_messages_left: 0, voice_minutes_left: 0, warning: "none" as const };
+  const lim = limitsFor(t, lic.channel);
+  const spend = await spendNow(env, lic.key);
+  const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 100);
+  const left = Math.max(0, lim.budget - spend.month);
+  const voiceLeft = Math.max(0, Math.min(left, lim.voice_budget - spend.voice, lim.daily - spend.today));
+  const used_pct = pct(spend.month, lim.budget);
+  return {
+    ...base,
+    messages_cap: lim.approx_messages,
+    allowance_used_pct: used_pct,
+    today_used_pct: pct(spend.today, lim.daily),
+    chat_messages_left: Math.floor(lim.approx_messages * (left / lim.budget)),
+    voice_minutes_left: Math.floor(voiceLeft / lim.voice.usd_per_min),
+    warning: (used_pct >= 100 ? "out" : used_pct >= 80 ? "low" : "none") as "none" | "low" | "out",
   };
 }
 
@@ -112,4 +140,22 @@ export async function updateSubscription(env: Env, sub: any): Promise<void> {
     `UPDATE subscriptions SET status = ?, current_period_end = ?, tier = COALESCE(?, tier), updated_at = datetime('now')
      WHERE id = ?`)
     .bind(sub.status, periodEnd(sub), tier === "plus" || tier === "gamer" ? tier : null, sub.id).run();
+}
+
+/**
+ * A chargeback or refund. Finds the licence from the charge's customer. A dispute revokes the
+ * key (the plan and the cloud brain stop; the owner can restore it by hand once it's settled);
+ * a refund is only logged, since refunding one month shouldn't take the app away.
+ */
+export async function paymentProblem(env: Env, type: "dispute" | "refund", charge: unknown, stripeId: string, revoke: boolean) {
+  const chargeId = typeof charge === "string" ? charge : (charge as any)?.id;
+  let customer: string | null = typeof charge === "object" ? (charge as any)?.customer ?? null : null;
+  if (!customer && chargeId) customer = (await stripe(env, "GET", `charges/${chargeId}`))?.customer ?? null;
+  const lic = customer
+    ? await env.DB.prepare("SELECT key FROM licenses WHERE stripe_customer = ?").bind(customer).first<{ key: string }>()
+    : null;
+  const stmts = [env.DB.prepare("INSERT INTO license_events (license_key, type, stripe_id) VALUES (?, ?, ?)")
+    .bind(lic?.key ?? null, type, stripeId)];
+  if (revoke && lic) stmts.push(env.DB.prepare("UPDATE licenses SET revoked = 1 WHERE key = ?").bind(lic.key));
+  await env.DB.batch(stmts);
 }

@@ -28,8 +28,8 @@ export function validLongCode(raw: unknown): string | null {
   return code;
 }
 
-export async function ipHash(req: Request): Promise<string> {
+export async function ipHash(req: Request, salt = "nami-rooms"): Promise<string> {
   const ip = req.headers.get("cf-connecting-ip") ?? "local";
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`nami-rooms:${ip}`));
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}:${ip}`));
   return Array.from(new Uint8Array(d).slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
 }
