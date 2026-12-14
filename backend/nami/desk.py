@@ -37,7 +37,7 @@ class MirrorEvent(BaseModel):
     t: Literal["phase", "mouth", "say", "expr", "gesture", "hello"]
     phase: Literal["idle", "listening", "thinking", "speaking", "connecting"] | None = None
     # open, aa, oh, ee (0..1)
-    m: list[float] | None = Field(default=None, max_length=4)
+    m: list[float] | None = Field(default=None, max_length=6)   # open, aa, oh, ee[, ih, ou]
     text: str | None = Field(default=None, max_length=600)
     expression: dict | None = None
     gesture: str | None = Field(default=None, max_length=32)
@@ -53,8 +53,9 @@ def clean(e: MirrorEvent) -> dict:
     if e.t == "phase" and e.phase:
         out["phase"] = e.phase
     elif e.t == "mouth" and e.m is not None:
+        # open, aa, oh, ee, and since timed lip sync also ih, ou (mirrorCore.packMouth)
         vals = [max(0.0, min(1.0, float(x))) for x in e.m] + [0.0] * (4 - len(e.m))
-        out["m"] = [round(v, 3) for v in vals[:4]]
+        out["m"] = [round(v, 3) for v in vals[:6]]
     elif e.t == "say" and e.text:
         out["text"] = e.text.strip()[:600]
     elif e.t == "expr" and e.expression is not None:

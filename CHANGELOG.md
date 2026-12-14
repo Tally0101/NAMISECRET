@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed (see-through overlay)
+- Her mouth moves again in the see-through desk window: timed lip sync sends six mouth numbers
+  and the backend only accepted four (every mouth update was rejected).
+
 ### Added (lip sync and eye contact)
 - Her mouth follows the actual words for replies in Piper and ElevenLabs voices: the voice comes
   with timed mouth shapes, played against the audio clock. Lips close on m, b and p, and shapes
