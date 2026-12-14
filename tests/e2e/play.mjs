@@ -51,7 +51,11 @@ await page.click('.play-card:has-text("Trivia Night")');
 await page.click('.play-game button:has-text("start")');
 await page.waitForSelector(".quiz-choice");
 for (let i = 0; i < 8; i++) {
-  await page.click(".quiz-choice >> nth=0");
+  // answer while the question is open; on a slow CI runner its timer can run out first, which
+  // disables the choices and shows "⏎" straight away, so only click a choice that is still enabled
+  const next = page.locator('.play-game button:has-text("⏎")');
+  await page.locator('.quiz-choice:enabled >> nth=0').or(next).first().waitFor();
+  if (!(await next.isVisible())) await page.locator(".quiz-choice:enabled >> nth=0").click().catch(() => {});
   await page.waitForSelector('.play-game button:has-text("⏎")');
   if (i === 0) await page.screenshot({ path: `${out}/play-trivia.png` });
   await page.click('.play-game button:has-text("⏎")');
