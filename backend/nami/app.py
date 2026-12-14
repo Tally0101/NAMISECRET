@@ -81,7 +81,13 @@ from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .coach import Coach
 from .workshop import Workshop, register_workshop
+from .safety import CRISIS_REPLY, AgeGate, CrisisCheck, DisclosureClock, SafetyLedger
+from .safety.routes import register_safety
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
+from .telemetry.consent import Consent
+from .telemetry.crash import CrashReporter
+from .telemetry.routes import register_telemetry
+from .telemetry.usage import UsageCounter
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.discord_call import DiscordCall, DiscordError
 from .voice.realtime import RealtimeSessionFactory
@@ -103,6 +109,15 @@ ALLOWED_ORIGINS = [
 # name FastAPI's TestClient uses; it is not a registrable domain, so no website can use it.
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
 HISTORY_TURNS = 16  # recent turns sent to text providers (not the whole log)
+APP_VERSION = "0.1.0"
+
+
+def make_moderator(settings: Settings):
+    """The crisis check's second layer: OpenAI moderation when there's an OpenAI key (free)."""
+    if not settings.openai_api_key:
+        return None
+    from .intelligence.providers.openai_moderation import OpenAIModeration
+    return OpenAIModeration(settings.openai_api_key)
 
 
 class ChatIn(BaseModel):
@@ -414,6 +429,20 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         "provider": provider or make_provider(settings.chat_provider, settings)
     }
 
+    # -- safety must-haves (backend/nami/safety, docs/SAFETY_PROTOCOL.md) ---------------
+    safety_ledger = SafetyLedger(settings.data_dir / "safety.json")
+    moderator_holder = {"m": make_moderator(settings)}
+    crisis = CrisisCheck(safety_ledger, moderator=lambda: moderator_holder["m"])
+    disclosure = DisclosureClock()
+    age_gate = AgeGate(settings.data_dir / "age.json", enabled=settings.age_gate)
+    app_crisis_calm = ("concerned", 0.35)
+
+    # -- crash reports + anonymous usage counts: opt-in, off by default (telemetry/) --------
+    consent = Consent(settings.data_dir / "telemetry.json")
+    crash = CrashReporter(settings.sentry_dsn, lambda: consent.crash_reports, release=f"nami@{APP_VERSION}")
+    crash.start()
+    usage = UsageCounter(settings.aptabase_key, lambda: consent.usage_counts, version=APP_VERSION)
+
     # -- her life between conversations: moods, routine, diary, friendship, birthdays (backend/nami/life)
     life = Life(core_dir=settings.core_dir, data_dir=settings.data_dir, state=lambda: state,
                 save_state=lambda: state.save(state_path))
@@ -465,6 +494,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.everyday = everyday
     app.state.notifier = notifier
     app.state.phone_tls = phone_tls
+    register_safety(app, crisis, age_gate)
+    register_telemetry(app, settings.data_dir, consent, crash, usage, APP_VERSION)
+    app.state.crisis = crisis
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
@@ -578,6 +610,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise provider_error(e) from e
         if body.provider == "openai":
             realtime.set_api_key(settings.openai_api_key or "")
+            moderator_holder["m"] = make_moderator(settings)
         return await get_config()
 
     @app.post("/api/profile/name")
@@ -639,8 +672,29 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def chat(body: ChatIn):
         return await run_chat(body.session_id, body.text)
 
+    def crisis_reply(session_id: str, via: str) -> dict:
+        """The fixed crisis response: no model call, nothing generated, the player's words not stored."""
+        expr = validate_expression({"emotion": app_crisis_calm[0], "intensity": app_crisis_calm[1],
+                                    "gesture": "none"}, source="user")
+        store.add(session_id=session_id, role="assistant", text=CRISIS_REPLY, channel="text",
+                  provider="safety", model="fixed", personality_version=persona().version,
+                  expression=expr.model_dump(), speaker=companions.active())
+        if via == "phone":
+            disclosure.told("phone")
+        return {
+            "reply": CRISIS_REPLY, "crisis": True, "expression": expr.model_dump(), "state": state.snapshot(),
+            "action": None, "refused_action": None, "reminder": None,
+            "provider": "safety", "model": "fixed", "latency_ms": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0},
+            "cost_usd": None, "session_cost_usd": session_costs.get(session_id), "memories_used": [],
+        }
+
     async def run_chat(session_id: str, text: str, via: str = "pc") -> dict:
         body = ChatIn(session_id=session_id, text=text)
+        # safety first: a crisis gets the fixed helpline reply, never a generated one
+        verdict = await crisis.check(text, session_id)
+        if verdict.crisis:
+            return crisis_reply(session_id, via)
         p = holder["provider"]
         if p.name != "mock":
             budget_check()
@@ -670,6 +724,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         help_rule = coach.chat_rule(body.session_id, body.text)   # "how do I beat this?": hint first
         if help_rule:
             now_note += "\n" + help_rule
+        calm = crisis.calm_rule(body.session_id)                 # after a referral: gentle, no jokes
+        if calm:
+            now_note += "\n\n" + calm
         instructions = build_instructions(persona(), mode="text", mood=state.mood_summary(),
                                           memories=format_for_prompt(used), situation=now_note)
         try:
@@ -699,8 +756,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if cost:
             session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + cost
         ledger.record(cost, kind="chat", model=result.model, session_id=body.session_id)
+        reply = result.text
+        ai_notice = disclosure.due("phone") if via == "phone" else None   # the PC app shows its own
+        if ai_notice:
+            reply = f"({ai_notice})\n\n{reply}"
         return {
-            "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
+            "reply": reply, "ai_notice": ai_notice, "crisis": False, "expression": expr.model_dump(), "state": state.snapshot(),
             "action": result.action.model_dump() if result.action else None,
             "refused_action": refused.model_dump() if refused else None,
             "reminder": reminder,
@@ -792,6 +853,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     # -- voice turn logging + expression -------------------------------------
     @app.post("/api/turns")
     async def add_turn(body: TurnIn):
+        if body.role == "user":
+            # live voice: the backend only hears the words here, so check them here
+            verdict = await crisis.check(body.text, body.session_id)
+            if verdict.crisis:
+                crisis_reply(body.session_id, "pc")
+                return {"expression": classify_text("").model_dump(), "state": state.snapshot(),
+                        "reminder": None, "crisis": True, "reply": CRISIS_REPLY}
         reminder = everyday.on_user_text(body.text) if body.role == "user" else None
         expr = classify_text(body.text)
         if body.role == "user":
@@ -1302,6 +1370,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.post("/api/minecraft/talk")
     async def mc_talk(body: McTalkIn):
+        verdict = await crisis.check(body.text, "minecraft")
+        if verdict.crisis:   # don't pass it to her in-game self: show the helplines in the app
+            return {"crisis": True, "reply": CRISIS_REPLY, "line": None, "action": None}
         try:
             return await mc.talk(body.text)
         except MinecraftError as e:
@@ -1386,7 +1457,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                      instructions=dc_instructions, transcriber=stt, tts=tts, budget_check=ledger.check,
                      record_cost=record_dc_cost, voice=(getattr(tts, "offline_voice", lambda: None)() or settings.tts_voice),
                      on_call=lambda label: scene.report(SceneReport(playing=label)),
-                     remember=remember_call, spawn=discord_spawn)
+                     remember=remember_call, spawn=discord_spawn, safety=crisis)
     app.state.discord = dc
 
     def dc_dm(text: str) -> bool:

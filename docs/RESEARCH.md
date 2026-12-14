@@ -338,3 +338,28 @@ Sprint 4.
   requested from a user gesture; every push must show a notification.
 - Headless Chromium in the container registers the service worker but has no push service
   ("push service not available"), so delivery to a real phone is untested.
+
+## 2026-12-14: safety must-haves and crash reporting
+- OpenAI moderation: installed openai 3.68.0 SDK types. `AsyncModerations.create(input, model)`;
+  `ModerationModel` = omni-moderation-latest | omni-moderation-2024-09-26 | text-moderation-*;
+  `results[0].categories` / `category_scores` have self_harm, self_harm_intent,
+  self_harm_instructions (plus harassment, hate, illicit, sexual, violence...). Free per OpenAI's
+  moderation guide (developers.openai.com/api/docs/guides/moderation). Thresholds (intent or
+  instructions >= 0.5, self_harm >= 0.7, or any self-harm category flagged) are our choice,
+  untuned on real data.
+- Helplines (search 2026-12-14): US 988 Suicide & Crisis Lifeline (call or text 988); Samaritans
+  116 123 free 24/7 UK and Ireland; findahelpline.com for other countries; Childline 0800 1111
+  (UK, under 19) on the under-18 screen.
+- sentry-sdk 3.1.0 (PyPI, MIT, 2026-12-10). 3.x replaced send_default_pii /
+  include_local_variables with `data_collection` (user_info, cookies, http_headers, http_bodies,
+  url_query_params, stack_frame_variables, frame_context_lines, ...), checked in the installed
+  package (sentry_sdk/_types.py DataCollectionUserOptions). We also pass
+  auto_enabling_integrations=False, max_breadcrumbs=0, before_send/before_breadcrumb.
+- Aptabase: HTTP API copied from aptabase-js packages/shared.ts (main, 2026-12-14): POST
+  https://{us|eu}.aptabase.com/api/v0/event, header App-Key (format A-US-xxxx / A-EU-xxxx), JSON
+  {timestamp, sessionId, eventName, systemProps{locale,isDebug,appVersion,sdkVersion}, props}.
+  The Aptabase server is AGPL-3.0 (github.com/aptabase/aptabase LICENSE); we only call its hosted
+  API and bundle none of its code. Free tier 20,000 events/month, Sentry Developer 5,000
+  errors/month (plan doc, not rechecked). Sentry/Aptabase hosts are not reachable from the cloud
+  container: tested only with a fake transport / httpx MockTransport.
+

@@ -168,6 +168,8 @@ export interface ChatReply {
   refused_action?: SceneAction | null;
   /** Duo mode: both companions' lines, in the order they speak. */
   duo?: { order: DuoRole[]; lead: DuoLine | null; partner: DuoLine | null };
+  /** Safety: the player said something that sounded like a crisis; `reply` is the fixed helpline text. */
+  crisis?: boolean;
 }
 
 // ---- duo mode: two companions in the room, taking turns --------------------------
@@ -244,7 +246,8 @@ export const api = {
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
   turn: (session_id: string, role: "user" | "assistant", text: string, channel: "voice" | "text") =>
-    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null }>("/api/turns", {
+    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null;
+      crisis?: boolean; reply?: string }>("/api/turns", {
       session_id, role, text, channel,
     }),
   usage: (session_id: string, model: string, usage: unknown) =>
@@ -263,7 +266,7 @@ export const api = {
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
   luantiInstall: (folder: string | null) => post<McView & { install?: { mod_dir: string; conf_changed: boolean } }>(
     "/api/luanti/install", { folder }),
-  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
+  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string; crisis?: boolean; reply?: string }>("/api/minecraft/talk", { text }),
   mcSkills: () => call<McSkillsView>("/api/minecraft/skills"),
   mcSkillForget: (id: string) => call<McSkillsView>(`/api/minecraft/skills/${encodeURIComponent(id)}`, { method: "DELETE" }),
   mcSkillsForgetAll: () => call<McSkillsView>("/api/minecraft/skills", { method: "DELETE" }),

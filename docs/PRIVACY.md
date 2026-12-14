@@ -172,3 +172,25 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
 - Sharing recipes with other players is off by default and not live: the checkbox only records
   your choice and nothing is sent. Before it goes live it must follow docs/SKILLS.md (opt-in,
   only the recipe format, delete-my-uploads).
+
+## Safety checks, crash reports and usage counts (2026-12-14)
+
+- **Crisis check**: every message is checked on this PC by a phrase list; with an OpenAI key, the
+  text is also sent to OpenAI's moderation endpoint (free; OpenAI is already the chat processor
+  then). Only a monthly count of helpline cards shown is stored (`data/safety.json`); the text is
+  never logged or saved by the check, and the triggering message is left out of the chat history.
+  See docs/SAFETY_PROTOCOL.md.
+- **Age**: `data/age.json` holds only `age_ok` or `refused`, never a birth date.
+- **Log file**: `data/logs/nami.log` (5 files of 2 MB) stays on the PC. Settings → Privacy & help
+  → "copy diagnostics" copies the version, graphics info and the last 200 log lines to the
+  clipboard, with user folders, e-mails and key-shaped strings removed. Nothing is sent.
+- **Crash reports (Sentry)**: off by default; asked at the end of the welcome and switchable in
+  Settings (`data/telemetry.json`). Only when on AND the build has a `NAMI_SENTRY_DSN`. No user
+  identity, no request bodies/headers, no local variables or source lines, no breadcrumbs, no
+  AI-library integrations; every string is scrubbed (user folders, e-mails, keys). App-window
+  errors go through the backend, so the same scrubber applies.
+- **Usage counts (Aptabase)**: off by default, same switch place. Only with `NAMI_APTABASE_KEY`.
+  A closed list of events with closed values (app started with quality/fps bucket/brain kind,
+  welcome step, panel opened, call kind, crash recovered). No chat text, names, memories, file
+  paths, device ids or cookies; a random session id per app run.
+

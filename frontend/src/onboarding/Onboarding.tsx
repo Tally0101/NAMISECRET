@@ -7,6 +7,8 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { BackendConfig, ExpressionEvent } from "../lib/types";
 import { ReplyVoicePicker } from "../ui/Panels";
 import { onboardingApi } from "./api";
+import { ConsentChoices } from "../safety/PrivacySettings";
+import { track } from "../safety/safetyApi";
 import {
   brainSummary, keyHint, looksLikeLicence, nextStep, prevStep, STEPS, tourStops,
   type BrainChoice, type StepId, type ToolbarButton, type TourStop,
@@ -94,7 +96,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
     return () => window.removeEventListener("keydown", onKey, true);
   }, [props]);
 
-  const go = (s: StepId) => { setError(null); setStep(s); };
+  const go = (s: StepId) => { setError(null); setStep(s); track({ name: "onboarding_step", props: { step: s } }); };
   const next = () => go(nextStep(step));
 
   const saveName = async () => {
@@ -151,7 +153,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
           <div className="onboard-dots" aria-hidden>
             {dots.map((s) => <i key={s} className={STEPS.indexOf(s) <= STEPS.indexOf(step) ? "on" : ""} />)}
           </div>
-          {step !== "done" && <button className="onboard-skip" onClick={() => props.onClose(false)}>skip</button>}
+          {step !== "done" && <button className="onboard-skip" onClick={() => { track({ name: "onboarding_step", props: { step: "skipped" } }); props.onClose(false); }}>skip</button>}
         </div>
 
         {step === "hello" && (
@@ -269,6 +271,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
             <p>{brainSummary(nami.config)
               ? <>Say hi with 💬, or press the green ✆ to call me.</>
               : <>Type to me with 💬. When you want real conversations, add a brain in ⚙ Settings.</>}</p>
+            <ConsentChoices />
             <p className="hint">See this again any time: ⚙ Settings → “welcome tour”.</p>
             <div className="onboard-actions"><button className="pill-btn" autoFocus onClick={() => props.onClose(true)}>start</button></div>
           </>

@@ -8,7 +8,9 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
 await ctx.addInitScript(() => localStorage.setItem("nami.onboarded", "99"));   // skip the first-launch welcome
 const errors = [];
 const app = await ctx.newPage();
+await app.addInitScript(() => localStorage.setItem("nami.onboarded", "99"));   // skip the first-launch welcome
 app.on("pageerror", (e) => errors.push("app: " + e));
+await fetch(`${base}/api/safety/age`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ birth_year: 1990, birth_month: 1 }) }).catch(() => {});   // 18+ gate
 await app.goto(base, { waitUntil: "networkidle" });
 await app.waitForSelector("canvas");
 const desk = await ctx.newPage();

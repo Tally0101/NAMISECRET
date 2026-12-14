@@ -80,6 +80,25 @@
 - Uses HTTPS through Tailscale (one button after enabling HTTPS in Tailscale); iPhone needs
   "Add to Home Screen". Or pick "DM me on Discord" if her Discord bot is set up. docs/PHONE.md.
 
+### Added (safety must-haves)
+- **AI badge** next to the NAMI name, a line at the start of every call saying she's an AI, and a
+  reminder every 3 hours of use (also on the phone page and in Discord calls).
+- **Crisis protocol**: if you mention suicide or self-harm, NAMI doesn't let the AI answer. A
+  fixed card shows free helplines (988 in the US, Samaritans 116 123 in the UK, findahelpline.com
+  elsewhere), calls and games stop, and she stays calm and gentle afterwards. Works offline with a
+  phrase list; with an OpenAI key, OpenAI's free moderation model makes the call so gamer talk
+  ("this boss is killing me") doesn't set it off. Only a monthly count is kept. docs/SAFETY_PROTOCOL.md.
+- **18+ check** on first launch (month and year; only yes/no is kept).
+- Nami's rules: never claims to be human, never guilt-trips you for leaving, never asks you to
+  keep secrets, never encourages dependence (identity 2.3.0).
+
+### Added (crash reporting)
+- A log file in data/logs/nami.log, and ⚙ Settings → Privacy & help → **copy diagnostics** for
+  support (version, graphics, last log lines, personal paths and keys removed).
+- **Crash reports** and **anonymous usage counts**, both off unless you tick them (end of the
+  welcome, or Settings). Nothing is sent unless the build also has a Sentry/Aptabase address.
+- If the app window crashes you get a "reload" screen instead of a blank window.
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

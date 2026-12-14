@@ -102,6 +102,14 @@ class Settings(BaseModel):
     # NAMI website (room short codes, friend invites; docs/ROOMS.md). None = not live yet.
     cloud_url: str | None = None
 
+    # Safety and diagnostics (docs/SAFETY_PROTOCOL.md, docs/PRIVACY.md)
+    # 18+ gate on first launch. NAMI_AGE_GATE=off is for developers running from source only.
+    age_gate: bool = True
+    # Where crash reports / anonymous usage counts go IF the player opts in. Not secrets (they're
+    # public ingest ids), set by whoever ships the build. None = nothing is ever sent.
+    sentry_dsn: str | None = None
+    aptabase_key: str | None = None
+
     host: str = "127.0.0.1"
     port: int = 8765
     # Phone companion server (off until switched on in the app; home network only)
@@ -232,6 +240,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_app_id=_env("NAMI_DISCORD_APP_ID"),
         site_url=_env("NAMI_SITE_URL"),
+        age_gate=(_env("NAMI_AGE_GATE") or "on").strip().lower() not in ("off", "0", "no", "false"),
+        sentry_dsn=_env("NAMI_SENTRY_DSN"),
+        aptabase_key=_env("NAMI_APTABASE_KEY"),
     )
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),

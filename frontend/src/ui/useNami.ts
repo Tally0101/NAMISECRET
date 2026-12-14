@@ -113,6 +113,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, []);
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
+  // safety (src/safety): the fixed helpline card after something that sounded like a crisis
+  const [crisis, setCrisis] = useState<string | null>(null);
+  const crisisRef = useRef<(text: string) => void>(() => {});
 
   const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"], who?: string) => {
     setLines((l) => [...l.slice(-199), { id: ++lineId, role, text, channel, who }]);
@@ -279,6 +282,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         setStatus("live");
         setCallStart(Date.now());
         logDebug("realtime session live");
+        addLine("system", "Voice call with Nami. She's an AI, not a real person.", "voice");
         break;
       case "phase":
         setPhase(a.phase);
@@ -299,6 +303,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         addLine("user", a.text, "voice");
         if (gamerRef.current?.status === "asking") void api.gamerAnswer(a.text).then(setGamer).catch(() => {});
         api.turn(sessionRef.current, "user", a.text, "voice").then((r) => {
+          if (r.crisis && r.reply) { crisisRef.current(r.reply); return; }
           // "remind me at 6 to ..." said out loud: the app set it; let her confirm it
           if (r.reminder) callRef.current?.sendSystemNote(`[app] Reminder set for Tally: "${r.reminder.text}" at ${r.reminder.due_local}${r.reminder.repeat === "daily" ? " (every day)" : ""}. Confirm it briefly.`);
         }).catch(() => {});
@@ -374,6 +379,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       setStatus("live");
       setCallStart(Date.now());
       setPhase("listening");
+      addLine("system", "Voice call with Nami. She's an AI, not a real person.", "voice");
     } catch (e) {
       call.stop();
       freeRef.current = null;
@@ -434,6 +440,23 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, [setPhase, stage]);
 
   useEffect(() => () => { callRef.current?.stop(); freeRef.current?.stop(); speechRef.current.cancel(); }, []);
+
+  /** Something sounded like a crisis: stop the call and any game, calm face, show the helplines. */
+  crisisRef.current = (text: string) => {
+    if (callRef.current || freeRef.current) {
+      callRef.current?.stop(); callRef.current = null;
+      freeRef.current?.stop(); freeRef.current = null;
+      setStatus("idle"); setCallStart(null);
+    }
+    speechRef.current.cancel();
+    partnerSpeechRef.current.cancel();
+    setCaption("");
+    setPhase("idle");
+    setGame((g) => (g === "rally" ? null : g));
+    addLine("system", text, "text");
+    stage.current?.director.express({ emotion: "concerned", intensity: 0.35, gesture: "none" });
+    setCrisis(text);
+  };
 
   const interrupt = useCallback(() => {
     callRef.current?.interrupt();
@@ -525,7 +548,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     if (mcRef.current?.phase === "playing" && !(callRef.current && status === "live")) {
       // she's in Minecraft: her in-game self answers (the line arrives through the game feed)
       setPhase("thinking");
-      try { await api.mcTalk(t); } catch (e) { pushError((e as Error).message); }
+      try {
+        const r = await api.mcTalk(t);
+        if (r.crisis && r.reply) crisisRef.current(r.reply);
+      } catch (e) { pushError((e as Error).message); }
       rest();
       return;
     }
@@ -533,7 +559,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       callRef.current.sendText(t);
       setPhase("thinking");
       expressedThisTurn.current = false;
-      api.turn(sessionRef.current, "user", t, "text").catch(() => {});
+      api.turn(sessionRef.current, "user", t, "text")
+        .then((r) => { if (r.crisis && r.reply) crisisRef.current(r.reply); }).catch(() => {});
       return;
     }
     // Text mode: provider chat + browser voice.
@@ -543,6 +570,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const started = performance.now();
     try {
       const r = await api.chat(sessionRef.current, t);
+      if (r.crisis) {   // fixed helpline text, not her words: no voice, no action, the card stays up
+        crisisRef.current(r.reply);
+        rest();
+        return;
+      }
       if (r.duo) playDuo(r, channel, rest);
       else addLine("assistant", r.reply, channel);
       if (!r.duo) express(r.expression);
@@ -869,6 +901,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     sharing, startScreen, stopScreen, screenGame, recap, closeRecap: () => setRecap(null), setScreenGame, setClockWindow, mcView, setMcView, notice,
 
     duo, setDuo, refreshDuo,
+    crisis, closeCrisis: () => setCrisis(null),
     say, runAction, sessionId: sessionRef.current,
     // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
     express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),

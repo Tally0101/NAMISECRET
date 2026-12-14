@@ -6,6 +6,7 @@
  * neither (and is chosen automatically if "high" can't keep up).
  */
 import * as THREE from "three";
+import { reportError } from "../safety/safetyApi";
 import { dancePose, easeEnergy, mergeDance } from "./dance";
 import type { MouthShape } from "../audio/lipsync";
 import { CLOSED } from "../audio/lipsync";
@@ -191,6 +192,10 @@ export class Stage {
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
+    // the most likely crash on integrated GPUs: the driver drops the 3D context
+    this.renderer.domElement.addEventListener("webglcontextlost", () => {
+      reportError("webgl", "WebGL context lost", undefined, `quality ${this.quality}, ${Math.round(this.stats.fps)} fps`);
+    });
 
     this.scene.background = this.transparent ? null : new THREE.Color(0x1a0f2e);
     this.scene.fog = this.transparent ? null : new THREE.Fog(0x1a0f2e, 4.5, 9);
