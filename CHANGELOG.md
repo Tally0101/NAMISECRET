@@ -86,6 +86,8 @@
 - GitHub Actions runs every test on each pull request and push to main: backend (Ubuntu + Windows),
   frontend tests and build, Minecraft/Discord/overlay tests and the browser tests.
 - The desk, photo and rooms browser tests now fail on page errors and skip the welcome screen.
+- Optional frame cap for slow PCs: set `nami.maxFps` in the app's storage (no Settings switch yet).
+  The play browser test uses it, since GPU-less CI runners only draw 2-3 fps.
 
 ### Added (Claude as Nami's brain)
 - Settings -> "Nami's brain" lists Claude (Anthropic), OpenAI, NVIDIA and offline; your pick is

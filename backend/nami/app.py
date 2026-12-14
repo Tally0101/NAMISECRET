@@ -119,12 +119,26 @@ HISTORY_TURNS = 16  # recent turns sent to text providers (not the whole log)
 APP_VERSION = "0.1.0"
 
 
+_moderators: dict[tuple[str, str | None], object] = {}
+
+
 def make_moderator(settings: Settings):
-    """The crisis check's second layer: OpenAI moderation when there's an OpenAI key (free)."""
-    if not settings.openai_api_key:
+    """The crisis check's second layer (free): OpenAI moderation with the player's own OpenAI key,
+    else through the NAMI website's AI proxy when a plan licence is active (PR 9's
+    /api/ai/v1/moderations, same response shape). Re-read on every check, so a key pasted or a
+    plan activated later counts at once; the client is reused while the credentials stay the same."""
+    key, base = settings.openai_api_key, None
+    if not key:
+        licence = getattr(settings, "nami_license_key", None)   # PR 9 (NAMI plan)
+        if licence and settings.cloud_url:
+            key, base = licence, settings.cloud_url.rstrip("/") + "/api/ai/v1"
+    if not key:
         return None
-    from .intelligence.providers.openai_moderation import OpenAIModeration
-    return OpenAIModeration(settings.openai_api_key)
+    if (key, base) not in _moderators:
+        from .intelligence.providers.openai_moderation import OpenAIModeration
+        _moderators.clear()
+        _moderators[(key, base)] = OpenAIModeration(key, base_url=base)
+    return _moderators[(key, base)]
 
 
 class LanguageIn(BaseModel):
@@ -461,8 +475,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     # -- safety must-haves (backend/nami/safety, docs/SAFETY_PROTOCOL.md) ---------------
     safety_ledger = SafetyLedger(settings.data_dir / "safety.json")
-    moderator_holder = {"m": make_moderator(settings)}
-    crisis = CrisisCheck(safety_ledger, moderator=lambda: moderator_holder["m"])
+    crisis = CrisisCheck(safety_ledger, moderator=lambda: make_moderator(settings))
     disclosure = DisclosureClock()
     age_gate = AgeGate(settings.data_dir / "age.json", enabled=settings.age_gate)
     app_crisis_calm = ("concerned", 0.35)
@@ -664,7 +677,6 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise provider_error(e) from e
         if body.provider == "openai":
             realtime.set_api_key(settings.openai_api_key or "")
-            moderator_holder["m"] = make_moderator(settings)
         return await get_config()
 
     @app.post("/api/profile/name")
