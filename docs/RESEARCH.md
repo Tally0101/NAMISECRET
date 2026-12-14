@@ -282,3 +282,7 @@ Sprint 4.
   the AI-usage plan, not measured; LAUNCH.md asks to check it against the first bill.
 - website e2e: 16 checks (screen look with a picture, plan voice mint/relay/tick/hang-up, rate
   limit, chargeback revoke) on the local Cloudflare runtime.
+- Resend send email (resend.com/docs/api-reference/emails/send-email, read 2026-12-14): `POST
+  https://api.resend.com/emails`, Bearer key, JSON `from`, `to`, `subject`, `text`/`html`;
+  `Idempotency-Key` header (24 h). OpenAI moderation guide (2026-12-14): `POST /v1/moderations`
+  `{model: "omni-moderation-latest", input}`, free to use.

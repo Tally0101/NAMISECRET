@@ -12,11 +12,17 @@ async function api(path, body) {
 
 function setupBuyButtons() {
   document.querySelectorAll("[data-buy]").forEach((btn) => btn.addEventListener("click", async () => {
-    btn.disabled = true;
     const msg = btn.parentElement.querySelector(".buy-msg");
     if (msg) msg.textContent = "";
+    const adult = $("#adult");
+    if (adult && !adult.checked) {
+      if (msg) msg.textContent = "Please tick the age box below the plans first.";
+      adult.parentElement.classList.add("need");
+      return;
+    }
+    btn.disabled = true;
     try {
-      const { url } = await api("/api/checkout", { product: btn.dataset.buy, license_key: localStorage.getItem(KEY_STORE) || undefined });
+      const { url } = await api("/api/checkout", { product: btn.dataset.buy, adult: !!adult?.checked, license_key: localStorage.getItem(KEY_STORE) || undefined });
       location.href = url;
     } catch (e) {
       if (msg) msg.textContent = e.message;
@@ -81,6 +87,26 @@ async function accountPage() {
   if (input.value) show();
 }
 
+// Site settings the owner can change without editing pages (minimum age, whether email is on).
+async function siteConfig() {
+  try {
+    const c = await api("/api/site-config");
+    document.querySelectorAll("[data-min-age]").forEach((el) => (el.textContent = String(c.min_age)));
+    if (!c.email_on && $("#recover")) $("#recover").hidden = true;
+  } catch { /* keep the defaults in the page */ }
+}
+
+function recoverForm() {
+  $("#rsend").onclick = async () => {
+    const out = $("#rmsg");
+    out.textContent = "Sending…";
+    try { out.textContent = (await api("/api/recover", { email: $("#remail").value })).message; }
+    catch (e) { out.textContent = e.message; }
+  };
+}
+
+siteConfig();
 setupBuyButtons();
+if ($("#rsend")) recoverForm();
 if ($("#result")) successPage();
 if ($("#status")) accountPage();

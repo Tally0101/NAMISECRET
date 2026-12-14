@@ -4,6 +4,7 @@
 // charge.refunded. A dispute (chargeback) revokes the key; a refund is logged for the owner.
 import type { Ctx } from "../_lib/env";
 import { fulfill, paymentProblem, updateSubscription } from "../_lib/db";
+import { emailKeyOnce } from "../_lib/email";
 import { json } from "../_lib/http";
 import { verifyStripeSignature } from "../_lib/stripe";
 
@@ -23,7 +24,7 @@ export const onRequestPost = async ({ request, env }: Ctx) => {
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":
-        await fulfill(env, obj);
+        await emailKeyOnce(env, await fulfill(env, obj));
         break;
       case "customer.subscription.updated":
       case "customer.subscription.deleted":

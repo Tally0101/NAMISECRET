@@ -548,5 +548,11 @@ site" as the default, with your own key kept as an Advanced option (AI-usage pla
   your own key (NVIDIA free, OpenAI, Anthropic) under Advanced.
 - Top-up packs: not now. The plan puts them in phase 2, after real usage numbers.
 
+Safety and store (2026-12-14, for the v1 checklist): `/api/ai/v1/moderations` (omni-moderation-latest,
+free, own per-minute counter, text never stored) lets the app's crisis check work for plan players;
+checkout requires `adult: true` (MIN_AGE var, default 18) and records it on the Stripe session;
+`safety.html` publishes the protocol; key emails and lost-key recovery use Resend's REST API and
+stay off without `RESEND_API_KEY`. Recovery always gives the same answer and stores only hashes.
+
 Residual risk: a modified app could keep a call open between sweeps; it's bounded by the 60-minute
 provider session limit, one open call per key, the daily call cap and the daily dollar share.

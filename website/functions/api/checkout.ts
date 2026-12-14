@@ -1,15 +1,19 @@
-// POST /api/checkout {product: "app"|"plus"|"gamer", license_key?} → {url} of a Stripe-hosted checkout page.
+// POST /api/checkout {product: "app"|"plus"|"gamer", adult: true, license_key?} → {url} of a
+// Stripe-hosted checkout page. NAMI is for adults: the buyer must tick "I'm 18 or older" (MIN_AGE),
+// and the confirmation is kept on the Stripe session's metadata.
 import type { Ctx } from "../_lib/env";
 import { getLicense } from "../_lib/db";
 import { json, readJson } from "../_lib/http";
 import { normalizeKey } from "../_lib/keys";
 import { stripe, StripeError } from "../_lib/stripe";
-import { PRODUCTS, priceFor, type Product } from "../_lib/tiers";
+import { minAge, PRODUCTS, priceFor, type Product } from "../_lib/tiers";
 
 export const onRequestPost = async ({ request, env }: Ctx) => {
-  const body = await readJson<{ product?: string; license_key?: string }>(request, 2_000);
+  const body = await readJson<{ product?: string; license_key?: string; adult?: boolean }>(request, 2_000);
   const product = body?.product as Product;
   if (!PRODUCTS.includes(product)) return json({ error: "Unknown product." }, 400);
+  if (body?.adult !== true)
+    return json({ error: `NAMI is for adults. Please confirm you're ${minAge(env)} or older.` }, 400);
   const price = priceFor(env, product);
   if (!price || price.startsWith("price_REPLACE")) return json({ error: "Sales aren't open yet." }, 503);
 
@@ -23,7 +27,7 @@ export const onRequestPost = async ({ request, env }: Ctx) => {
     cancel_url: `${env.SITE_URL}/#pricing`,
     allow_promotion_codes: true,
     automatic_tax: { enabled: env.STRIPE_AUTOMATIC_TAX === "true" },
-    metadata: { product },
+    metadata: { product, age_confirmed: `${minAge(env)}+` },
     client_reference_id: lic?.key,
     customer: lic?.stripe_customer ?? undefined,
   };

@@ -44,6 +44,10 @@ const fake = createServer(async (req, res) => {
     return res.end("v=0\r\no=answer");
   }
   if (req.method === "POST" && /^\/ai\/realtime\/calls\/[^/]+\/hangup$/.test(req.url)) return send(200, {});
+  if (req.method === "POST" && req.url === "/emails") return send(200, { id: `em_${calls.length}` });
+  if (req.method === "POST" && req.url === "/ai/moderations")
+    return send(200, { id: "modr_1", model: "omni-moderation-latest",
+      results: [{ flagged: false, categories: { "self-harm": false }, category_scores: { "self-harm": 0.01 } }] });
   if (req.method === "POST" && req.url === "/v1/billing_portal/sessions") return send(200, { url: "https://billing.stripe.test/p" });
   if (req.method === "POST" && req.url === "/ai/chat/completions") {
     const b = JSON.parse(body);
@@ -64,6 +68,7 @@ writeFileSync(".dev.vars", [
   `TIERS=${JSON.stringify({ plus: { label: "Plus", model: "gpt-6.2-sol", budget_usd: 2.5, approx_messages: 600, price: { in: 2, cached_in: 0.1, out: 10 } },
     gamer: { label: "Gamer", model: "gpt-6.3-astra", budget_usd: 0.015, approx_messages: 500, daily_share: 1, price: { in: 8, cached_in: 0.4, out: 40 } } })}`,
   "RATE_PER_MINUTE=30",
+  "RESEND_API_KEY=re_test_secret", "EMAIL_FROM=NAMI <keys@nami.test>", "EMAIL_API_BASE=http://127.0.0.1:8790",
   "STRIPE_PRICE_APP=price_app", "STRIPE_PRICE_PLUS=price_plus", "STRIPE_PRICE_GAMER=price_gamer",
 ].join("\n"));
 execFileSync("node_modules/.bin/wrangler", ["d1", "migrations", "apply", "nami", "--local", "--persist-to", state], { stdio: "ignore", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" } });
@@ -92,7 +97,7 @@ try {
 
   let appSession, key;
   await check("checkout creates a Stripe session with the right price and success URL", async () => {
-    const r = await post("/api/checkout", { product: "app" });
+    const r = await post("/api/checkout", { product: "app", adult: true });
     assert.equal(r.status, 200);
     assert.match((await r.json()).url, /checkout\.stripe\.test/);
     const c = calls.at(-1);
@@ -102,7 +107,10 @@ try {
     assert.equal(p.get("customer_creation"), "always");
     assert.equal(c.auth, "Bearer sk_test_fake"); assert.equal(c.version, "2026-11-18.endive");
     appSession = [...sessions.keys()].at(-1);
-    assert.equal((await post("/api/checkout", { product: "free-stuff" })).status, 400);
+    assert.equal(p.get("metadata[age_confirmed]"), "18+");
+    const noAge = await post("/api/checkout", { product: "app" });
+    assert.equal(noAge.status, 400); assert.match((await noAge.json()).error, /18 or older/);
+    assert.equal((await post("/api/checkout", { product: "free-stuff", adult: true })).status, 400);
   });
 
   await check("webhook rejects a bad signature", async () => {
@@ -116,6 +124,11 @@ try {
     assert.equal((await post("/api/stripe-webhook", ev, signed(ev))).status, 200);
     const dup = await post("/api/stripe-webhook", ev, signed(ev));
     assert.equal((await dup.json()).duplicate, true);
+    const mails = calls.filter((c) => c.url === "/emails");
+    assert.equal(mails.length, 1, "the key is emailed once");
+    const m = JSON.parse(mails[0].body);
+    assert.deepEqual(m.to, ["buyer@example.com"]); assert.match(m.text, /NAMI(-[0-9A-HJKMNP-TV-Z]{4}){4}/);
+    assert.equal(mails[0].auth, "Bearer re_test_secret");
     const s = await (await fetch(`${SITE}/api/session?id=${appSession}`)).json();
     assert.match(s.key, /^NAMI(-[0-9A-HJKMNP-TV-Z]{4}){4}$/);
     assert.equal(s.owns_app, true); assert.equal(s.tier, "free"); assert.equal(s.can_download, true);
@@ -131,7 +144,7 @@ try {
 
   let gamerSession;
   await check("buying Gamer while signed in adds the plan to the same key (success page fulfils without the webhook)", async () => {
-    const r = await post("/api/checkout", { product: "gamer", license_key: key });
+    const r = await post("/api/checkout", { product: "gamer", license_key: key, adult: true });
     assert.equal(r.status, 200);
     const p = new URLSearchParams(calls.at(-1).body);
     assert.equal(p.get("mode"), "subscription"); assert.equal(p.get("client_reference_id"), key);
@@ -206,7 +219,7 @@ try {
     let r = await (await fetch(`${SITE}/api/invites/rewards`, { headers: { authorization: `Bearer ${key}` } })).json();
     assert.deepEqual(r.rewards, []);
     // a friend buys the app, then redeems (the app sends the code without dashes)
-    await post("/api/checkout", { product: "app" });
+    await post("/api/checkout", { product: "app", adult: true });
     const friend = (await (await fetch(`${SITE}/api/session?id=${[...sessions.keys()].at(-1)}`)).json()).key;
     assert.notEqual(friend, key);
     const red = await post("/api/invites/redeem", { code: inv.code.replace("-", "") }, { authorization: `Bearer ${friend}` });
@@ -223,11 +236,11 @@ try {
 
   let friendKey, friendCustomer;
   await check("plan screen looks: a screenshot reaches the plan's model, web links refused, usage by feature", async () => {
-    await post("/api/checkout", { product: "app" });
+    await post("/api/checkout", { product: "app", adult: true });
     const s = [...sessions.keys()].at(-1);
     friendKey = (await (await fetch(`${SITE}/api/session?id=${s}`)).json()).key;
     friendCustomer = sessions.get(s).customer;
-    await post("/api/checkout", { product: "plus", license_key: friendKey });
+    await post("/api/checkout", { product: "plus", license_key: friendKey, adult: true });
     assert.equal((await (await fetch(`${SITE}/api/session?id=${[...sessions.keys()].at(-1)}`)).json()).tier, "plus");
     const auth = { authorization: `Bearer ${friendKey}`, "x-nami-purpose": "screen" };
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -292,6 +305,25 @@ try {
     assert.equal((await limited[0].json()).error.code, "rate_limited");
   });
 
+  await check("safety: plan moderation, lost-key email (same answer for unknown emails), site config", async () => {
+    const mod = await post("/api/ai/v1/moderations", { input: "this boss is killing me" }, { authorization: `Bearer ${friendKey}` });
+    assert.equal(mod.status, 200);
+    assert.equal((await mod.json()).results[0].flagged, false);
+    const up = JSON.parse(calls.at(-1).body);
+    assert.equal(up.model, "omni-moderation-latest"); assert.equal(calls.at(-1).auth, "Bearer sk-ai-server-secret");
+    assert.equal((await post("/api/ai/v1/moderations", { input: "x" }, { authorization: `Bearer ${key}` })).status, 403); // no plan
+    const cfg = await (await fetch(`${SITE}/api/site-config`)).json();
+    assert.deepEqual(cfg, { min_age: 18, email_on: true });
+    const before = calls.filter((c) => c.url === "/emails").length;
+    const a = await (await post("/api/recover", { email: "BUYER@example.com" })).json();
+    const b = await (await post("/api/recover", { email: "nobody@example.com" })).json();
+    assert.deepEqual(a, b);   // can't be used to find buyers
+    const sent = calls.filter((c) => c.url === "/emails").slice(before);
+    assert.equal(sent.length, 1);
+    assert.match(JSON.parse(sent[0].body).text, new RegExp(key));
+    assert.equal((await post("/api/recover", { email: "not-an-email" })).status, 400);
+  });
+
   await check("a chargeback revokes the key", async () => {
     chargeCustomer = friendCustomer;
     const ev = JSON.stringify({ id: "evt_dp", type: "charge.dispute.created", data: { object: { id: "dp_1", charge: "ch_1" } } });
@@ -302,9 +334,9 @@ try {
   });
 
   await check("no response anywhere contains a secret", async () => {
-    for (const path of ["/", "/api/ai/v1/me"]) {
+    for (const path of ["/", "/api/ai/v1/me", "/api/site-config", "/safety.html"]) {
       const t = await (await fetch(SITE + path, { headers: { authorization: `Bearer ${key}` } })).text();
-      for (const s of ["sk_test_fake", "sk-ai-server-secret", WHSEC]) assert.ok(!t.includes(s), `${path} leaks ${s}`);
+      for (const s of ["sk_test_fake", "sk-ai-server-secret", WHSEC, "re_test_secret"]) assert.ok(!t.includes(s), `${path} leaks ${s}`);
     }
   });
 

@@ -1,7 +1,7 @@
 # Cloudflare Pages project for the NAMI website. See website/README.md for setup.
 # Secrets are NOT here. Set them in the Cloudflare dashboard (Pages project → Settings →
 # Variables and Secrets) or with `npx wrangler pages secret put NAME`:
-#   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, AI_API_KEY
+#   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, AI_API_KEY, RESEND_API_KEY (optional)
 # For local dev put test values in website/.dev.vars (git-ignored).
 name = "nami"
 pages_build_output_dir = "./public"
@@ -19,6 +19,10 @@ STRIPE_PRICE_GAMER = "price_REPLACE_gamer_9_99_month"
 # Cloud brain (OpenAI-compatible Chat Completions). The key is the AI_API_KEY secret.
 AI_BASE_URL = "https://api.openai.com/v1"
 INSTALLER_OBJECT = "NAMI-setup.exe"           # file name in the R2 bucket
+MIN_AGE = "18"                                # minimum age (owner's decision); pages and checkout use it
+# Licence-key emails + lost-key recovery: off until RESEND_API_KEY (secret) and EMAIL_FROM are set.
+EMAIL_FROM = ""                               # e.g. "NAMI <keys@your-domain>", domain verified in Resend
+SUPPORT_EMAIL = ""                            # shown in key emails
 # Per plan: chat model, monthly AI budget in USD (what NAMI may spend per player; Steam-sold
 # keys get steam_budget_usd because Steam keeps 30%), the message estimate shown to players,
 # the model's prices per 1M tokens (config/pricing.json), the most one UTC day may use

@@ -59,3 +59,6 @@ export function resetsOn(d = new Date()): string {
 // Stripe statuses that keep the plan working. past_due = Stripe is still retrying the card:
 // the plan keeps working meanwhile (graceful, no sudden loss), see docs/LICENSING.md.
 export const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
+
+/** Minimum age to buy and use NAMI (owner's decision, docs/LAUNCH.md). Default 18. */
+export const minAge = (env: Env) => Math.max(13, Math.min(21, Number(env.MIN_AGE) || 18));
