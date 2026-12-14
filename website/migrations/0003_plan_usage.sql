@@ -1,5 +1,5 @@
 -- Plan allowances for every AI feature (chat, voice, screen looks, Minecraft) and abuse caps.
--- See docs/DECISIONS.md ADR-041 and the AI-usage plan.
+-- See docs/DECISIONS.md ADR-058 and the AI-usage plan.
 
 -- Where the licence was sold: 'web' (this site, full allowance) or 'steam' (smaller allowance,
 -- Steam keeps 30%). Steam licences aren't created yet; the column is ready for them.

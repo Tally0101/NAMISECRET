@@ -13,7 +13,10 @@ Security model (see docs/PHONE.md and docs/PRIVACY.md):
 - No CORS headers are sent, so other websites can't call it from a browser, and a strict
   Content-Security-Policy is set on the page.
 - Plain HTTP on the home network: someone already on the same Wi-Fi could read the texts.
-  For encryption, use Tailscale (WireGuard) as described in docs/PHONE.md.
+  For encryption, use Tailscale (WireGuard) as described in docs/PHONE.md. With Tailscale's HTTPS
+  name switched on (phone_tls.py) the page is served over HTTPS, which notifications need.
+- Notifications (phone_push.py): a paired phone can subscribe to Web Push; removing or unpairing a
+  phone deletes its subscriptions at once.
 """
 
 from __future__ import annotations
@@ -124,6 +127,7 @@ class PhoneHub:
         self._code: dict | None = None
         self.port = port
         self._settings = self._read("phone.json", {"enabled": False})
+        self.on_remove: list[Callable[[str], None]] = []   # e.g. drop the phone's push subscriptions
 
     def _read(self, name: str, default):
         try:
@@ -158,7 +162,9 @@ class PhoneHub:
             if len(keep) == len(items):
                 return False
             self._save_devices(keep)
-            return True
+        for cb in self.on_remove:
+            cb(device_id)
+        return True
 
     def verify(self, token: str | None) -> dict | None:
         if not token or len(token) > 200:
@@ -236,12 +242,15 @@ class _QuietServer:
 class PhoneServer:
     """Starts/stops the phone server (0.0.0.0:<port>) in the running event loop."""
 
-    def __init__(self, app_factory: Callable[[], FastAPI], port: int):
+    def __init__(self, app_factory: Callable[[], FastAPI], port: int, tls=None):
         self.app_factory = app_factory
         self.port = port
+        self.tls = tls                     # phone_tls.PhoneTls: HTTPS through Tailscale when switched on
         self._server = None
         self._task: asyncio.Task | None = None
+        self._renewer: asyncio.Task | None = None
         self.error: str | None = None
+        self.https = False
 
     @property
     def running(self) -> bool:
@@ -254,8 +263,16 @@ class PhoneServer:
         if self._task is not None and not self._task.done():
             return
         self.error = None
+        files = None
+        if self.tls is not None and self.tls.enabled:
+            from fastapi.concurrency import run_in_threadpool
+
+            await run_in_threadpool(self.tls.renew_if_due)
+            files = self.tls.files()
+        self.https = files is not None
+        ssl = {"ssl_certfile": files[0], "ssl_keyfile": files[1]} if files else {}
         config = uvicorn.Config(self.app_factory(), host="0.0.0.0", port=self.port,
-                                log_level="warning", access_log=False, lifespan="off")
+                                log_level="warning", access_log=False, lifespan="off", **ssl)
         self._server = _QuietServer(config)
         self._task = asyncio.create_task(self._server.serve())
         for _ in range(50):  # up to ~5 s for the socket to open
@@ -266,8 +283,29 @@ class PhoneServer:
             self.error = (f"Couldn't open port {self.port} on this PC. Another program may be using it "
                           "(set NAMI_PHONE_PORT in .env to pick another).")
             await self.stop()
+            return
+        if self.https and (self._renewer is None or self._renewer.done()):
+            self._renewer = asyncio.create_task(self._renew_daily())
+
+    async def restart(self) -> None:
+        await self.stop()
+        await self.start()
+
+    async def _renew_daily(self) -> None:
+        """Tailscale doesn't renew `tailscale cert` files: check once a day, restart when renewed."""
+        from fastapi.concurrency import run_in_threadpool
+
+        while self.running and self.https:
+            await asyncio.sleep(24 * 3600)
+            if self.tls is not None and await run_in_threadpool(self.tls.renew_if_due):
+                await self.stop()
+                await self.start()
+                return
 
     async def stop(self) -> None:
+        if self._renewer is not None and self._renewer is not asyncio.current_task():
+            self._renewer.cancel()
+            self._renewer = None
         if self._server is not None:
             self._server.should_exit = True
         if self._task is not None:
@@ -286,6 +324,24 @@ class PhoneChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class PushKeysIn(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200, pattern=r"^[A-Za-z0-9_-]+=*$")
+    auth: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+=*$")
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=1000)
+    keys: PushKeysIn
+
+
+class PushUnsubIn(BaseModel):
+    endpoint: str | None = Field(default=None, max_length=1000)
+
+
+class PresenceIn(BaseModel):
+    visible: bool
+
+
 ChatFn = Callable[[str, str], Awaitable[dict]]
 
 
@@ -295,7 +351,8 @@ def phone_session(device_id: str) -> str:
 
 SECURITY_HEADERS = {
     "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                               "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                               "connect-src 'self'; worker-src 'self'; manifest-src 'self'; "
+                               "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     "x-frame-options": "DENY",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -303,7 +360,7 @@ SECURITY_HEADERS = {
 
 
 def build_phone_app(hub: PhoneHub, *, chat: ChatFn, history: Callable[[str, int], list[dict]],
-                    me: Callable[[], dict], dist: Path) -> FastAPI:
+                    me: Callable[[], dict], dist: Path, notifier=None) -> FastAPI:
     """The ONLY app the network can reach. Keep it this small."""
     app = FastAPI(title="NAMI phone", docs_url=None, redoc_url=None, openapi_url=None)
     pair_fails: deque[float] = deque()
@@ -368,12 +425,51 @@ def build_phone_app(hub: PhoneHub, *, chat: ChatFn, history: Callable[[str, int]
         if len(q) >= CHAT_PER_MINUTE:
             raise HTTPException(429, detail={"message": "Slow down a little: too many messages this minute."})
         q.append(now)
-        return await chat(phone_session(d["id"]), body.text)
+        result = await chat(phone_session(d["id"]), body.text)
+        # The page was closed (or the phone locked) before her answer came: tell the phone.
+        if notifier is not None and (not notifier.page_open(d["id"]) or await request.is_disconnected()):
+            notifier.notify_soon("reply", "New message", detail=str(result.get("reply", ""))[:140],
+                                 device_id=d["id"], tag="reply")
+        return result
 
     @app.post("/phone-api/unpair")
     async def unpair(request: Request):
         d = device(request)
         hub.remove(d["id"])
+        return {"ok": True}
+
+    # -- notifications (phone_push.py): only on HTTPS, only for paired phones --------
+    def need_notifier():
+        if notifier is None:
+            raise HTTPException(404)
+        return notifier
+
+    @app.get("/phone-api/push/key")
+    async def push_key(request: Request):
+        d = device(request)
+        n = need_notifier()
+        return {"key": n.public_key(), "channel": n.settings.channel,
+                "subscribed": n.device_count().get(d["id"], 0) > 0}
+
+    @app.post("/phone-api/push/subscribe")
+    async def push_subscribe(request: Request, body: PushSubIn):
+        d = device(request)
+        try:
+            need_notifier().subscribe(d["id"], body.endpoint, body.keys.p256dh, body.keys.auth)
+        except ValueError as e:
+            raise HTTPException(400, detail={"message": str(e)}) from e
+        return {"ok": True}
+
+    @app.post("/phone-api/push/unsubscribe")
+    async def push_unsubscribe(request: Request, body: PushUnsubIn):
+        d = device(request)
+        return {"removed": need_notifier().unsubscribe(d["id"], body.endpoint)}
+
+    @app.post("/phone-api/presence")
+    async def presence(request: Request, body: PresenceIn):
+        d = device(request)
+        if notifier is not None:
+            notifier.set_presence(d["id"], body.visible)
         return {"ok": True}
 
     # -- the phone page (built by Vite as dist/phone.html) ----------------------
@@ -404,6 +500,13 @@ def build_phone_app(hub: PhoneHub, *, chat: ChatFn, history: Callable[[str, int]
     async def icon():
         return static("phone-icon.svg", "image/svg+xml")
 
+    @app.get("/phone-sw.js")
+    async def service_worker():
+        resp = static("phone-sw.js", "text/javascript")
+        resp.headers["cache-control"] = "no-cache"
+        resp.headers["service-worker-allowed"] = "/"
+        return resp
+
     return app
 
 
@@ -411,14 +514,40 @@ class PhoneEnableIn(BaseModel):
     enabled: bool
 
 
-def register_phone(app: FastAPI, hub: PhoneHub, server: PhoneServer) -> None:
+class NotifyKindsIn(BaseModel):
+    reminder: bool | None = None
+    reply: bool | None = None
+    recap: bool | None = None
+    build: bool | None = None
+
+
+class NotifyIn(BaseModel):
+    channel: str | None = Field(default=None, pattern=r"^(push|discord|off)$")
+    kinds: NotifyKindsIn | None = None
+    quiet_start: str | None = Field(default=None, pattern=r"^(|([01]\d|2[0-3]):[0-5]\d)$")
+    quiet_end: str | None = Field(default=None, pattern=r"^(|([01]\d|2[0-3]):[0-5]\d)$")
+    daily_cap: int | None = Field(default=None, ge=0, le=6)
+    details: bool | None = None
+
+
+def register_phone(app: FastAPI, hub: PhoneHub, server: PhoneServer, notifier=None) -> None:
     """PC-side controls on the local (127.0.0.1) API. Call before the SPA fallback."""
+    tls = server.tls
 
     def view() -> dict:
         addrs = lan_addresses()
+        https_name = tls.name if tls is not None and tls.enabled else None
+        urls = [f"https://{https_name}:{server.port}/"] if https_name and server.https else \
+            [f"http://{a}:{server.port}/" for a in addrs]
+        devices = hub.public_devices()
+        counts = notifier.device_count() if notifier is not None else {}
+        for d in devices:
+            d["notifications"] = counts.get(d["id"], 0) > 0
         return {"enabled": hub.enabled, "running": server.running, "error": server.error,
-                "port": server.port, "urls": [f"http://{a}:{server.port}/" for a in addrs],
-                "devices": hub.public_devices(), "pairing": hub.code_info() if server.running else None}
+                "port": server.port, "urls": urls, "https": bool(https_name and server.https),
+                "https_name": https_name, "devices": devices,
+                "pairing": hub.code_info() if server.running else None,
+                "notify": notifier.view() if notifier is not None else None}
 
     @app.get("/api/phone")
     async def phone_status():
@@ -450,6 +579,45 @@ def register_phone(app: FastAPI, hub: PhoneHub, server: PhoneServer) -> None:
         if not hub.remove(device_id):
             raise HTTPException(404, detail={"message": "no such device"})
         return view()
+
+    @app.post("/api/phone/https")
+    async def phone_https(body: PhoneEnableIn):
+        """Serve the phone page over HTTPS with a Tailscale certificate (needed for notifications)."""
+        from fastapi.concurrency import run_in_threadpool
+
+        from .phone_tls import TlsError
+
+        if tls is None:
+            raise HTTPException(404)
+        if body.enabled:
+            try:
+                await run_in_threadpool(tls.make)
+            except TlsError as e:
+                raise HTTPException(409, detail={"message": str(e)}) from e
+        else:
+            tls.turn_off()
+        if hub.enabled:
+            await server.restart()
+        return view()
+
+    @app.post("/api/phone/notify")
+    async def phone_notify_set(body: NotifyIn):
+        if notifier is None:
+            raise HTTPException(404)
+        raw = body.model_dump(exclude_none=True)
+        if body.kinds is not None:
+            raw["kinds"] = body.kinds.model_dump(exclude_none=True)
+        notifier.update(raw)
+        return view()
+
+    @app.post("/api/phone/notify/test")
+    async def phone_notify_test():
+        from fastapi.concurrency import run_in_threadpool
+
+        if notifier is None:
+            raise HTTPException(404)
+        result = await run_in_threadpool(notifier.notify, "test", "Test notification from NAMI. It works!")
+        return {**view(), "test": result}
 
 
 def continuity_note(turns: list, session_id: str, *, now: float | None = None, hours: float = 12,

@@ -15,17 +15,30 @@ dependencies = [
     # Free voice calls: local speech-to-text on the CPU (MIT; CTranslate2 Whisper models).
     "faster-whisper>=1.2.1",
     "websockets>=15",
+    # "Hey Nami" wake word (opt-in): LiveKit WakeWord runtime (Apache-2.0, numpy + onnxruntime only)
+    # and the microphone through PortAudio (sounddevice, MIT; Windows/macOS wheels bundle PortAudio).
+    "livekit-wakeword>=2.1.4",
+    "sounddevice>=0.5",
+    "pywebpush>=2.5.0",
+    "sentry-sdk>=3.1",
 ]
 
 [project.optional-dependencies]
+# Free offline voice for Nami (uv sync --extra kokoro). Kokoro-82M is Apache-2.0, but kokoro-onnx pulls
+# phonemizer + espeakng-loader, which bundle espeak-ng (GPL-3.0): a user-installed extra, like Piper,
+# never part of the paid build. docs/VOICE.md.
+kokoro = [
+    "kokoro-onnx>=0.6.1",
+]
+
 # Local text-to-speech for chat replies. piper-tts is GPL-3.0 (OHF-Voice/piper1-gpl), so it is an
 # opt-in extra: the source checkout installs it (scripts/run.*), the paid packaged app does NOT
 # bundle it (docs/LICENSING.md). Never copy its code into NAMI.
-piper = ["piper-tts>=1.9.1"]
+piper = ["piper-tts[alignment]>=1.9.1"]  # [alignment]: timed lip sync (onnx)
 
 [dependency-groups]
 dev = [
-    "piper-tts>=1.9.1",  # tests cover the Piper path; the packaged app is built without the dev group
+    "piper-tts[alignment]>=1.9.1",  # tests cover the Piper path; the packaged app is built without the dev group
     "pytest>=9.2",
     "httpx>=0.29",
 ]

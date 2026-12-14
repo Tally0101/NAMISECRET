@@ -47,4 +47,11 @@ function pageUrl(base, settings) {
   return u.toString();
 }
 
-module.exports = { SIZES, CORNERS, DEFAULTS, sizeOf, boundsFor, cleanSettings, pageUrl };
+/** Tray tooltip: says when "Hey Nami" is listening on the microphone (privacy indicator). */
+function trayTip(wake) {
+  const base = "Nami on your game (right-click for options)";
+  if (!wake || !wake.enabled) return base;
+  return wake.listening ? `${base}\n● Listening for "Hey Nami"` : `${base}\n○ "Hey Nami" paused`;
+}
+
+module.exports = { SIZES, CORNERS, DEFAULTS, sizeOf, boundsFor, cleanSettings, pageUrl, trayTip };

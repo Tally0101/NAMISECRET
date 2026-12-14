@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { BUILTIN_ROOMS } from "../avatar/rooms";
 import { roomSpots } from "../avatar/customRoom";
 import { placesOf } from "../avatar/locomotion";
-import { api, type MemoryRecord, type SpendTotals, type TtsVoice } from "../lib/api";
-import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
+import { api, type MemoryRecord, type SpendTotals, type TtsVoice, type TtsVoices, type WakeStatus } from "../lib/api";
+import { BRAIN_LABEL, CLAUDE_MODEL_LABEL, callVia, type BackendConfig, type CallPhase, type CharacterState, type Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
 import { TIERS, type GraphicsChoice } from "../avatar/perfPolicy";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
 import { PlanSection } from "./PlanSection";
 import { OfflinePanel } from "./OfflinePanel";
+import { t } from "../i18n";
 import { ago, categoryLabel, KIND_LABEL, MEMORY_CATEGORIES, ORIGIN_LABEL, viewMemories } from "./memoryView";
 
 export function Drawer(props: { title: string; onClose: () => void; children: React.ReactNode; side?: "left" | "right" }) {
@@ -17,7 +18,7 @@ export function Drawer(props: { title: string; onClose: () => void; children: Re
     <aside className={`drawer drawer-${props.side ?? "right"}`} aria-label={props.title}>
       <header>
         <h2>{props.title}</h2>
-        <button className="icon-btn small" onClick={props.onClose} aria-label="Close">✕</button>
+        <button className="icon-btn small" onClick={props.onClose} aria-label={t("drawer.close")}>✕</button>
       </header>
       <div className="drawer-body">{props.children}</div>
     </aside>
@@ -31,7 +32,7 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
   return (
     <div className="chat">
       <div className="chat-log">
-        {props.lines.length === 0 && <p className="hint">Say hi! {props.live ? "Type here or just talk." : "Type a message, or start a call to talk."}</p>}
+        {props.lines.length === 0 && <p className="hint">{t("chat.sayHi")} {props.live ? t("chat.sayHiLive") : t("chat.sayHiText")}</p>}
         {props.lines.map((l) => (
           <div key={l.id} className={`bubble ${l.role}`}>
             {l.who && <b className="who">{l.who}: </b>}{l.text}
@@ -41,26 +42,29 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
         <div ref={end} />
       </div>
       <form className="chat-input" onSubmit={(e) => { e.preventDefault(); props.onSend(text); setText(""); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="message nami…" maxLength={4000} />
-        <button type="submit" className="pill-btn" disabled={!text.trim()}>send</button>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("chat.placeholder")} maxLength={4000} />
+        <button type="submit" className="pill-btn" disabled={!text.trim()}>{t("chat.send")}</button>
       </form>
     </div>
   );
 }
 
-/** Pick the voice Nami reads text-chat replies with; downloads Piper voices on demand. */
+/** Pick the voice Nami reads text-chat replies with; downloads Kokoro/Piper voices on demand. */
 export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
-  const [voices, setVoices] = useState<TtsVoice[]>([]);
+  const [info, setInfo] = useState<TtsVoices | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api.ttsVoices().then((r) => setVoices(r.voices)).catch((e) => setError((e as Error).message)); }, []);
+  useEffect(() => {
+    api.ttsVoices(props.voice).then(setInfo).catch((e) => setError((e as Error).message));
+  }, [props.voice]);
+  const voices = info?.voices ?? [];
   const current = voices.find((v) => v.id === props.voice);
   const download = async (id: string) => {
     setBusy(id); setError(null);
     try {
-      const r = await api.downloadVoice(id);
-      setVoices(r.voices);
+      await api.downloadVoice(id);
       props.onVoice(id);
+      setInfo(await api.ttsVoices(id));
     } catch (e) { setError((e as Error).message); }
     setBusy(null);
   };
@@ -72,36 +76,51 @@ export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) =
       </optgroup>
     ) : null;
   };
+  const own = info?.own_voice;
   return (
     <>
-      <h3>Nami's voice (text chat)</h3>
+      <h3>{t("settings.replyVoice")}</h3>
       <select value={props.voice} onChange={(e) => {
         const v = voices.find((x) => x.id === e.target.value);
-        if (v && !v.installed) void download(v.id); else props.onVoice(e.target.value);
+        if (v && !v.installed && v.engine !== "nami") void download(v.id); else props.onVoice(e.target.value);
       }}>
         {!current && props.voice && <option value={props.voice}>{props.voice}</option>}
+        {group("nami", "Her own voice")}
+        {group("kokoro", "Kokoro (free, runs on this PC)")}
         {group("piper", "Piper (free, runs on this PC)")}
         {group("elevenlabs", "ElevenLabs (paid)")}
         {group("browser", "Built in")}
       </select>
-      <button className="pill-btn ghost" disabled={!current?.installed || !!busy} onClick={() => props.onPreview(props.voice)}>test voice</button>
-      {busy && <p className="hint">Downloading {busy.replace("piper:", "")} (about 60 MB)…</p>}
+      <button className="pill-btn ghost" disabled={!current?.installed || !!busy} onClick={() => props.onPreview(props.voice)}>{t("settings.testVoice")}</button>
+      {busy && <p className="hint">Downloading {busy.replace(/^(piper|kokoro):/, "")} ({busy.startsWith("kokoro:") ? "about 120 MB, once for all Kokoro voices" : "about 60 MB"})…</p>}
       {error && <p className="hint error">{error}</p>}
+      {info?.speaking && current?.installed && (
+        <p className="hint">Speaking now: <b>{info.speaking.label}</b>{info.speaking.note ? ` (${info.speaking.note})` : ""}.</p>
+      )}
       {current && <p className="hint">{current.description} <span className="muted">Licence: {current.license}.</span></p>}
+      {props.voice === "nami" && !current?.installed && info && (
+        <p className="hint">No free voice on this PC yet: pick a Kokoro or Piper voice once to download it.{!info.kokoro_available && " (Kokoro needs: uv sync --extra kokoro in backend.)"}</p>
+      )}
+      {own && (
+        <p className="hint">Calls: {own.live ? `her own recorded voice` : info?.live_voice_custom ? "a custom voice set in .env" : "OpenAI's preset voice"}.
+          {own.set_up && !own.licensed && <> Her recorded voice is set up but not used yet: {own.problems.join("; ")}.</>}</p>
+      )}
       {!voices.some((v) => v.engine === "elevenlabs") && <p className="hint">Add <code>ELEVENLABS_API_KEY</code> to <code>.env</code> for ElevenLabs voices.</p>}
     </>
   );
 }
 
-const PROVIDER_LABEL: Record<string, string> = {
-  mock: "placeholder (no AI)", local: "offline: on this PC (Ollama)", nvidia: "nvidia (free key)",
-};
+const PROVIDER_LABEL = BRAIN_LABEL;
+/** Every brain the picker lists; ones without a key show as "add a key". */
+const ALL_BRAINS = ["anthropic", "openai", "nvidia", "local"];
 
 export function SettingsPanel(props: {
   config: BackendConfig | null;
   devices: { input?: string; output?: string };
   setDevices: (d: { input?: string; output?: string }) => void;
   onProvider: (p: string) => void;
+  /** Claude model / call mode picked (saved by the backend). */
+  onChoices: (c: { anthropic_model?: string; call_mode?: string }) => void;
   /** Offline mode changed the brain: reload the config. */
   onRefresh: () => void;
   onVrmFile: (f: File) => void;
@@ -134,20 +153,41 @@ export function SettingsPanel(props: {
   return (
     <div className="settings">
       <section>
-        <h3>Text chat brain</h3>
+        <h3>{t("settings.brain")}</h3>
         <select value={c?.chat_provider ?? ""} onChange={(e) => props.onProvider(e.target.value)}>
-          {(c?.available_providers ?? []).map((p) => <option key={p} value={p}>{PROVIDER_LABEL[p] ?? p}</option>)}
+          {[...ALL_BRAINS, ...(c?.available_providers ?? []).filter((p) => !ALL_BRAINS.includes(p))].map((p) => {
+            const ok = (c?.available_providers ?? []).includes(p);
+            return <option key={p} value={p} disabled={!ok}>{(PROVIDER_LABEL[p] ?? p) + (ok ? "" : " (add a key first)")}</option>;
+          })}
         </select>
-        <p className="hint">Model: {c?.chat_model}. Add keys in <code>.env</code> and restart the backend to unlock providers.</p>
-        <h3>Offline mode</h3>
+        {c?.chat_provider === "anthropic" && (
+          <label>Claude model
+            <select value={c.anthropic_model ?? c.chat_model} onChange={(e) => props.onChoices({ anthropic_model: e.target.value })}>
+              {(c.anthropic_models ?? [c.chat_model]).map((m) => <option key={m} value={m}>{CLAUDE_MODEL_LABEL[m] ?? m}</option>)}
+            </select>
+          </label>
+        )}
+        <p className="hint">
+          Model: {c?.chat_model}. This brain answers chat, game talk, Minecraft, Discord, the coach and duo mode,
+          and looks at your screen and games when it can see (Claude, OpenAI, NVIDIA). Your pick is remembered.
+          Paste keys on the welcome screen or in <code>.env</code>.
+        </p>
+        <h3>{t("settings.offline")}</h3>
         <OfflinePanel onChanged={props.onRefresh} />
         <ReplyVoicePicker voice={props.voice} onVoice={props.onVoice} onPreview={props.onPreviewVoice} />
-        <h3>Voice call</h3>
+        <h3>{t("settings.voiceCall")}</h3>
+        {c?.realtime_available && c.free_voice_available && (
+          <select value={c.call_mode ?? "auto"} onChange={(e) => props.onChoices({ call_mode: e.target.value })}>
+            <option value="auto">Auto (live voice if brain is OpenAI)</option>
+            <option value="free">Always her brain + reply voice</option>
+            <option value="live">OpenAI live voice (costs more)</option>
+          </select>
+        )}
         <p className="hint">
-          {c?.realtime_available
-            ? <>OpenAI Realtime · <b>{c.realtime_model}</b> · voice “{c.realtime_voice}”</>
-            : c?.free_voice_available
-              ? <>Free call: your speech is turned into text on this PC (the first call downloads a small speech model), <b>{c.chat_provider}</b> answers and your reply voice above speaks. Talk over her to interrupt.</>
+          {callVia(c) === "live"
+            ? <>OpenAI Realtime · <b>{c?.realtime_model}</b> · voice “{c?.realtime_voice}”</>
+            : callVia(c) === "free"
+              ? <>Your speech is turned into text on this PC (the first call downloads a small speech model), <b>{PROVIDER_LABEL[c?.chat_provider ?? ""] ?? c?.chat_provider}</b> answers and your reply voice above speaks. Talk over her to interrupt.</>
               : <>Needs an AI key in <code>.env</code> (<code>NVIDIA_API_KEY</code> is free). Text chat still works offline.</>}
         </p>
         <p className="hint">
@@ -158,16 +198,16 @@ export function SettingsPanel(props: {
       </section>
       <PlanSection />
       <section>
-        <h3>Audio</h3>
-        <label>Microphone
+        <h3>{t("settings.audio")}</h3>
+        <label>{t("settings.microphone")}
           <select value={props.devices.input ?? ""} onChange={(e) => props.setDevices({ ...props.devices, input: e.target.value || undefined })}>
-            <option value="">System default</option>
+            <option value="">{t("settings.systemDefault")}</option>
             {inputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}
           </select>
         </label>
-        <label>Speakers
+        <label>{t("settings.speakers")}
           <select value={props.devices.output ?? ""} onChange={(e) => props.setDevices({ ...props.devices, output: e.target.value || undefined })}>
-            <option value="">System default</option>
+            <option value="">{t("settings.systemDefault")}</option>
             {outputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Output ${i + 1}`}</option>)}
           </select>
         </label>
@@ -175,7 +215,7 @@ export function SettingsPanel(props: {
         {inputs.length > 0 && !inputs[0].label && <p className="hint">Device names appear after you allow the microphone once.</p>}
       </section>
       <section>
-        <h3>Avatar</h3>
+        <h3>{t("settings.avatar")}</h3>
         <p className="hint">Current: {props.avatarStatus}</p>
         {avatars.length > 0 && (
           <label>From assets/avatars
@@ -191,14 +231,14 @@ export function SettingsPanel(props: {
         <button className="pill-btn ghost" onClick={props.onProcedural}>Use built-in placeholder</button>
       </section>
       <section>
-        <h3>Room</h3>
+        <h3>{t("settings.room")}</h3>
         <select value={props.room} onChange={(e) => props.onRoom(e.target.value)}>
           <option value="neon">Neon bedroom (built in)</option>
           {Object.entries(BUILTIN_ROOMS).map(([id, r]) => <option key={id} value={id}>{r.label} (built in)</option>)}
           {rooms.map((r) => <option key={r} value={r}>{r.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</option>)}
         </select>
         {placesOf(roomSpots(props.room, "neon")).length < 2 && <p className="hint">She can't walk around in this room yet; webcam face, full body and room shots work.</p>}
-        <h3>Graphics</h3>
+        <h3>{t("settings.roomGraphics")}</h3>
         <select value={props.graphics} onChange={(e) => props.onGraphics(e.target.value as GraphicsChoice)}>
           <option value="auto">Auto: picks for your PC and adjusts while you play</option>
           <option value="high">High: soft shadows + neon glow, 60 fps</option>
@@ -209,7 +249,7 @@ export function SettingsPanel(props: {
         <p className="hint">{props.stats ? `${TIERS[props.stats.tier].label} · ${props.stats.fps} fps right now. ` : ""}{props.stats?.tierReason ? `Why: ${props.stats.tierReason}.` : ""}</p>
       </section>
       <section>
-        <h3>Personality</h3>
+        <h3>{t("settings.personality")}</h3>
         <p className="hint">{c?.personality.name} v{c?.personality.version} ({c?.personality.fingerprint}). Edit the files in <code>nami_core/</code>; she’s separate from the AI model.{c?.routes ? ` Models: chat ${c.routes.chat?.model}, voice ${c.routes.voice?.model}.` : ""}</p>
       </section>
       <SpendPanel />
@@ -255,7 +295,7 @@ function Bar({ label, value }: { label: string; value: number }) {
   );
 }
 
-export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: CharacterState; stats: StageStats | null; status: string; stage: Stage | null }) {
+export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: CharacterState; stats: StageStats | null; status: string; stage: Stage | null; wake?: WakeStatus | null }) {
   const d = props.debug;
   const avg = d.latencies.length ? Math.round(d.latencies.reduce((a, b) => a + b, 0) / d.latencies.length) : null;
   const last = d.latencies.at(-1);
@@ -271,6 +311,7 @@ export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: C
         <tr><th>interruptions</th><td>{d.interruptions}</td></tr>
         <tr><th>render</th><td>{props.stats ? `${props.stats.fps} fps (cap ${props.stats.cap || "none"}) · px ${props.stats.pixelRatio} · ${props.stats.avatar}` : "—"}</td></tr>
         <tr><th>graphics</th><td>{props.stats ? `${TIERS[props.stats.tier].label} (${props.stats.graphics === "auto" ? "auto" : "manual"}) · ${props.stats.tierReason || "—"} · GPU ${props.stats.gpu || "hidden"}` : "—"}</td></tr>
+        <tr><th>wake word</th><td>{!props.wake?.enabled ? "off" : `${props.wake.listening ? "listening" : "paused"} · CPU ${props.wake.cpu_ms_per_s != null ? `${props.wake.cpu_ms_per_s.toFixed(1)} ms per s of audio (measured)` : "not measured yet"} · peak ${props.wake.peak.toFixed(2)} / ${props.wake.threshold.toFixed(2)} · ${props.wake.hits} heard`}</td></tr>
         <tr><th>retrieved memories</th><td>{d.memoriesUsed.length ? d.memoriesUsed.join(" · ") : "none for the last reply"}</td></tr>
       </tbody></table>
       <WorldDebug stage={props.stage} />

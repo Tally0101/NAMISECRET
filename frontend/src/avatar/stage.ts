@@ -7,6 +7,7 @@
  * shadow map (and on the High tier a bloom pass on the neon); "low" rooms have neither.
  */
 import * as THREE from "three";
+import { reportError } from "../safety/safetyApi";
 import { dancePose, easeEnergy, mergeDance } from "./dance";
 import type { MouthShape } from "../audio/lipsync";
 import { CLOSED } from "../audio/lipsync";
@@ -17,7 +18,7 @@ import { MOVES, PHOTO_POSES } from "./moves";
 import type { BonePose, Vec3 } from "./body";
 import type { AvatarPose } from "./director";
 import type { Emotion } from "../lib/types";
-import { clampOrbit, orbitCamera, SHOT_PRESETS, type Orbit, type Rect } from "../photo/photo";
+import { clampOrbit, keepInside, orbitCamera, SHOT_PRESETS, type Orbit, type Rect } from "../photo/photo";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
@@ -219,6 +220,10 @@ export class Stage {
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
+    // the most likely crash on integrated GPUs: the driver drops the 3D context
+    this.renderer.domElement.addEventListener("webglcontextlost", () => {
+      reportError("webgl", "WebGL context lost", undefined, `quality ${this.quality}, ${Math.round(this.stats.fps)} fps`);
+    });
 
     this.scene.background = this.transparent ? null : new THREE.Color(0x1a0f2e);
     this.scene.fog = this.transparent ? null : new THREE.Fog(0x1a0f2e, 4.5, 9);
@@ -1048,6 +1053,7 @@ export class Stage {
     }
     if (!this.pet || spec.petEvery <= 1 || this.frameNo % spec.petEvery === 0) this.petDt = 0;
     this.lightFade.restore();
+    this.room.viewFrom?.(this.camera.position.x, this.camera.position.y, this.camera.position.z);
     this.room.update(t);
     this.lightFade.apply(w.x, w.z);   // a lamp right next to her can't light her arm white
     if (spec.decorAnim || this.transparent) animateDecorations(this.holidayDecor, t);
@@ -1136,7 +1142,8 @@ export class Stage {
   }
 
   private photoCamera(ph: PhotoState, dt: number, x: number, z: number, facing: number) {
-    const { pos, aim } = orbitCamera(ph.orbit, { x, z }, this.focus.y, facing);
+    const { pos: free, aim } = orbitCamera(ph.orbit, { x, z }, this.focus.y, facing);
+    const pos = this.room.interior ? keepInside(free, aim, this.room.interior) : free;
     const k = 1 - Math.exp(-dt * 10);
     ph.pos.lerp(this.tmpV.set(pos.x, pos.y, pos.z), k);
     ph.aim.lerp(this.tmpV.set(aim.x, aim.y, aim.z), k);
@@ -1159,7 +1166,8 @@ export class Stage {
     if (this.photo) {   // snap the camera to where it's heading so the shot matches the preview
       const ph = this.photo;
       const w = this.walker.state;
-      const { pos, aim } = orbitCamera(ph.orbit, { x: w.x, z: w.z }, this.focus.y, w.yaw);
+      const { pos: free, aim } = orbitCamera(ph.orbit, { x: w.x, z: w.z }, this.focus.y, w.yaw);
+      const pos = this.room.interior ? keepInside(free, aim, this.room.interior) : free;
       ph.pos.set(pos.x, pos.y, pos.z); ph.aim.set(aim.x, aim.y, aim.z); ph.roll = ph.orbit.roll;
       this.camera.position.copy(ph.pos); this.camera.up.set(0, 1, 0); this.camera.lookAt(ph.aim);
       if (ph.roll) this.camera.rotateZ(ph.roll);

@@ -17,6 +17,8 @@ Priority: P0 blocks the MVP acceptance criteria, P1 next, P2 later.
 | S1-3 | Mic input + verbal responses via OpenAI Realtime (WebRTC, ephemeral keys) | 🟡 built, not run against the live API |
 | S1-4 | Placeholder avatar (procedural) + VRM loader | ✅ / 🟡 VRM untested with a real model |
 | S1-5 | Amplitude lip sync | 🟡 unit-tested, not heard on real audio |
+| v4-6 | Timed visemes for Piper/ElevenLabs replies, 5 mouth shapes, formant analysis for calls, gaze habits + micro-saccades (ADR-044) | 🟡 unit-tested, Piper alignments checked on a real voice; ⬜ watched on Tally's VRM; ⬜ ElevenLabs timings live |
+| v4-5 | "Hey Nami" wake word in the backend, opt-in, 👂 dot (ADR-045, docs/WAKE_WORD.md) | 🟡 logic + API tested with a fake model/mic; ⬜ train hey_nami.onnx; ⬜ clip accuracy + false wake-ups; ⬜ real mic on Windows; ⬜ push-to-talk hotkey |
 | S1-6 | Configurable credentials (.env) + provider switcher | ✅ |
 | S1-7 | Interrupt (voice barge-in + button) and safe end-call | 🟡 needs live test |
 | S1-8 | Tauri desktop shell | 🟡 compiles on Linux; Windows build untested |
@@ -85,6 +87,14 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ✅ Discord status ("Playing X with Nami", timer, Get NAMI button, off switch + hide game name) — protocol unit-tested against a fake Discord
 - ⬜ Live test with the Discord app on the PC; upload a "nami" Rich Presence art asset; set NAMI_SITE_URL when the site is live
 
+## Luanti, the free Minecraft-like game (2026-12-14) 🟡
+- ✅ nami_buddy mod (entity body, HTTP link with token), game switch in the 🕹 panel, one-click mod
+  install, same commands/brain/challenges as Minecraft (docs/LUANTI.md, ADR-051)
+- ✅ Checked against a real Minetest 5.6.1 server + Minetest Game: join, dance, chop, craft planks
+  and a pickaxe, dig, build, walk, fight a test monster, hide (tests/e2e/luanti_e2e.py)
+- ⬜ Live test on tally's Windows PC with Luanti 5.15 (VoxeLibre/Mineclonia and Mobs Redo untested)
+- ⬜ Her own look in Luanti (uses the game's default character for now)
+
 ## Chat vs Nami + Minecraft challenges (ideas 1-2 of the 10-ideas doc, 2026-12-14) 🟡
 - ✅ Challenges: build-off from a blueprint set, hide and seek (both ways), protect Nami for a night,
   speedrun buddy with splits, Nami hardcore (game logic unit-tested; API tested with a fake bot)
@@ -95,6 +105,13 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ⬜ Live run on a real Twitch channel (Affiliate/Partner needed for points; twitch hosts blocked from the cloud)
 - ⬜ Challenges in a real Minecraft world (tally's version still unknown)
 - ⬜ Chat vs Nami outside Minecraft beyond emotes (room moves, outfits)
+
+## Nami gets better the more people play (skill book, 2026-12-14) 🟡
+- ✅ Phase 1: local recipes learned from fail-then-succeed, replayed once on the next failure,
+  listed in her prompt; 📘 panel with forget (unit + API tested with a fake bot)
+- ⬜ Try phase 1 in a real Minecraft world
+- ⬜ Phase 2: opt-in sharing through the sales site (D1 tables, quorum, caps; docs/SKILLS.md); needs tally's OK to deploy
+- ⬜ Sandbox replay of shared recipes on a headless test server before publishing
 
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
@@ -114,6 +131,27 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - [ ] Offline vision (qwen3.5 reads images) for screen watching without a key
 - [x] Duo mode: second companion beside her, turn-taking, own voices, two-person framing
 - [ ] Measure duo fps on the PC with two VRMs; partner path-finding and sitting together
+
+## Nami's own voice + phone notifications (improvements 7-8 of the plan doc, 2026-12-14) 🟡
+- [x] `own_voice` in voice_config.json: OpenAI custom voice for calls, ElevenLabs clone for replies,
+      free local match; licence gate; Settings says which engine speaks (docs/VOICE.md)
+- [x] Kokoro as an optional free local voice (download + checksum)
+- [ ] Hire the voice actor, sign the contract, record; OpenAI custom-voice access via sales
+- [ ] Decide the paid build's free voice (Kokoro/Piper are GPL through espeak-ng)
+- [x] Phone notifications: Web Push over Tailscale HTTPS, Discord DM fallback, quiet hours, 6/day
+- [ ] Test notifications on a real Android phone and iPhone, Wi-Fi and mobile data
+
+## More languages + mods (ideas 9-10 of the improvements plan, 2026-12-14) 🟡
+- [x] Language setting (en/es/pt/ja): reply rule in every prompt, multilingual Whisper, Realtime transcription language
+- [x] UI translation system (src/i18n) with key/placeholder tests and a pseudo-language
+- [x] Translated: top bar, toolbar, welcome, chat, Settings headings, Mods, pack permissions
+- [ ] Translate the other panels (Play, Life, Memory, Everyday, Companions, Phone, Discord, Style tabs, Minecraft, desk/phone pages)
+- [ ] Welcome tour headings/texts per language (tour matches English tooltips today; other languages show the tooltip)
+- [ ] Native-speaker review of es/pt/ja, including nami_core voice/jokes and config/game_reactions.json
+- [ ] Per-language viseme tuning and wake word; test Piper es_ES and Windows pt/ja voices on the PC
+- [x] Mods: game_profile, dialogue_pack, sandboxed script mods, permissions screen, safe mode, modkit
+- [ ] Mod kinds decor_item, pet, recipe_book (need .glb licence field and the skill book)
+- [ ] Active mod list in diagnostics once crash reports exist
 
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
@@ -171,11 +209,11 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 
 ## Sprint 7 — Production release 🟡
 - ✅ R-2 Backend frozen with PyInstaller, bundled in the installer, started/stopped by the shell
-  (packaging/, ADR-041). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
+  (packaging/, ADR-058). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
 - ✅ Sales site (website/): Stripe Checkout, licence keys, gated download, account page,
   Plus/Gamer cloud brain with monthly budgets. ✅ Licence gate (docs/LICENSING.md).
 - ✅ Plans cover voice, screen looks, game play and Minecraft, with daily/voice shares, rate and
-  sharing limits, balance + warnings, free-brain fallback, plan-first welcome (ADR-041 update).
+  sharing limits, balance + warnings, free-brain fallback, plan-first welcome (ADR-058 update).
   Phase 2: top-up packs after a month of real usage.
 - Open: test the installer on Windows (mic permission, first start); code signing; original
   default avatar; tally's account steps (docs/LAUNCH.md); legal pages filled in.
@@ -198,3 +236,20 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU
   idle in a call, < 600 MB RAM total.
 - P-5 (P2) Code-split three-vrm so the placeholder path loads faster.
+
+## Claude as a brain option (2026-12-14) 🟡
+- ✅ Brain picker that sticks (Claude / OpenAI / NVIDIA / offline), Claude model picker, call mode.
+- ✅ Claude vision for game play and screen watching; calls with Claude via speech-to-text.
+- ⬜ Live test on Tally's PC with their Claude key (cloud container makes no real API calls).
+- ⬜ Measure call reply time with Claude (speech-to-text + Claude + Piper); not measured yet.
+
+## Safety must-haves + crash reporting (improvements 1-2 of the build plan, 2026-12-14) 🟡
+- ✅ Crisis protocol (phrases + OpenAI moderation, fixed 988 card, monthly count), AI badge and
+  3-hourly reminder (app, phone, Discord), 18+ gate, persona rules. docs/SAFETY_PROTOCOL.md.
+- ✅ Local log + copy diagnostics; opt-in Sentry crash reports and Aptabase usage counts via the backend.
+- ⬜ Lawyer review of the protocol and age gate (checklist §5, [R]).
+- ⬜ With PR 9: /moderations route on the plan proxy, website safety.html, "I am 18+" at checkout,
+  Tauri shell restarts a crashed backend and reports it.
+- ⬜ Create the Sentry + Aptabase projects and put NAMI_SENTRY_DSN / NAMI_APTABASE_KEY in release builds.
+- ⬜ Tune moderation thresholds and the phrase list on real (anonymous) false-alarm reports.
+

@@ -183,3 +183,24 @@ export function shareText(from: "photo" | "clip", siteUrl?: string | null): stri
 export function siteHost(siteUrl: string | null | undefined): string | null {
   try { return siteUrl ? new URL(siteUrl).host.replace(/^www\./, "") || null : null; } catch { return null; }
 }
+
+export type Vec3 = { x: number; y: number; z: number };
+export interface Box3 { min: [number, number, number]; max: [number, number, number] }
+
+/**
+ * Keep the photo camera inside the room's walls: if it would end up outside `box`, slide it
+ * back along the line to the aim point (her) to where that line meets the wall.
+ */
+export function keepInside(pos: Vec3, aim: Vec3, box: Box3): Vec3 {
+  const p = [pos.x, pos.y, pos.z], a = [aim.x, aim.y, aim.z];
+  const ai = a.map((v, i) => Math.min(box.max[i], Math.max(box.min[i], v)));
+  let t = 1;
+  for (let i = 0; i < 3; i++) {
+    const d = p[i] - ai[i];
+    if (p[i] > box.max[i] && d > 0) t = Math.min(t, (box.max[i] - ai[i]) / d);
+    if (p[i] < box.min[i] && d < 0) t = Math.min(t, (box.min[i] - ai[i]) / d);
+  }
+  t = Math.max(0, t);
+  const out = p.map((v, i) => ai[i] + (v - ai[i]) * t);
+  return { x: out[0], y: out[1], z: out[2] };
+}
