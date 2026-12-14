@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed (study sessions)
+- A focus session that ends just after midnight now counts on the day it finished, so it shows in
+  today's total (it was filed under yesterday, and a test failed after midnight).
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.

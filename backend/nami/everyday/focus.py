@@ -56,20 +56,27 @@ class FocusLog:
             self._db.commit()
 
     def stats(self, days: int = 7) -> dict:
-        """Minutes per day for the last `days` days (oldest first), today's total, and the week's."""
+        """Minutes per day for the last `days` days (oldest first), today's total, and the week's.
+
+        A session counts on the day it finished, so one that started before midnight and
+        ended after it shows up in today's total (what Tally just did), not yesterday's.
+        """
         today = datetime.fromtimestamp(self._clock()).date()
         start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time()).timestamp()
         with self._lock:
+            # sessions are at most 240 min, so anything finishing in the window started after start - 240 min
             rows = self._db.execute("SELECT started_at, minutes FROM focus_sessions WHERE started_at >= ?",
-                                    (start,)).fetchall()
+                                    (start - 240 * 60,)).fetchall()
         per = {(today - timedelta(days=i)).isoformat(): 0.0 for i in range(days - 1, -1, -1)}
+        sessions_today = 0
         for at, mins in rows:
-            k = datetime.fromtimestamp(at).date().isoformat()
-            if k in per:
-                per[k] += mins
+            day = datetime.fromtimestamp(at + mins * 60).date()
+            if day.isoformat() in per:
+                per[day.isoformat()] += mins
+            sessions_today += day == today
         return {"days": [{"date": k, "minutes": round(v, 1)} for k, v in per.items()],
                 "today": round(per[today.isoformat()], 1), "week": round(sum(per.values()), 1),
-                "sessions_today": sum(1 for at, _ in rows if datetime.fromtimestamp(at).date() == today)}
+                "sessions_today": sessions_today}
 
     def snapshot(self) -> dict:
         return {"phase": self.phase, "ends_at": self.ends_at, "task": self.task, "nudge": self.nudge,

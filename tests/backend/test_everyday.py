@@ -150,3 +150,14 @@ def test_sing_mode_reaches_the_prompt(client):
     client.post("/api/music", json={"playing": True, "title": "x", "source": "file", "singing": True})
     assert "singing along" not in client.app.state.everyday.describe()
     client.post("/api/music", json={"playing": False})
+
+
+def test_focus_session_across_midnight_counts_today(tmp_path):
+    """A session that ends just after midnight belongs to the day it finished (it broke main at 00:07)."""
+    from nami.everyday.focus import FocusLog
+    just_after = datetime(2026, 12, 14, 0, 7).timestamp()
+    log = FocusLog(tmp_path / "db.sqlite3", clock=lambda: just_after)
+    log.log(25, "maths")  # started 23:42 the day before
+    s = log.stats()
+    assert s["today"] == 25 and s["sessions_today"] == 1 and s["week"] == 25
+    assert s["days"][-1]["date"] == "2026-12-14" and s["days"][-2]["minutes"] == 0
