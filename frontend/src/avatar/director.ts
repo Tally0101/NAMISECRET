@@ -9,6 +9,7 @@
 import type { MouthShape } from "../audio/lipsync";
 import type { CallPhase, Emotion, ExpressionEvent, Gesture } from "../lib/types";
 import { BodyLayers, REST, isBodyGesture, type BonePose } from "./body";
+import { GazeDirector } from "./gaze";
 
 export const FACE_KEYS = ["happy", "angry", "sad", "relaxed", "surprised", "blush"] as const;
 export type FaceKey = (typeof FACE_KEYS)[number];
@@ -107,14 +108,24 @@ export function softenFace(face: Record<FaceKey, number>, mouthOpen: number): vo
  */
 export function speechMouth(m: MouthShape): MouthShape {
   if (m.open <= 0) return { open: 0, aa: 0, oh: 0, ee: 0 };
-  let aa = m.aa * 0.4;
-  let oh = m.oh * 0.8 + m.aa * 0.6;
+  // Tally's approved mix: oh-heavy and rounded, little ee. The two newer shapes follow the same
+  // rule: "ou" (rounded, small) is safe, "ih" stretches the lips like "ee" so it stays small.
+  // Front vowels lend most of their opening to the rounded aa/oh shapes, so an "i"/"e" still
+  // opens the mouth a little instead of shrinking it to a slit.
+  const mih = m.ih ?? 0, mou = m.ou ?? 0;
+  let aa = m.aa * 0.4 + m.ee * 0.3 + mih * 0.25;
+  let oh = m.oh * 0.8 + m.aa * 0.6 + m.ee * 0.3 + mih * 0.25 + mou * 0.3;
   let ee = m.ee * 0.2;
-  const sum = aa + oh + ee;
+  let ih = mih * 0.2;
+  let ou = mou * 0.6;
+  const sum = aa + oh + ee + ih + ou;
   const max = MAX_MOUTH * Math.min(1, m.open);
-  if (sum > max) { const k = max / sum; aa *= k; oh *= k; ee *= k; }
-  return { open: Math.min(m.open, 1), aa, oh, ee };
+  if (sum > max) { const k = max / sum; aa *= k; oh *= k; ee *= k; ih *= k; ou *= k; }
+  return { open: Math.min(m.open, 1), aa, oh, ee, ih, ou };
 }
+
+/** Head turn (radians) for a gaze offset of 1 (the head follows HEAD_FOLLOW of it, see gaze.ts). */
+const HEAD_RANGE = { yaw: 0.6, pitch: 0.4 } as const;
 
 const lerpRate = (current: number, target: number, rate: number, dt: number) =>
   current + (target - current) * (1 - Math.exp(-rate * dt));
@@ -129,8 +140,11 @@ export class AnimationDirector {
   private t = 0;
   private nextBlink = 2;
   private blinkT = -1;
-  private gazeTarget = { x: 0, y: 0 };
-  private nextGaze = 1.5;
+  /** Eye habits (gaze.ts): eye contact, glances, micro-saccades; `bias` aims at the viewer. */
+  readonly eyes: GazeDirector;
+  /** She is watching Tally's shared screen / game (eyes go to the game, back when reacting). */
+  watching = false;
+  private headGaze = { x: 0, y: 0 };
   private pose: AvatarPose;
   private nextBeat = 2;
   readonly body: BodyLayers;
@@ -146,12 +160,13 @@ export class AnimationDirector {
   constructor(private rng: Rng = Math.random) {
     this.pose = AnimationDirector.restPose();
     this.body = new BodyLayers(rng);
+    this.eyes = new GazeDirector(rng);
   }
 
   static restPose(): AvatarPose {
     return {
       face: { happy: 0, angry: 0, sad: 0, relaxed: 0, surprised: 0, blush: 0 },
-      mouth: { open: 0, aa: 0, oh: 0, ee: 0 },
+      mouth: { open: 0, aa: 0, oh: 0, ee: 0, ih: 0, ou: 0 },
       blink: 0,
       head: { pitch: 0, yaw: 0, roll: 0 },
       spine: { pitch: 0, roll: 0 },
@@ -167,8 +182,10 @@ export class AnimationDirector {
   setPhase(phase: CallPhase) {
     if (phase === this.phase) return;
     this.phase = phase;
-    this.nextGaze = 0; // re-target gaze on phase change
   }
+
+  /** Turn to the viewer and hold eye contact for a moment (wake word, a reaction). */
+  lookAtYou(seconds = 1.5) { this.eyes.lookAtYou(seconds); }
 
   setMood(m: string) {
     if ((LIFE_MOODS as readonly string[]).includes(m)) this.mood = m as LifeMood;
@@ -177,6 +194,7 @@ export class AnimationDirector {
   express(e: ExpressionEvent) {
     this.emotion = e;
     this.emotionAge = 0;
+    if (this.watching && e.intensity > 0.3) this.eyes.lookAtYou(1.2);   // reacting: back to you
     if (e.gesture !== "none") this.playGesture(e.gesture);
   }
 
@@ -231,6 +249,8 @@ export class AnimationDirector {
       aa: lerpRate(p.mouth.aa, target.aa, MOUTH_RATE, dt),
       oh: lerpRate(p.mouth.oh, target.oh, MOUTH_RATE, dt),
       ee: lerpRate(p.mouth.ee, target.ee, MOUTH_RATE, dt),
+      ih: lerpRate(p.mouth.ih ?? 0, target.ih ?? 0, MOUTH_RATE, dt),
+      ou: lerpRate(p.mouth.ou ?? 0, target.ou ?? 0, MOUTH_RATE, dt),
     };
     // Many models' "happy" morph also opens and widens the mouth; while talking that
     // stacks into a wide flat slit, so ease the smile's mouth off as the mouth opens.
@@ -254,37 +274,21 @@ export class AnimationDirector {
     p.blink = Math.max(p.blink, p.face.happy > 0.8 ? 0.35 : 0,
       this.emotion.emotion === "sleepy" ? 0.35 * Math.min(1, strength * 1.4) : 0, tone.lids * calm);
 
-    // --- gaze: eye contact by default, glances depend on phase
-    this.nextGaze -= dt;
-    if (this.nextGaze <= 0) {
-      const r = () => this.rng() * 2 - 1;
-      switch (this.phase) {
-        case "thinking":
-          this.gazeTarget = { x: 0.45 + r() * 0.2, y: 0.4 + r() * 0.1 }; // up and to the side
-          this.nextGaze = 1.2 + this.rng();
-          break;
-        case "listening":
-          this.gazeTarget = { x: r() * 0.06, y: r() * 0.04 }; // steady eye contact
-          this.nextGaze = 1.5 + this.rng() * 2;
-          break;
-        case "speaking":
-          this.gazeTarget = this.rng() < 0.25 ? { x: r() * 0.35, y: r() * 0.15 } : { x: 0, y: 0 };
-          this.nextGaze = 0.8 + this.rng() * 1.6;
-          break;
-        default:
-          this.gazeTarget = this.rng() < 0.4 ? { x: r() * 0.6, y: r() * 0.25 } : { x: r() * 0.05, y: 0 };
-          this.nextGaze = 1.5 + this.rng() * 3;
-      }
-    }
-    const gaze = frame.gaze ?? this.gazeTarget; // body clips (eye roll, look around) steer the eyes
-    p.gaze.x = lerpRate(p.gaze.x, gaze.x, 10, dt);
-    p.gaze.y = lerpRate(p.gaze.y, gaze.y, 10, dt);
+    // --- gaze: human habits (gaze.ts); body clips (eye roll, look around) steer the eyes instead
+    const look = this.eyes.update(dt, { phase: this.phase, mouthOpen: p.mouth.open, watching: this.watching });
+    const eye = frame.gaze ?? look.eye;
+    const headTo = frame.gaze ? { x: frame.gaze.x * 0.3, y: frame.gaze.y * 0.3 } : look.head;
+    // eyes jump quickly (saccades are fast), the head follows slowly
+    p.gaze.x = lerpRate(p.gaze.x, eye.x, 25, dt);
+    p.gaze.y = lerpRate(p.gaze.y, eye.y, 25, dt);
+    this.headGaze.x = lerpRate(this.headGaze.x, headTo.x, 4, dt);
+    this.headGaze.y = lerpRate(this.headGaze.y, headTo.y, 4, dt);
 
     // --- body: breathing, idle sway, phase posture
     p.breath = 0.5 + 0.5 * Math.sin(this.t * (this.phase === "speaking" ? 1.9 : 1.3 * tone.breath));
     const sway = (f: number, a: number, o = 0) => Math.sin(this.t * f + o) * a;
-    let headPitch = sway(0.7, 0.015) + p.gaze.y * -0.12 + tone.droop * calm;
-    let headYaw = sway(0.5, 0.03, 1) + p.gaze.x * 0.18 + (this.phase === "idle" ? tone.pout * calm : 0);
+    let headPitch = sway(0.7, 0.015) - this.headGaze.y * HEAD_RANGE.pitch + look.nod + tone.droop * calm;
+    let headYaw = sway(0.5, 0.03, 1) + this.headGaze.x * HEAD_RANGE.yaw + (this.phase === "idle" ? tone.pout * calm : 0);
     let headRoll = sway(0.43, 0.02, 2);
     let lean = 0;
     if (this.phase === "listening") { lean = 0.35; headRoll += 0.05; }

@@ -12,12 +12,17 @@ dependencies = [
     "httpx>=0.28",
     # Local text-to-speech for chat replies. GPL-3.0 (OHF-Voice/piper1-gpl): fine for personal use;
     # keep it an installed dependency, don't copy its code into NAMI.
-    "piper-tts>=1.9.1",
+    # [alignment] adds onnx so Piper can report when each sound is spoken (timed lip sync).
+    "piper-tts[alignment]>=1.9.1",
     # Game play: capture the emulator window (ImageGrab) and send small JPEG frames to the vision model.
     "pillow>=11.0",
     # Free voice calls: local speech-to-text on the CPU (MIT; CTranslate2 Whisper models).
     "faster-whisper>=1.2.1",
     "websockets>=15",
+    # "Hey Nami" wake word (opt-in): LiveKit WakeWord runtime (Apache-2.0, numpy + onnxruntime only)
+    # and the microphone through PortAudio (sounddevice, MIT; Windows/macOS wheels bundle PortAudio).
+    "livekit-wakeword>=2.1.4",
+    "sounddevice>=0.5",
 ]
 
 [dependency-groups]

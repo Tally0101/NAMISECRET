@@ -14,6 +14,9 @@ import { type BackendConfig, type CallPhase, type CharacterState, type Expressio
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
+import { WakeStream, onWakeAction, wakePauses } from "../voice/wake";
+import { Chime } from "../everyday/chime";
+import type { WakeStatus } from "../lib/api";
 import { ScreenShare } from "./screenShare";
 import { forgetScreenGame, savedScreenGame } from "./GamePick";
 import { playBus } from "../play/bus";
@@ -806,7 +809,48 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
   }, []);
 
+  // ---- "Hey Nami" wake word (opt-in; the backend listens, see voice/wake.ts) ----
+  const [wake, setWakeState] = useState<WakeStatus | null>(null);
+  const wakeChime = useRef<Chime | null>(null);
+  const onWakeRef = useRef<() => void>(() => {});
+  onWakeRef.current = () => {
+    if (onWakeAction({ inCall: !!(callRef.current || freeRef.current), connecting: status === "connecting" }) === "ignore") return;
+    logDebug("wake word heard: starting a call");
+    try { (wakeChime.current ??= new Chime()).ding([784, 1175], 0.12, 0.18); } catch { /* no audio */ }
+    stage.current?.director.lookAtYou(2);
+    stage.current?.director.express({ emotion: "happy", intensity: 0.5, gesture: "none" });
+    void startCall();
+  };
+  useEffect(() => {
+    api.wake().then(setWakeState).catch(() => {});
+    const ws = new WakeStream((e) => {
+      if (e.type === "wake") onWakeRef.current();
+      else {
+        const { type: _t, ...rest } = e;   // first event is the full status, later ones only "listening"
+        setWakeState((w) => ("enabled" in rest ? { ...(w ?? {}), ...rest } as WakeStatus : w ? { ...w, ...rest } : w));
+      }
+    });
+    ws.open();
+    return () => ws.close();
+  }, []);
+  const setWake = useCallback(async (s: { enabled?: boolean; sensitivity?: number }) => {
+    const r = await api.setWake(s);
+    setWakeState(r);
+    return r;
+  }, []);
+  // pause the listener while she talks and during calls, so she never wakes herself up
+  const pauses = wakePauses(phase, status);
+  useEffect(() => {
+    if (wake?.enabled) api.wakePause("speaking", pauses.speaking).catch(() => {});
+  }, [pauses.speaking, wake?.enabled]);
+  useEffect(() => {
+    if (wake?.enabled) api.wakePause("call", pauses.call).catch(() => {});
+  }, [pauses.call, wake?.enabled]);
+  // watching the shared screen: her eyes go to the game (avatar/gaze.ts)
+  useEffect(() => { if (stage.current) stage.current.director.watching = !!sharing; }, [sharing, stage]);
+
   return {
+    wake, setWake, refreshWake: () => api.wake().then(setWakeState).catch(() => {}),
     game, setGame, onGameReact, onGameScore, onGameEnd, closeGame, gamer, setGamer,
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,

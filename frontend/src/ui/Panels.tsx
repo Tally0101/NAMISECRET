@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BUILTIN_ROOMS } from "../avatar/rooms";
 import { roomSpots } from "../avatar/customRoom";
 import { placesOf } from "../avatar/locomotion";
-import { api, type MemoryRecord, type SpendTotals, type TtsVoice } from "../lib/api";
+import { api, type MemoryRecord, type SpendTotals, type TtsVoice, type WakeStatus } from "../lib/api";
 import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
@@ -249,7 +249,7 @@ function Bar({ label, value }: { label: string; value: number }) {
   );
 }
 
-export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: CharacterState; stats: StageStats | null; status: string; stage: Stage | null }) {
+export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: CharacterState; stats: StageStats | null; status: string; stage: Stage | null; wake?: WakeStatus | null }) {
   const d = props.debug;
   const avg = d.latencies.length ? Math.round(d.latencies.reduce((a, b) => a + b, 0) / d.latencies.length) : null;
   const last = d.latencies.at(-1);
@@ -264,6 +264,7 @@ export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: C
         <tr><th>animation</th><td>{props.phase} · {d.expression ? `${d.expression.emotion} ${d.expression.intensity.toFixed(2)} ${d.expression.gesture} (${d.expression.source})` : "—"}</td></tr>
         <tr><th>interruptions</th><td>{d.interruptions}</td></tr>
         <tr><th>render</th><td>{props.stats ? `${props.stats.fps} fps · px ${props.stats.pixelRatio} · ${props.stats.avatar}` : "—"}</td></tr>
+        <tr><th>wake word</th><td>{!props.wake?.enabled ? "off" : `${props.wake.listening ? "listening" : "paused"} · CPU ${props.wake.cpu_ms_per_s != null ? `${props.wake.cpu_ms_per_s.toFixed(1)} ms per s of audio (measured)` : "not measured yet"} · peak ${props.wake.peak.toFixed(2)} / ${props.wake.threshold.toFixed(2)} · ${props.wake.hits} heard`}</td></tr>
         <tr><th>retrieved memories</th><td>{d.memoriesUsed.length ? d.memoriesUsed.join(" · ") : "none for the last reply"}</td></tr>
       </tbody></table>
       <WorldDebug stage={props.stage} />

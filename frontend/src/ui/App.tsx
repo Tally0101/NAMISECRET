@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
+import { WakeSettings } from "../voice/WakeSettings";
+import { wakeLabel } from "../voice/wake";
 import { StylePanel } from "./StylePanel";
 import { BUILTIN_VOICE_KEY, useNami } from "./useNami";
 import { PlayLayer } from "../play/PlayLayer";
@@ -178,6 +180,7 @@ export function App() {
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
 
   const mcPlaying = nami.mcView?.phase === "playing";
+  const wakeDot = wakeLabel(nami.wake);
   const gameView = !!nami.gamer && ["launching", "running", "paused", "asking"].includes(nami.gamer.status);
   // "Playing Minecraft with Nami" on Tally's Discord profile (off switch in Settings)
   usePresence({ photo, game: nami.game, mcPlaying, consoleTitle: gameView ? nami.gamer?.game?.title ?? null : null,
@@ -216,6 +219,10 @@ export function App() {
         </div>
         <div className="privacy">
           <span className={`indicator ${live && !nami.muted ? "on" : ""}`} title="Microphone">🎙 {live ? (nami.muted ? "muted" : "on") : "off"}</span>
+          {wakeDot && (
+            <button className={`indicator ${wakeDot.on ? "on wake" : ""}`} title={wakeDot.title}
+              onClick={() => void nami.setWake({ enabled: false })}>{wakeDot.text}</button>
+          )}
           <span className="indicator" title="Camera is never used in this build">📷 off</span>
           {nami.sharing ? (
             <button className="indicator on watching" onClick={() => nami.stopScreen()}
@@ -329,6 +336,9 @@ export function App() {
             room={room}
             onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
+          <div className="settings"><section>
+            <WakeSettings wake={nami.wake} setWake={nami.setWake} refresh={() => void nami.refreshWake()} />
+          </section></div>
           <PresenceSettings />
           <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>welcome tour</button>
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
@@ -352,7 +362,7 @@ export function App() {
       {welcome && <Onboarding nami={nami} onFace={() => stage.current?.setShot("face")} onClose={closeWelcome} />}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
-          <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} />
+          <DebugPanel debug={nami.debug} phase={nami.phase} state={nami.charState} stats={stats} status={nami.status} stage={stage.current} wake={nami.wake} />
         </Drawer>
       )}
     </div>

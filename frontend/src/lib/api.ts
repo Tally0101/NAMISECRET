@@ -59,6 +59,12 @@ export interface RecapStatus {
   mp4: boolean;
 }
 
+export interface WakeStatus {
+  enabled: boolean; listening: boolean; available: boolean; reason: string | null; error: string | null;
+  paused: string[]; sensitivity: number; threshold: number; peak: number; hits: number;
+  cpu_ms_per_s: number | null; model: string | null;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryable = false) {
     super(message);
@@ -264,6 +270,18 @@ export const api = {
     }
     return res.arrayBuffer();
   },
+  /** Speech plus mouth shapes timed to it (lip sync that follows the words). 404 = older backend. */
+  ttsTimed: async (text: string, voice: string, session_id?: string): Promise<{ audio: ArrayBuffer; visemes: unknown; source: string }> => {
+    const r = await post<{ audio: string; mime: string; visemes: unknown; source: string }>("/api/tts/timed", { text, voice, session_id });
+    const bin = atob(r.audio);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { audio: bytes.buffer, visemes: r.visemes, source: r.source };
+  },
+  // "Hey Nami" wake word (opt-in; backend/nami/voice/wake.py)
+  wake: () => call<WakeStatus>("/api/wake"),
+  setWake: (s: { enabled?: boolean; sensitivity?: number }) => post<WakeStatus>("/api/wake", s),
+  wakePause: (reason: "speaking" | "call", on: boolean) => post<WakeStatus>("/api/wake/pause", { reason, on }),
   avatars: () => call<{ avatars: string[]; default: string | null; outfits?: string[] }>("/api/avatars"),
   decor: () => call<{ rooms: Record<string, DecorItem[]> }>("/api/decor"),
   saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),

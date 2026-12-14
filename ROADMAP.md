@@ -17,6 +17,8 @@ Priority: P0 blocks the MVP acceptance criteria, P1 next, P2 later.
 | S1-3 | Mic input + verbal responses via OpenAI Realtime (WebRTC, ephemeral keys) | 🟡 built, not run against the live API |
 | S1-4 | Placeholder avatar (procedural) + VRM loader | ✅ / 🟡 VRM untested with a real model |
 | S1-5 | Amplitude lip sync | 🟡 unit-tested, not heard on real audio |
+| v4-6 | Timed visemes for Piper/ElevenLabs replies, 5 mouth shapes, formant analysis for calls, gaze habits + micro-saccades (ADR-044) | 🟡 unit-tested, Piper alignments checked on a real voice; ⬜ watched on Tally's VRM; ⬜ ElevenLabs timings live |
+| v4-5 | "Hey Nami" wake word in the backend, opt-in, 👂 dot (ADR-045, docs/WAKE_WORD.md) | 🟡 logic + API tested with a fake model/mic; ⬜ train hey_nami.onnx; ⬜ clip accuracy + false wake-ups; ⬜ real mic on Windows; ⬜ push-to-talk hotkey |
 | S1-6 | Configurable credentials (.env) + provider switcher | ✅ |
 | S1-7 | Interrupt (voice barge-in + button) and safe end-call | 🟡 needs live test |
 | S1-8 | Tauri desktop shell | 🟡 compiles on Linux; Windows build untested |
