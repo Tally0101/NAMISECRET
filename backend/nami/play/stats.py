@@ -107,8 +107,8 @@ class PlayStats:
         return self._check()
 
     def bump(self, key: str, n: float = 1) -> list[Achievement]:
-        """Other counters: clips_made, watch_seconds, cohost_sessions."""
-        if key not in ("clips_made", "watch_seconds", "cohost_sessions"):
+        """Other counters: clips_made, photos_taken, watch_seconds, cohost_sessions."""
+        if key not in ("clips_made", "photos_taken", "watch_seconds", "cohost_sessions"):
             raise StatsError(f"unknown stat {key!r}")
         n = max(0.0, min(float(n), MAX_SECONDS))
         with self._lock:

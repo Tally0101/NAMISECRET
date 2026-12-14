@@ -65,3 +65,27 @@ names or chat out loud, push you to spend Robux, spoil events). Each also sets h
 may talk (12-25 s between comments). She only watches: she never presses keys in these games.
 
 Add or change games in `config/game_reactions.json` (no code change; restart the backend).
+
+## 📸 Photo mode
+Press 📸 in the toolbar. The rest of the app hides and the dashed box shows what will be saved.
+- **Pose**: held poses, or play a move (dance, twirl…) and press **⏸ pause** (or Space) at the
+  moment you like. Paused, her body and hair hold still but you can still change her face.
+- **Face**: smile, laugh, playful, smug, sweet, flustered, surprised, pout, sleepy.
+- **Camera**: drag the picture to turn around her, scroll to zoom; presets and sliders for angle,
+  aim (higher/lower on her) and tilt.
+- **Filter & frame**: previewed live, saved the same way.
+- **Size**: picture (window shape), phone wallpaper 1080 × 2340, PC wallpaper 1920 × 1080,
+  square post 1080 × 1080.
+- **📸 save picture** (or Enter) saves a PNG to Pictures/NAMI (`NAMI_PHOTOS_DIR` changes it). Then:
+  copy picture (paste straight into Discord), copy share text, open folder, and for PC wallpapers
+  on Windows "set as PC wallpaper". Esc leaves photo mode.
+
+## 🟣 "Playing with Nami" on Discord
+With the Discord app open on your PC, your profile shows what you're doing with Nami:
+"Playing Minecraft with Nami", "Playing Stardew Valley with Nami" (the game you picked for screen
+watching), a watch party, study time, music, a voice chat, photo mode or hanging out, with a
+timer. Settings → **Discord status** has the off switch and "include the name of the game".
+Setup: it uses your 🎧 Discord bot's app automatically (or put an Application ID in `.env` as
+`NAMI_DISCORD_APP_ID`). Discord shows the app's name in the header, so name the app **NAMI** in
+the Developer Portal, and upload a picture named `nami` under Rich Presence → Art Assets. When the
+website is live, set `NAMI_SITE_URL` to add a "Get NAMI" button and links in share text.

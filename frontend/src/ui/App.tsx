@@ -22,6 +22,8 @@ import { DeskButton } from "../desk/DeskButton";
 import { openOverlayWindow, savedOverlaySize, type OverlayWindow } from "./overlay";
 import { Onboarding } from "../onboarding/Onboarding";
 import { ONBOARDED_KEY, ONBOARDING_VERSION, shouldAutoOpen } from "../onboarding/steps";
+import { PhotoMode } from "../photo/PhotoMode";
+import { PresenceSettings, usePresence } from "../play/PresenceSettings";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
 const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
@@ -48,6 +50,7 @@ export function App() {
   const [quality, setQuality] = useState<"high" | "low">(savedQuality());
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
+  const [photo, setPhoto] = useState(false);   // 📸 photo mode (src/photo)
   // first-launch welcome (src/onboarding): opens by itself once for a new player, again from Settings
   const [welcome, setWelcome] = useState(false);
   const welcomeChecked = useRef(false);
@@ -78,7 +81,7 @@ export function App() {
   const live = nami.status === "live";
   const inCall = live || nami.status === "connecting";
   // her life: mood on her face, holiday decorations, and her daily routine when it's quiet
-  const life = useLife(stage, inCall || !!nami.game || nami.phase !== "idle"
+  const life = useLife(stage, inCall || photo || !!nami.game || nami.phase !== "idle"
     || everyday.focus.phase === "focus" || everyday.focus.phase === "break" || !!everyday.now,   // studying or dancing: no wandering off
     nami.lines.length);
 
@@ -156,6 +159,10 @@ export function App() {
 
   const mcPlaying = nami.mcView?.phase === "playing";
   const gameView = !!nami.gamer && ["launching", "running", "paused", "asking"].includes(nami.gamer.status);
+  // "Playing Minecraft with Nami" on Tally's Discord profile (off switch in Settings)
+  usePresence({ photo, game: nami.game, mcPlaying, consoleTitle: gameView ? nami.gamer?.game?.title ?? null : null,
+                sharing: nami.sharing, screenGame: nami.screenGame,
+                focus: everyday.focus.phase === "focus" || everyday.focus.phase === "break", music: !!everyday.now, inCall });
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const statusText =
     nami.backendError ? "backend offline"
@@ -168,7 +175,7 @@ export function App() {
   };
 
   return (
-    <div className="app">
+    <div className={`app ${photo ? "photo-on" : ""}`}>
       <div className="viewport" ref={host} />
       {overlay && (
         <>
@@ -264,6 +271,9 @@ export function App() {
           title="Play together: Minecraft with Nami, or let her play a console game while you watch"
           onClick={() => (nami.game === "console" || nami.game === "minecraft" ? nami.closeGame()
             : nami.setGame(mcPlaying || !gameView ? "minecraft" : "console"))}>🕹</button>
+        <button className={`round-btn ${photo ? "active" : ""}`} disabled={!!overlay}
+          title={overlay ? "Bring Nami back from the game overlay to take photos" : "Photo mode: pose Nami, frame the shot, save a picture or wallpaper"}
+          onClick={() => { if (stage.current) { setPanel(null); setPhoto(true); } }}>📸</button>
         <DeskButton stage={stage} lines={nami.lines} caption={nami.caption} pipOpen={!!overlay} onPip={() => void openOverlay()} />
         <span className="sep" />
         <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
@@ -297,6 +307,7 @@ export function App() {
             room={room}
             onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
+          <PresenceSettings />
           <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>welcome tour</button>
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
@@ -312,6 +323,9 @@ export function App() {
         <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
           <StylePanel stage={stage.current} notice={(k, d, f) => void nami.notice(k, d, f)} onDecorating={() => {}} />
         </Drawer>
+      )}
+      {photo && stage.current && (
+        <PhotoMode stage={stage.current} name={nami.config?.personality?.name ?? "Nami"} onClose={() => setPhoto(false)} />
       )}
       {welcome && <Onboarding nami={nami} onFace={() => stage.current?.setShot("face")} onClose={closeWelcome} />}
       {showDebug && (

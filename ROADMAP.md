@@ -73,6 +73,13 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
+## Sharing: photo mode + "Playing with Nami" status (ideas 3 and 5 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ 📸 Photo mode: pause, poses, faces, orbit camera, filters, frames, 4 sizes, Pictures/NAMI, copy picture, PC wallpaper (Windows), tag (docs/PLAY.md, ADR-034) — checked headless with the placeholder avatar
+- ⬜ Check the held poses on the real VRM (the placeholder has no arm bones), and on Windows/WebView2 (copy picture, set wallpaper)
+- ⬜ Sticker packs, more frames; tag removal for paid plans (labels only now, no paywall)
+- ✅ Discord status ("Playing X with Nami", timer, Get NAMI button, off switch + hide game name) — protocol unit-tested against a fake Discord
+- ⬜ Live test with the Discord app on the PC; upload a "nami" Rich Presence art asset; set NAMI_SITE_URL when the site is live
+
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
 - ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)

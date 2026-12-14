@@ -123,3 +123,12 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   to that AI company when Nami thinks. No screen or endpoint shows it again.
 - The name you give is saved in `nami_core/user_profile.json` on this PC and used only in Nami's
   prompt, like the rest of that file. Delete or edit that file to change it.
+
+## Photo mode and the Discord status (2026-12-14)
+- Photos are made and saved on this PC only (Pictures/NAMI). Nothing is uploaded; "copy picture"
+  and "copy share text" only put things on your clipboard.
+- Discord status: NAMI talks only to the Discord app on this PC, never to Discord's servers
+  directly. It sends a line from a fixed list ("Minecraft with Nami", "hanging out with Nami"…),
+  a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
+  your screen, memories or your name. Off switch: Settings → Discord status (also hides it
+  straight away). Your Discord friends can see the status, as with any game.

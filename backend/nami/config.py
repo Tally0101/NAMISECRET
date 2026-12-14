@@ -40,6 +40,11 @@ class Settings(BaseModel):
     youtube_api_key: str | None = None
     # Discord voice calls: Nami's own bot account (Developer Portal -> Bot -> Reset Token)
     discord_bot_token: str | None = None
+    # "Playing with Nami" Discord status: the Discord application whose name shows ("Playing NAMI").
+    # Not a secret. Empty = use the bot application from DISCORD_BOT_TOKEN when there is one.
+    discord_app_id: str | None = None
+    # The NAMI website: Discord status button and share links on photos and clips (None = no link)
+    site_url: str | None = None
 
     # Text (non-realtime) conversation provider: anthropic | openai | nvidia | mock
     chat_provider: str = "mock"
@@ -162,6 +167,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         youtube_api_key=_env("YOUTUBE_API_KEY"),
         env_path=env_file,
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
+        discord_app_id=_env("NAMI_DISCORD_APP_ID"),
+        site_url=_env("NAMI_SITE_URL"),
     )
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),

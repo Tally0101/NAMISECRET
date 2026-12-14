@@ -182,3 +182,19 @@ export const MOVE_LABELS: Record<string, string> = {
   dance: "💃 idol dance", groove: "🎶 groove", victory: "🏆 victory", sulk: "😤 sulk",
   spin: "🌀 twirl", bow: "🙇 bow", pet: "🐾 pet",
 };
+
+// ---- photo mode poses (held still while you frame the shot) -------------------
+
+/** A held pose for photo mode: bones (from the same building blocks as the moves) plus a little head tilt. */
+export interface PhotoPose { label: string; bones: BonePose; head?: { pitch?: number; yaw?: number; roll?: number } }
+
+export const PHOTO_POSES: Record<string, PhotoPose> = {
+  peace: { label: "✌ idol pose", bones: join(ARM_CHEEK, HAND_HIP_R), head: { roll: 0.12 } },
+  cheer: { label: "🙌 cheer", bones: both(FIST_UP), head: { pitch: -0.08 } },
+  wave: { label: "👋 hi!", bones: join(ARM_UP_V, HAND_HIP_R), head: { roll: 0.08 } },
+  hips: { label: "💁 hands on hips", bones: both(HAND_HIP), head: { roll: -0.06 } },
+  cool: { label: "😎 arms crossed", bones: both(ARM_CROSS), head: { pitch: -0.05, roll: 0.05 } },
+  shy: { label: "🥺 shy", bones: both(ARM_CLAP), head: { pitch: 0.12, roll: 0.15 } },
+  win: { label: "🏆 victory", bones: both(ARM_UP_V), head: { pitch: -0.1 } },
+};
+export const PHOTO_POSE_NAMES = Object.keys(PHOTO_POSES);
