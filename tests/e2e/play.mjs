@@ -10,14 +10,18 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 await page.addInitScript(() => {
-  localStorage.setItem("nami.onboarded", "99");   // skip the first-launch welcome
-  // This script checks the ✨ panel, not the 3D room. CI runners have no GPU, so the room renders
-  // on the CPU (SwiftShader); on "high" it starves the page and clicks time out waiting for frames.
-  localStorage.setItem("nami.graphics", "low");
+  try {
+    localStorage.setItem("nami.onboarded", "99");   // skip the first-launch welcome
+    // This script checks the ✨ panel, not the 3D room. CI runners have no GPU, so the room renders
+    // on the CPU (SwiftShader); on "high" it starves the page and clicks time out waiting for frames.
+    localStorage.setItem("nami.graphics", "low");
+  } catch { /* sandboxed mod frames have no storage */ }
 });
 // GPU-less CI runners draw the page on the CPU and every step there is several times slower
 // than on a PC, so allow 2 min per step instead of Playwright's 30 s.
 page.setDefaultTimeout(120_000);
+// 18+ gate (src/safety): answer it for this test backend so it doesn't cover the app
+await fetch(`${base}/api/safety/age`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ birth_year: 1990, birth_month: 1 }) }).catch(() => {});
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });

@@ -508,3 +508,181 @@ tests and the six browser scripts against a mock brain, with no secrets.
 **Consequences.** Opening the API through a LAN IP or another name no longer works (it never
 should have). A per-launch token for local programs is the next step. ADR number 050 skips
 041-049, which open PRs already use.
+
+## ADR-044: Lip sync from timed visemes; eye contact as a small set of habits (2026-12-14)
+- Replies we synthesise come with their mouth shapes: `/api/tts/timed` returns the audio plus
+  visemes (aa ih ou ee oh, mm for m/b/p, rest) from Piper's phoneme alignments, else its phonemes
+  spread over each sentence, else ElevenLabs' character timings (backend/nami/voice/visemes.py).
+  The app plays them against `AudioContext.currentTime` (minus output latency), not timers, so a
+  slow frame can't drift the mouth off the voice. Openness still comes from the audio's loudness;
+  the track picks the shape and closes the lips on m/b/p. Neighbouring shapes cross-fade over 70 ms
+  (coarticulation). Older backends (404) fall back to the loudness-only path.
+- Live calls have no timing data, so the analysis improved instead: three formant-ish bands (F1
+  300-900 Hz, F2 900-1600 / 1600-3200 Hz) pick among all five vowels. wLipSync (MFCC, MIT) was
+  not used: its profiles need Unity to make.
+- Tally's approved mouth stays: PACK teeth, dark mouth interior, MAX_MOUTH 0.5, oh-heavy mix, little
+  ee. The new ih is kept small like ee (both flatten the lips); ou is allowed more.
+- Eyes: `avatar/gaze.ts`, pure and tested. Listening: steady contact with small nods. Thinking:
+  look up/aside 0.5-1.5 s. Talking: at you at the start and at pauses (0.3 s of closed mouth =
+  sentence end), short glances away between. Watching the shared screen: on the game, back to you
+  when she reacts. Idle: looks around, comes back every few seconds. Micro-saccades every
+  0.5-2 s; the head follows 30% of the eye turn and not the saccades. The desk overlay aims at the
+  middle of the screen. No webcam face tracking (biometric data; needs legal review first).
+
+## ADR-045: "Hey Nami" runs in the backend with a LiveKit WakeWord model, opt-in (2026-12-14)
+- Engine: livekit-wakeword (Apache-2.0 code and weights). openWakeWord's pretrained models are
+  CC BY-NC-SA (non-commercial); Porcupine is commercial. sherpa-onnx keyword spotting is the
+  fallback if training isn't possible.
+- In the backend, not the browser tab: it keeps listening while the window is minimised or a game
+  is in front. sounddevice for the mic (bundled PortAudio on Windows). The model file is trained
+  once by a developer and loaded from assets/wake/hey_nami.onnx; without it the switch is disabled.
+- Opt-in, remembered in data/wake.json; 👂 dot in the header and the desk tray tooltip; microphone
+  closed while she talks, in calls and in Discord calls. Events go to the app over SSE.
+- Threshold 0.6 at the middle of the slider (library default 0.5) and a 2.5 s refractory period:
+  false wake-ups in games are the main risk. Accuracy targets wait for the real model.
+
+## ADR-041: Claude as a full brain option + a picker that sticks (2026-12-14)
+- Tally asked to "change it all to Anthropic", then clarified: an option, don't erase the others.
+  So nothing was removed; Settings -> "Nami's brain" lists Claude, OpenAI, NVIDIA and offline
+  (ones without a key are greyed out) and the pick is saved to .env (`NAMI_CHAT_PROVIDER`,
+  `NAMI_ANTHROPIC_MODEL`, `NAMI_CALL_MODE`) so it survives a restart.
+- Vision (game play + screen watching) follows the picked brain when it can see, instead of
+  "OpenAI first"; offline/mock brains fall back to Claude, OpenAI, NVIDIA in that order.
+- Voice calls: Anthropic has no realtime speech API, so `call_mode=auto` uses OpenAI Realtime only
+  when the brain is OpenAI; otherwise the free-call pipeline (local speech-to-text -> brain ->
+  reply voice). "OpenAI live voice" can still be forced in Settings.
+- When the picked provider has no key, startup uses the router default, then Claude, OpenAI,
+  NVIDIA (was OpenAI, Claude, NVIDIA).
+- Claude model choice in Settings: Opus 5.5 (default), Sonnet 5.5, Haiku 5.5, with prices shown.
+
+## ADR-042: Nami gets better at Minecraft with a recipe notebook, not retraining (2026-12-14)
+Context: tally asked for Nami to get better at games the more people play. Retraining or
+fine-tuning a model per player is expensive, slow, and would mean collecting play data we don't
+want to hold. Voyager (Wang et al. 2023) showed an agent improves a lot just by keeping a library
+of skills that were verified to work.
+Decision: a skill book (`gaming/skills.py`) of recipes. A recipe is a short list of commands
+from the existing closed command set, learned only when a goal failed and then worked, with
+every step confirmed by the bot. No code, no model output is stored or executed: each step
+passes `parse_do` on save, load, import and replay. Steps can't name players or places. She
+replays a trusted recipe once when the same goal fails again, and her prompt lists what she
+learned. Phase 1 is local only (`data/mc_skills.json`). Sharing (phase 2, docs/SKILLS.md) goes
+through the PR 9 sales-site server with opt-in, a 5-install quorum before publishing, per-install
+caps, and the same validation on both ends; downloaded recipes start at 1/1 and must work in the
+player's own world before they outrank her own.
+Consequences: she stops repeating fixable mistakes and the shared version can help new players
+from day one, but she doesn't invent new abilities; longer plans need new bot actions shipped
+as normal code. Recipes are only as good as the command set. No server code is written until
+tally OKs deploying it.
+
+
+## ADR-051: Luanti body = a Lua mod with an entity, polled over HTTP; same agent as Minecraft (2026-12-14)
+- Nami's Luanti body is `luanti/nami_buddy`, a server-side mod that spawns one buddy entity next to
+  Tally and runs the same closed command set as the Mineflayer bot. There is no maintained Luanti
+  client library to log in as a player, and a mod works in singleplayer with nothing to install.
+- Mods can't listen on sockets, so the mod polls `POST /api/luanti/link` (4/s while playing, every
+  2 s otherwise) with its events and gets queued commands back. A token in the mod's `link.conf`
+  (written by NAMI's installer, stored in data/luanti_link_token, never returned by any endpoint)
+  keeps other local programs and web pages from driving her.
+- `LuantiLink` imitates the bot process (stdin/stdout/wait/kill), so `MinecraftAgent` runs both
+  games: same brain prompt (with a short Luanti note), chat, reactions, memories, challenges and
+  `/api/minecraft/*` endpoints; `settings.game` picks the body. Build plans are sent with the build
+  command (gaming/shapes.py, checked against minecraft/lib.mjs) so the Lua stays small.
+- Safety in the mod itself: respects `core.is_protected`, never punches players, never places a
+  block inside an entity, not saved with the world (`static_save = false`), leaves when NAMI stops
+  answering for 15 s.
+- The panel's game switch lives in the Minecraft panel (one 🕹 entry for block games); the speedrun
+  challenge is hidden for Luanti because its splits are Minecraft item names.
+
+## ADR-052: Nami's own voice is one licensed actor behind a licence gate (2026-12-14)
+- One adult voice actor, three engines: an OpenAI custom voice for live calls, an ElevenLabs clone
+  for text replies, a free local voice (Kokoro, else Piper) as the closest match. Configured in
+  `nami_core/voice_config.json` → `own_voice` (ids are not secrets; the contract stays out of git).
+- A recorded voice is only used when `own_voice.licence` records a contract, an adult actor and
+  consent to AI synthesis; the paid build also needs commercial use and the character name
+  (`release_problems()`). Without that she quietly keeps the stock voices.
+- Text replies default to the alias `nami`, resolved on the backend (clone → offline match →
+  browser) so the frontend never needs to know which engine is real; `/api/tts` reports it in
+  `x-nami-voice-engine` and Settings says which engine is speaking. Billing follows the resolved
+  engine. Discord calls and the recap video always use the free local voice.
+- Realtime takes a custom voice as `{"id": "voice_..."}`, a preset as a string
+  (`own_voice.realtime_voice_field`). `NAMI_REALTIME_VOICE` still overrides.
+- Kokoro is an optional extra, not the fix for Piper's GPL: kokoro-onnx phonemises with espeak-ng
+  (GPL-3.0, bundled by espeakng-loader). Its model files download from GitHub with pinned sha256.
+  The paid build's free-voice choice is open (docs/VOICE.md).
+
+## ADR-053: Phone notifications are Web Push over Tailscale HTTPS, Discord DM as fallback (2026-12-14)
+- Standard Web Push (pywebpush, VAPID) instead of APNs/FCM SDKs: no developer accounts, works for
+  the existing phone page, end-to-end encrypted to the browser. Browsers need HTTPS, so the phone
+  server can load a `tailscale cert` certificate (90 days, renewed by NAMI at < 30 days left).
+  One server: with HTTPS on, the plain HTTP address stops.
+- Only four kinds, each with a switch: reminders the player set, her late answer to a phone text
+  (the page reports hidden/visible; a closed request also counts), the weekly recap video, a
+  finished Minecraft build. No re-engagement messages ever (CLAUDE.md). Max 6 a day, quiet
+  hours 22:00-08:00 except player-set reminders. Generic lock-screen text by default.
+- Subscriptions must point at a known browser push service (FCM, Apple, Mozilla, Microsoft) so a
+  paired phone can't make the PC call arbitrary URLs. 404/410 deletes the subscription; unpairing
+  deletes all of a phone's subscriptions at once. The VAPID private key stays in
+  data/phone/vapid.json and no endpoint returns it.
+- "DM me on Discord": the existing bot gets a `dm` command that only ever messages the bot's owner.
+- Sending blocks on the network, so callers in the event loop use `notify_soon` (thread pool);
+  the Discord DM hops back to the loop with `run_coroutine_threadsafe`.
+
+## ADR-054: Safety must-haves: fixed crisis reply, AI notices, 18+ gate (2026-12-14)
+- One module, `backend/nami/safety/`, used by every way to talk to her: text chat and the phone
+  (run_chat), live voice transcripts (/api/turns and /api/safety/check), Minecraft chat and
+  Discord calls. The crisis reply is a constant, never model output, and the model isn't called.
+- Two-layer detection. A local phrase list (strong/soft, with game titles like "Suicide Squad"
+  stripped first) works offline. With an OpenAI key, omni-moderation-latest runs on every user
+  message (awaited before the model call, a few hundred ms) and decides; if it fails, the local
+  list decides. Soft hits never show the card without moderation, to keep gamer talk working.
+- Only a monthly counter is stored. The triggering message is not stored in the chat history,
+  so it can't resurface as a memory; the fixed reply is, so the next turn has context. The next
+  10 prompts carry a "calm and gentle" rule.
+- AI disclosure: badge always on, a line at the start of every call, the phone's first message
+  of a conversation (30 min gap = new), a reminder every 3 h for everyone (simplest way to meet
+  NY + CA), in the app (pure timer, src/safety/aiReminder.ts), phone and Discord.
+- 18+ gate as its own screen before the welcome (not a welcome step), because the welcome never
+  opens for players who set NAMI up by hand. Month + year; this month 18 years ago doesn't pass
+  (day unknown). One answer; under 18 stores only `refused`. `NAMI_AGE_GATE=off` for developers.
+- The default "gamer girlfriend" framing in identity.md is unchanged: renaming her role is a
+  product decision (business plan proposes "gaming buddy"); the new behaviour rules forbid
+  claiming to be human, guilt, secrets and dependency regardless.
+
+## ADR-055: Crash reports and usage counts are opt-in and go through the backend (2026-12-14)
+- Local rotating log (data/logs/nami.log) for everyone; "copy diagnostics" for support. Nothing
+  leaves the PC unless the player ticks a box AND the build has a destination configured.
+- One Sentry client, in the backend. App-window errors (React crash, window errors, WebGL
+  context lost) are POSTed to the backend, which reports them, instead of bundling @sentry/react:
+  one scrubber (Python, tested), no DSN in the page, no CSP change, no extra JS.
+- Aptabase via its documented HTTP API with httpx instead of tauri-plugin-aptabase, so it works
+  in the browser dev setup too and the event allow-list lives in one tested place. The Tauri
+  shell crash/restart hook waits for PR 9's shell (it starts the backend).
+- sentry-sdk is a vendor SDK outside intelligence/providers: allowed because it handles no model
+  calls; auto-enabled integrations (incl. OpenAI/Anthropic) are off so prompts can't be attached.
+
+## ADR-056: One language setting drives replies, listening and the UI (2026-12-14)
+- Context: idea 9 (more languages). Spanish, Brazilian Portuguese and Japanese first.
+- Decision: the backend keeps the language (`data/language.json`, `nami/language.py`). Every
+  prompt ends with a fixed "always reply in …" block, so `nami_core/` stays in English and the
+  same personality works in every language. Free voice switches Whisper from `base.en` to the
+  multilingual `base` and passes the language; live calls pass it to Realtime transcription.
+  The UI uses a tiny in-house `t()` (src/i18n, typed keys, tests for missing keys and
+  placeholders, a pseudo-language for overflow checks), not a library.
+- Voices: Spanish uses Piper `es_ES-sharvard-medium` speaker 1 (female, CC BY 3.0). Piper has no
+  female Brazilian Portuguese voice and only one Japanese voice, so those use the Windows voice.
+- Language is not country: nothing country-based (crisis lines) may be picked from it.
+- Translations are drafts until a native speaker reviews them.
+
+## ADR-057: Mods are pack items; scripts run only in a sandboxed iframe worker (2026-12-14)
+- Context: idea 10 (mod support), on top of the Workshop `.namipack` (ADR-036).
+- Decision: three new item kinds (`game_profile`, `dialogue_pack`, `script`) with a
+  `nami_api` level in the manifest. Data mods are validated with the app's own parsers. Mod
+  text reaches the prompt only flattened, fenced and labelled as not instructions, followed by a
+  ground-rules block that always comes last. Scripts: one `.js` per item, installed only with
+  `allow_scripts` after the player sees the permissions, run in a Worker inside an
+  `<iframe sandbox="allow-scripts">` whose CSP has `connect-src 'none'`. Outputs are checked like
+  model output (closed enums, length limits, plain text) with cooldowns and a rate limit; a
+  watchdog stops stuck workers. Safe mode (switch or `NAMI_SAFE_MODE`) turns all mods off.
+- Not done: Python mods (can't be sandboxed in the backend), a public gallery (needs moderation),
+  CPU/memory accounting finer than the 3 s watchdog (browsers don't expose it for workers).
+- Tauri: the shell's CSP gains `worker-src 'self' blob:` so the sandbox can start its worker.

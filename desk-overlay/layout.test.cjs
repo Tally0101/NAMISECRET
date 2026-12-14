@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { boundsFor, cleanSettings, pageUrl, sizeOf } = require("./layout.cjs");
+const { boundsFor, cleanSettings, pageUrl, sizeOf, trayTip } = require("./layout.cjs");
 
 const area = { x: 0, y: 0, width: 1920, height: 1040 };   // 1080p minus the taskbar
 
@@ -32,4 +32,11 @@ test("page url is local only and carries the options", () => {
   assert.equal(pageUrl("http://127.0.0.1:8765", cleanSettings({ shot: "full_body", bubble: false })),
     "http://127.0.0.1:8765/desk?shot=full_body&bubble=0");
   assert.throws(() => pageUrl("https://example.com", cleanSettings({})));
+});
+
+test("tray tooltip shows when the wake word is listening", () => {
+  assert.ok(!trayTip(null).includes("Hey Nami"));
+  assert.ok(!trayTip({ enabled: false, listening: false }).includes("Hey Nami"));
+  assert.ok(trayTip({ enabled: true, listening: true }).includes("● Listening for \"Hey Nami\""));
+  assert.ok(trayTip({ enabled: true, listening: false }).includes("paused"));
 });

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from .reminders import ReminderStore, parse_reminder, when_words
 
 log = logging.getLogger("nami.everyday")
 
+PUSH_WITHIN_S = 900  # only push a reminder that started ringing in the last 15 min (not stale ones at start-up)
 TOAST_AFTER_S = 60   # a reminder still ringing unseen after this long gets a Windows toast too
 
 
@@ -65,6 +67,9 @@ class Everyday:
         self._clock = clock
         self._seen: set[int] = set()        # ringing reminders the app has shown
         self._toasted: set[int] = set()
+        self._pushed: set[tuple[int, float]] = set()   # (id, fired_at): daily ones ring again
+        # (kind, due_at, text) -> sends a phone notification; set by the app (phone_push.py)
+        self.notify: Callable[[str, float, str], None] | None = None
         self._just_set: list[str] = []      # notes for the next reply ("you just set ...")
         self._toast = toast if toast is not None else (windows_toast if sys.platform == "win32" else None)
         self._stop = threading.Event()
@@ -127,6 +132,13 @@ class Everyday:
         self.reminders.due()
         now = self._clock()
         for r in self.reminders.ringing():
+            if self.notify is not None and (r.id, r.fired_at) not in self._pushed and r.fired_at is not None \
+                    and now - r.fired_at < PUSH_WITHIN_S:
+                self._pushed.add((r.id, r.fired_at))        # once per ring, right when it starts
+                try:
+                    self.notify(r.kind, r.due_at, r.text)
+                except Exception:  # noqa: BLE001 - a phone problem must never stop alarms
+                    log.exception("phone notification")
             if r.id in self._seen or r.id in self._toasted or self._toast is None:
                 continue
             if r.fired_at is not None and now - r.fired_at >= TOAST_AFTER_S:

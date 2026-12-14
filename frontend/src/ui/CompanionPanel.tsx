@@ -123,7 +123,7 @@ function CompanionEditor(props: {
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api.ttsVoices().then((r) => setVoices(r.voices)).catch(() => {}); }, []);
+  useEffect(() => { api.ttsVoices().then((r) => setVoices(r.voices.filter((v) => v.engine !== "nami"))).catch(() => {}); }, []);
   const set = <K extends keyof CompanionForm>(k: K, v: CompanionForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {

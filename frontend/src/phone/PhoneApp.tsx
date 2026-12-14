@@ -2,7 +2,8 @@
 // home-network phone server; it never sees the PC's main API.
 import { useEffect, useRef, useState } from "react";
 import {
-  EMOTION_EMOJI, getToken, guessDeviceName, pairCodeFromHash, phone, PhoneError, setToken,
+  currentPushEnv, EMOTION_EMOJI, getToken, guessDeviceName, pairCodeFromHash, phone, PhoneError, pushApi,
+  pushSupport, reportPresence, setToken, turnOffNotifications, turnOnNotifications,
   type PhoneMe, type PhoneTurn,
 } from "./client";
 
@@ -78,6 +79,17 @@ function Chat(props: { me: PhoneMe; onSignedOut: () => void }) {
     setError((e as Error).message);
   };
   useEffect(() => { phone.history().then((r) => setTurns(r.turns)).catch(handle); }, []);
+  // let the PC know when this page is hidden, so a late answer comes as a notification
+  useEffect(() => {
+    const onVis = () => {
+      reportPresence(document.visibilityState === "visible");
+      if (document.visibilityState === "visible") phone.history().then((r) => setTurns(r.turns)).catch(() => {});
+    };
+    reportPresence(true);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", () => reportPresence(false));
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, typing]);
 
   const send = async (t: string) => {
@@ -117,6 +129,7 @@ function Chat(props: { me: PhoneMe; onSignedOut: () => void }) {
         {menu && (
           <div className="ph-menu">
             <p>Paired as {props.me.device.name}</p>
+            <Notifications />
             <button onClick={() => void signOut()}>Disconnect this phone</button>
           </div>
         )}
@@ -139,5 +152,35 @@ function Chat(props: { me: PhoneMe; onSignedOut: () => void }) {
         <button type="submit" disabled={!text.trim() || typing} aria-label="Send">➤</button>
       </form>
     </div>
+  );
+}
+
+/** "Turn on notifications": only shown working on HTTPS; explains the iPhone home-screen step. */
+function Notifications() {
+  const support = pushSupport(currentPushEnv());
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (support.state !== "ok") return;
+    pushApi.key().then((k) => setOn(k.subscribed && Notification.permission === "granted")).catch(() => setOn(false));
+  }, [support.state]);
+  if (support.state !== "ok") return <p className="ph-small">🔔 {support.message}</p>;
+  const toggle = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      if (on) { await turnOffNotifications(); setOn(false); }
+      else { await turnOnNotifications(); setOn(true); setMsg("Done. Set which ones you get in 📱 on the PC."); }
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <button disabled={busy || on === null} onClick={() => void toggle()}>
+        {busy ? "…" : on ? "🔕 Turn off notifications" : "🔔 Turn on notifications"}
+      </button>
+      {msg && <p className="ph-small">{msg}</p>}
+      <p className="ph-small">Reminders you set, answers that arrive after you close this page, and game news. Only while your PC is on.</p>
+    </>
   );
 }

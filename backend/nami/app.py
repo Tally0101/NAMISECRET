@@ -5,6 +5,7 @@ Run: `uv run python -m nami` from backend/ (see README).
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -14,16 +15,24 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .companions import BUILTIN_ID, CompanionStore, personality_for, register_companions
 from .duo import DuoStore, Speaker, duo_history, duo_note, follow_up_note, register_duo, who_first
-from .config import REPO_ROOT, BadKeyError, Settings, load_settings, save_api_key
+from .config import (
+    ANTHROPIC_MODELS,
+    REPO_ROOT,
+    BadKeyError,
+    Settings,
+    load_settings,
+    save_api_key,
+    save_choices,
+)
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
 from .desk import register_desk
@@ -32,6 +41,7 @@ from .everyday import make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
+from .gaming.luanti import token_ok as luanti_token_ok
 from .gaming.minecraft import McSettings, MinecraftAgent, MinecraftError
 from .gaming.reactions import load_profiles as load_reaction_profiles
 from .gaming.talk import GameTalk
@@ -42,6 +52,7 @@ from .intelligence.providers import (
     ProviderError,
     make_provider,
 )
+from .intelligence.providers.anthropic_vision import AnthropicLook, AnthropicPolicy
 from .intelligence.providers.nvidia_vision import NvidiaLook, NvidiaPolicy
 from .intelligence.providers.openai_vision import OpenAILook, OpenAIPolicy
 from .intelligence.router import Router
@@ -49,7 +60,12 @@ from .life import Life, life_router
 from .life.journal import JOURNAL_TASK
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
-from .personality import CoreCache, build_instructions
+from .language import LanguageStore, whisper_model_for
+from .mods import ModStore, register_mods
+from .personality import CoreCache
+from .personality import build_instructions as compose_instructions
+from .phone_push import PhoneNotifier, reminder_line
+from .phone_tls import PhoneTls
 from .phone import (
     PhoneHub,
     PhoneServer,
@@ -68,12 +84,20 @@ from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .coach import Coach
 from .workshop import Workshop, register_workshop
+from .safety import CRISIS_REPLY, AgeGate, CrisisCheck, DisclosureClock, SafetyLedger
+from .safety.routes import register_safety
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
+from .telemetry.consent import Consent
+from .telemetry.crash import CrashReporter
+from .telemetry.routes import register_telemetry
+from .telemetry.usage import UsageCounter
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.discord_call import DiscordCall, DiscordError
 from .voice.realtime import RealtimeSessionFactory
 from .voice.stt import LocalTranscriber, SttError, Transcriber
+from .voice.own_voice import read_own_voice
 from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
+from .voice.wake import PAUSE_REASONS, WakeService
 from .world import WorldState, load_world, save_world
 
 log = logging.getLogger("nami")
@@ -88,6 +112,19 @@ ALLOWED_ORIGINS = [
 # name FastAPI's TestClient uses; it is not a registrable domain, so no website can use it.
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
 HISTORY_TURNS = 16  # recent turns sent to text providers (not the whole log)
+APP_VERSION = "0.1.0"
+
+
+def make_moderator(settings: Settings):
+    """The crisis check's second layer: OpenAI moderation when there's an OpenAI key (free)."""
+    if not settings.openai_api_key:
+        return None
+    from .intelligence.providers.openai_moderation import OpenAIModeration
+    return OpenAIModeration(settings.openai_api_key)
+
+
+class LanguageIn(BaseModel):
+    language: str = Field(pattern=r"^[a-z]{2}$")
 
 
 class ChatIn(BaseModel):
@@ -100,6 +137,16 @@ class TurnIn(BaseModel):
     role: str = Field(pattern=r"^(user|assistant)$")
     text: str = Field(min_length=1, max_length=8000)
     channel: str = Field(default="voice", pattern=r"^(voice|text)$")
+
+
+class WakeIn(BaseModel):
+    enabled: bool | None = None
+    sensitivity: float | None = Field(default=None, ge=0, le=1)
+
+
+class WakePauseIn(BaseModel):
+    reason: Literal[PAUSE_REASONS]  # type: ignore[valid-type]
+    on: bool
 
 
 class TtsIn(BaseModel):
@@ -149,7 +196,10 @@ class LimitsIn(BaseModel):
 
 
 class ConfigIn(BaseModel):
-    chat_provider: str
+    """Settings picks. Each one is optional and remembered in .env."""
+    chat_provider: str | None = None
+    anthropic_model: str | None = None
+    call_mode: str | None = None  # auto | live | free
 
 
 class ApiKeyIn(BaseModel):
@@ -219,13 +269,26 @@ class ResultIn(BaseModel):
 class McConnectIn(BaseModel):
     host: str = Field(default="127.0.0.1", max_length=253)
     port: int = Field(default=25565, ge=1, le=65535)
-    owner: str = Field(default="", max_length=16)
-    username: str = Field(default="Nami", min_length=1, max_length=16)
+    owner: str = Field(default="", max_length=20)
+    username: str = Field(default="Nami", min_length=1, max_length=20)
     version: str | None = Field(default=None, max_length=12, pattern=r"^[0-9.]+$")
+    game: Literal["minecraft", "luanti"] = "minecraft"
+
+
+class LuantiInstallIn(BaseModel):
+    folder: str | None = Field(default=None, max_length=400)
+
+
+class LuantiLinkIn(BaseModel):
+    events: list[dict] | None = Field(default=None, max_length=300)
 
 
 class McTalkIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
+
+
+class McSharingIn(BaseModel):
+    on: bool
 
 
 class McDoIn(BaseModel):
@@ -294,8 +357,18 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
                stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
-               discord_spawn=None) -> FastAPI:
+               discord_spawn=None, wake: WakeService | None = None) -> FastAPI:
     settings = settings or load_settings()
+    language = LanguageStore(settings.data_dir / "language.json")
+    mods = ModStore(settings.data_dir)
+
+    def build_instructions(*args, **kwargs) -> str:
+        """Every prompt gets the player's language rule and (fenced, before the ground rules)
+        the flavour lines of enabled mods."""
+        kwargs.setdefault("language", language.code)
+        kwargs.setdefault("mod_notes", mods.prompt_notes())
+        return compose_instructions(*args, **kwargs)
+
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
     memories = MemoryStore(settings.data_dir / "nami.sqlite3")
@@ -366,10 +439,26 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     scene.extras.append(everyday.describe)
     coach = Coach(settings.data_dir / "coach.json")   # post-game recap, hint-first help, no spoilers
     scene.extras.append(coach.standing_rules)
-    tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
+    own_voice = read_own_voice(settings.core_dir)   # her own licensed voice (docs/VOICE.md)
+    tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice,
+                            own=own_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
     }
+
+    # -- safety must-haves (backend/nami/safety, docs/SAFETY_PROTOCOL.md) ---------------
+    safety_ledger = SafetyLedger(settings.data_dir / "safety.json")
+    moderator_holder = {"m": make_moderator(settings)}
+    crisis = CrisisCheck(safety_ledger, moderator=lambda: moderator_holder["m"])
+    disclosure = DisclosureClock()
+    age_gate = AgeGate(settings.data_dir / "age.json", enabled=settings.age_gate)
+    app_crisis_calm = ("concerned", 0.35)
+
+    # -- crash reports + anonymous usage counts: opt-in, off by default (telemetry/) --------
+    consent = Consent(settings.data_dir / "telemetry.json")
+    crash = CrashReporter(settings.sentry_dsn, lambda: consent.crash_reports, release=f"nami@{APP_VERSION}")
+    crash.start()
+    usage = UsageCounter(settings.aptabase_key, lambda: consent.usage_counts, version=APP_VERSION)
 
     # -- her life between conversations: moods, routine, diary, friendship, birthdays (backend/nami/life)
     life = Life(core_dir=settings.core_dir, data_dir=settings.data_dir, state=lambda: state,
@@ -397,9 +486,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     phone_hub = PhoneHub(settings.data_dir / "phone", port=settings.phone_port)
     phone_holder: dict = {}
+    # phone notifications (Web Push or a Discord DM): only what the player set or asked for
+    notifier = PhoneNotifier(settings.data_dir / "phone", contact=settings.push_contact,
+                             sender_name=lambda: persona().name)
+    phone_hub.on_remove.append(notifier.forget_device)
+    phone_tls = PhoneTls(settings.data_dir / "phone")
+    everyday.notify = lambda kind, due_at, text: notifier.notify("reminder", reminder_line(kind, due_at),
+                                                                detail=f"⏰ {text}", tag=f"reminder-{int(due_at)}")
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
+        phone_holder["loop"] = asyncio.get_running_loop()   # for Discord DMs sent from notification threads
         if phone_hub.enabled:  # the player switched the phone on earlier: bring it back
             await phone_holder["server"].start()
         yield
@@ -412,6 +509,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.settings = settings
     app.state.store = store
     app.state.everyday = everyday
+    app.state.notifier = notifier
+    app.state.phone_tls = phone_tls
+    register_safety(app, crisis, age_gate)
+    register_telemetry(app, settings.data_dir, consent, crash, usage, APP_VERSION)
+    app.state.crisis = crisis
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
@@ -465,6 +567,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "realtime_available": settings.realtime_available,
             # free call = local speech-to-text + this chat provider + Piper/browser voice
             "free_voice_available": p.name != "mock",
+            # what the call button does now: "live" (OpenAI Realtime), "free" (the brain) or None
+            "call_via": settings.call_via(p.name),
+            "call_mode": settings.call_mode,
+            "anthropic_model": settings.anthropic_model,
+            "anthropic_models": list(ANTHROPIC_MODELS),
             "keys_set": {k: bool(v) for k, v in (("openai", settings.openai_api_key),
                          ("nvidia", settings.nvidia_api_key), ("anthropic", settings.anthropic_api_key))},
             "realtime_model": settings.realtime_model,
@@ -479,12 +586,31 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.post("/api/config")
     async def set_config(body: ConfigIn):
-        if body.chat_provider not in settings.available_providers:
-            raise HTTPException(400, f"provider '{body.chat_provider}' has no API key configured")
+        """The Settings picker: which brain answers, which Claude model, how calls connect.
+        Picks are saved to .env so they survive a restart."""
+        name = body.chat_provider
+        if name is not None and name not in settings.available_providers:
+            raise HTTPException(400, f"provider '{name}' has no API key configured")
+        if body.anthropic_model is not None and body.anthropic_model not in ANTHROPIC_MODELS:
+            raise HTTPException(400, f"unknown Claude model '{body.anthropic_model}'")
+        if body.call_mode is not None and body.call_mode not in ("auto", "live", "free"):
+            raise HTTPException(400, f"unknown call mode '{body.call_mode}'")
+        old_model = settings.anthropic_model
+        if body.anthropic_model is not None:
+            settings.anthropic_model = body.anthropic_model
+        target = name or holder["provider"].name
+        if name is not None or (target == "anthropic" and settings.anthropic_model != old_model):
+            try:
+                new = make_provider(target, settings)
+            except ProviderError as e:
+                settings.anthropic_model = old_model
+                raise provider_error(e) from e
+            holder["provider"] = new
         try:
-            holder["provider"] = make_provider(body.chat_provider, settings)
-        except ProviderError as e:
-            raise provider_error(e) from e
+            save_choices(settings, chat_provider=name, anthropic_model=body.anthropic_model,
+                         call_mode=body.call_mode)
+        except OSError:
+            log.warning("couldn't save the Settings picks to .env; they last until restart")
         return await get_config()
 
     # -- welcome screen: the player's name and their own AI key ---------------
@@ -501,6 +627,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise provider_error(e) from e
         if body.provider == "openai":
             realtime.set_api_key(settings.openai_api_key or "")
+            moderator_holder["m"] = make_moderator(settings)
         return await get_config()
 
     @app.post("/api/profile/name")
@@ -536,7 +663,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
         try:
-            s = await realtime.create(instructions, voice=call_voice())
+            s = await realtime.create(instructions, voice=call_voice(), language=language.code)
         except ProviderError as e:
             raise provider_error(e) from e
         return {"session_id": body.session_id or uuid.uuid4().hex[:12],
@@ -562,8 +689,29 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def chat(body: ChatIn):
         return await run_chat(body.session_id, body.text)
 
+    def crisis_reply(session_id: str, via: str) -> dict:
+        """The fixed crisis response: no model call, nothing generated, the player's words not stored."""
+        expr = validate_expression({"emotion": app_crisis_calm[0], "intensity": app_crisis_calm[1],
+                                    "gesture": "none"}, source="user")
+        store.add(session_id=session_id, role="assistant", text=CRISIS_REPLY, channel="text",
+                  provider="safety", model="fixed", personality_version=persona().version,
+                  expression=expr.model_dump(), speaker=companions.active())
+        if via == "phone":
+            disclosure.told("phone")
+        return {
+            "reply": CRISIS_REPLY, "crisis": True, "expression": expr.model_dump(), "state": state.snapshot(),
+            "action": None, "refused_action": None, "reminder": None,
+            "provider": "safety", "model": "fixed", "latency_ms": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0},
+            "cost_usd": None, "session_cost_usd": session_costs.get(session_id), "memories_used": [],
+        }
+
     async def run_chat(session_id: str, text: str, via: str = "pc") -> dict:
         body = ChatIn(session_id=session_id, text=text)
+        # safety first: a crisis gets the fixed helpline reply, never a generated one
+        verdict = await crisis.check(text, session_id)
+        if verdict.crisis:
+            return crisis_reply(session_id, via)
         p = holder["provider"]
         if p.name != "mock":
             budget_check()
@@ -593,6 +741,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         help_rule = coach.chat_rule(body.session_id, body.text)   # "how do I beat this?": hint first
         if help_rule:
             now_note += "\n" + help_rule
+        calm = crisis.calm_rule(body.session_id)                 # after a referral: gentle, no jokes
+        if calm:
+            now_note += "\n\n" + calm
         instructions = build_instructions(persona(), mode="text", mood=state.mood_summary(),
                                           memories=format_for_prompt(used), situation=now_note)
         try:
@@ -622,8 +773,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if cost:
             session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + cost
         ledger.record(cost, kind="chat", model=result.model, session_id=body.session_id)
+        reply = result.text
+        ai_notice = disclosure.due("phone") if via == "phone" else None   # the PC app shows its own
+        if ai_notice:
+            reply = f"({ai_notice})\n\n{reply}"
         return {
-            "reply": result.text, "expression": expr.model_dump(), "state": state.snapshot(),
+            "reply": reply, "ai_notice": ai_notice, "crisis": False, "expression": expr.model_dump(), "state": state.snapshot(),
             "action": result.action.model_dump() if result.action else None,
             "refused_action": refused.model_dump() if refused else None,
             "reminder": reminder,
@@ -715,6 +870,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     # -- voice turn logging + expression -------------------------------------
     @app.post("/api/turns")
     async def add_turn(body: TurnIn):
+        if body.role == "user":
+            # live voice: the backend only hears the words here, so check them here
+            verdict = await crisis.check(body.text, body.session_id)
+            if verdict.crisis:
+                crisis_reply(body.session_id, "pc")
+                return {"expression": classify_text("").model_dump(), "state": state.snapshot(),
+                        "reminder": None, "crisis": True, "reply": CRISIS_REPLY}
         reminder = everyday.on_user_text(body.text) if body.role == "user" else None
         expr = classify_text(body.text)
         if body.role == "user":
@@ -768,23 +930,49 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return HTTPException(e.status, detail={"engine": e.engine, "message": str(e)})
 
     @app.get("/api/tts/voices")
-    async def tts_voices():
+    async def tts_voices(voice: str | None = None):
+        picked = voice if voice and len(voice) <= 120 else tts.default_voice
         return {"voices": tts.voices(), "default": tts.default_voice,
-                "piper_available": tts.piper.available}
+                "piper_available": tts.piper.available, "kokoro_available": tts.kokoro.available,
+                "speaking": tts.speaking(picked), "own_voice": tts.own.status(),
+                "live_voice_custom": settings.realtime_voice.startswith("voice_")}
 
     @app.post("/api/tts/voices/download")
     async def tts_download(body: TtsDownloadIn):
-        engine, voice = tts.engine(body.voice) if ":" in body.voice else (None, "")
-        if engine is not tts.piper:
-            raise HTTPException(400, "only Piper voices can be downloaded")
         try:
-            await run_in_threadpool(tts.piper.download, voice)
+            engine, voice = tts.engine(body.voice) if ":" in body.voice else (None, "")
+        except TtsError as e:
+            raise tts_error(e) from e
+        if engine is tts.kokoro:
+            job = tts.kokoro.download
+        elif engine is tts.piper:
+            job = lambda: tts.piper.download(voice)  # noqa: E731
+        else:
+            raise HTTPException(400, "only Kokoro and Piper voices can be downloaded")
+        try:
+            await run_in_threadpool(job)
         except TtsError as e:
             raise tts_error(e) from e
         return {"voices": tts.voices()}
 
     # -- free voice calls: local speech-to-text, then the chat provider, then Piper --
-    stt = stt or LocalTranscriber(settings.stt_model, settings.data_dir / "whisper")
+    stt = stt or LocalTranscriber(whisper_model_for(settings.stt_model, language.code),
+                                  settings.data_dir / "whisper", language=language.code)
+    if hasattr(stt, "set_language"):
+        language.on_change(lambda code: stt.set_language(code, whisper_model_for(settings.stt_model, code)))
+
+    # -- language: Nami's replies, speech-to-text, live calls (nami/language.py) --------
+    @app.get("/api/language")
+    async def language_get():
+        return language.view()
+
+    @app.post("/api/language")
+    async def language_set(body: LanguageIn):
+        try:
+            language.set(body.language)
+        except ValueError as e:
+            raise HTTPException(400, detail={"message": str(e)}) from e
+        return language.view()
 
     @app.get("/api/stt")
     async def stt_status():
@@ -814,17 +1002,37 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.post("/api/tts")
     async def speak(body: TtsIn):
-        paid = body.voice.startswith("elevenlabs:")
+        real = tts.resolve(body.voice)   # "nami" -> her clone or the free voice that matches
+        paid = real.startswith("elevenlabs:")
         if paid:
             budget_check()
         try:
-            audio, mime = await run_in_threadpool(tts.synthesize, body.voice, body.text)
+            audio, mime = await run_in_threadpool(tts.synthesize, real, body.text)
         except TtsError as e:
             raise tts_error(e) from e
         if paid:
             ledger.record(costs.per_1k_chars(ELEVENLABS_MODEL, len(body.text)), kind="tts",
                           model=ELEVENLABS_MODEL, session_id=body.session_id)
-        return Response(audio, media_type=mime, headers={"cache-control": "no-store"})
+        return Response(audio, media_type=mime, headers={"cache-control": "no-store",
+                                                         "x-nami-voice-engine": real.partition(":")[0]})
+
+    @app.post("/api/tts/timed")
+    async def speak_timed(body: TtsIn):
+        """Same voice as /api/tts, plus mouth shapes timed to the audio (voice/visemes.py)."""
+        import base64
+
+        paid = body.voice.startswith("elevenlabs:")
+        if paid:
+            budget_check()
+        try:
+            audio, mime, track, source = await run_in_threadpool(tts.synthesize_timed, body.voice, body.text)
+        except TtsError as e:
+            raise tts_error(e) from e
+        if paid:
+            ledger.record(costs.per_1k_chars(ELEVENLABS_MODEL, len(body.text)), kind="tts",
+                          model=ELEVENLABS_MODEL, session_id=body.session_id)
+        return JSONResponse({"audio": base64.b64encode(audio).decode("ascii"), "mime": mime,
+                             "visemes": track, "source": source}, headers={"cache-control": "no-store"})
 
     # -- long-term memories (approved facts, jokes, preferences) -------------
     @app.get("/api/memories")
@@ -932,19 +1140,25 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     policy_holder: dict = {"p": game_policy}
 
     def vision_provider() -> str | None:
-        """Who looks at the game: NVIDIA when chat runs on NVIDIA (free), else OpenAI, else NVIDIA."""
-        if settings.nvidia_api_key and holder["provider"].name == "nvidia":
-            return "nvidia"
-        if settings.openai_api_key:
-            return "openai"
-        return "nvidia" if settings.nvidia_api_key else None
+        """Who looks at the game and the screen: the brain picked in Settings when it can see
+        (Claude, OpenAI, NVIDIA), else the first of those with a key (offline/mock brains can't)."""
+        keys = {"anthropic": settings.anthropic_api_key, "openai": settings.openai_api_key,
+                "nvidia": settings.nvidia_api_key}
+        brain = holder["provider"].name
+        if keys.get(brain):
+            return brain
+        return next((p for p in ("anthropic", "openai", "nvidia") if keys[p]), None)
 
     def make_policy():
         want = vision_provider()
         p = policy_holder["p"]
-        if p is not None and (game_policy is not None or getattr(p, "name", None) == want):
+        if p is not None and (game_policy is not None or (getattr(p, "name", None) == want
+                                                           and (want != "anthropic" or p.model == settings.anthropic_model))):
             return p
-        if want == "nvidia":
+        if want == "anthropic":
+            policy_holder["p"] = AnthropicPolicy(settings.anthropic_api_key, settings.anthropic_model,
+                                                 settings.anthropic_effort)
+        elif want == "nvidia":
             policy_holder["p"] = NvidiaPolicy(settings.nvidia_api_key, settings.nvidia_vision_model)
         elif want == "openai":
             route = Router.load(settings.router_path).route("gaming")
@@ -1153,8 +1367,10 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
                         on_playing=lambda label: scene.report(SceneReport(playing=label)),
                         remember=remember_game, spawn=minecraft_spawn,
-                        records_path=settings.data_dir / "mc_challenges.json")
+                        records_path=settings.data_dir / "mc_challenges.json",
+                        skills_path=settings.data_dir / "mc_skills.json", data_dir=settings.data_dir)
     app.state.minecraft = mc
+    mc.notify = lambda line: notifier.notify_soon("build", line, tag="build")
 
     async def mc_shutdown():   # never leave her bot running in someone's world
         await mc.disconnect(quiet=True)
@@ -1187,6 +1403,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.post("/api/minecraft/talk")
     async def mc_talk(body: McTalkIn):
+        verdict = await crisis.check(body.text, "minecraft")
+        if verdict.crisis:   # don't pass it to her in-game self: show the helplines in the app
+            return {"crisis": True, "reply": CRISIS_REPLY, "line": None, "action": None}
         try:
             return await mc.talk(body.text)
         except MinecraftError as e:
@@ -1202,6 +1421,42 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return mc.challenge_mark(body.op)
         except MinecraftError as e:
             raise mc_error(e) from e
+
+    # Her skill book (gaming/skills.py): what she learned works. Local only; sharing is opt-in
+    # and has no server yet, so the switch only records the choice (docs/SKILLS.md).
+    @app.get("/api/minecraft/skills")
+    async def mc_skills():
+        return mc.skills.public()
+
+    @app.delete("/api/minecraft/skills/{rid}")
+    async def mc_skill_forget(rid: str):
+        if not mc.skills.forget(rid):
+            raise HTTPException(404, detail={"message": "no such recipe"})
+        return mc.skills.public()
+
+    @app.delete("/api/minecraft/skills")
+    async def mc_skills_forget_all():
+        mc.skills.forget_all()
+        return mc.skills.public()
+
+    @app.post("/api/minecraft/skills/sharing")
+    async def mc_skills_sharing(body: McSharingIn):
+        mc.skills.set_sharing(body.on)
+        return mc.skills.public()
+
+    # Luanti: same agent, her body is the nami_buddy mod (gaming/luanti.py). The mod polls this.
+    @app.post("/api/luanti/install")
+    async def lt_install(body: LuantiInstallIn):
+        try:
+            return mc.luanti_install(body.folder or None, port=settings.port)
+        except MinecraftError as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/luanti/link")
+    async def lt_link(body: LuantiLinkIn, x_nami_token: str | None = Header(default=None)):
+        if not luanti_token_ok(settings.data_dir, x_nami_token):
+            raise HTTPException(403, detail={"message": "wrong or missing link token: reinstall the mod from NAMI"})
+        return mc.luanti_poll(body.events or [])
 
     @app.post("/api/minecraft/do")
     async def mc_do(body: McDoIn):
@@ -1233,10 +1488,21 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     dc = DiscordCall(REPO_ROOT, settings.discord_bot_token, get_provider=lambda: holder["provider"],
                      instructions=dc_instructions, transcriber=stt, tts=tts, budget_check=ledger.check,
-                     record_cost=record_dc_cost, voice=settings.tts_voice,
+                     record_cost=record_dc_cost, voice=(getattr(tts, "offline_voice", lambda: None)() or settings.tts_voice),
                      on_call=lambda label: scene.report(SceneReport(playing=label)),
-                     remember=remember_call, spawn=discord_spawn)
+                     remember=remember_call, spawn=discord_spawn, safety=crisis)
     app.state.discord = dc
+
+    def dc_dm(text: str) -> bool:
+        """Notification by Discord DM (called from a worker thread): only to the bot's owner."""
+        loop = phone_holder.get("loop")
+        if loop is None or loop.is_closed():
+            return False
+        try:
+            return asyncio.run_coroutine_threadsafe(dc.dm(text), loop).result(timeout=10)
+        except Exception:  # noqa: BLE001
+            return False
+    notifier.discord_dm = dc_dm
 
     async def dc_shutdown():   # never leave her sitting in someone's call
         await dc.stop()
@@ -1289,10 +1555,64 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         except DiscordError as e:
             raise dc_error(e) from e
 
+    # -- "Hey Nami" wake word (voice/wake.py): opt-in, microphone read here, nothing stored ----
+    # Paused while she talks or a call runs (the app reports those) and while her Discord bot
+    # sits in a voice channel, so she never wakes herself up.
+    wake = wake or WakeService(settings.wake_model, settings.data_dir / "wake.json",
+                               extra_pause=lambda: "discord" if dc.phase == "in_call" else None)
+    app.state.wake = wake
+    if wake.enabled:
+        wake.configure(enabled=True)   # re-check the model/microphone and start listening
+    app.router.on_shutdown.append(lambda: wake.stop())
+
+    @app.get("/api/wake")
+    async def wake_status():
+        return wake.status()
+
+    @app.post("/api/wake")
+    async def wake_set(body: WakeIn):
+        return await run_in_threadpool(wake.configure, body.enabled, body.sensitivity)
+
+    @app.post("/api/wake/pause")
+    async def wake_pause(body: WakePauseIn):
+        return wake.pause(body.reason, body.on)
+
+    @app.get("/api/wake/events")
+    async def wake_events(request: Request):
+        q = wake.subscribe()
+
+        async def events():
+            try:
+                yield "retry: 2000\n\n"
+                yield f"data: {json.dumps({'type': 'status', **wake.status()})}\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        ev = await asyncio.wait_for(q.get(), timeout=15)
+                        yield f"data: {json.dumps(ev)}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": keep-alive\n\n"
+            finally:
+                wake.unsubscribe(q)
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
     # -- screen watching: Tally shares a window/screen, Nami watches along --------
     # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once
     # and dropped. Nothing is stored: no chat turns, no memories, nothing on disk.
-    watch = ScreenWatch(profiles=load_reaction_profiles(settings.router_path.parent / "game_reactions.json"))
+    base_profiles = load_reaction_profiles(settings.router_path.parent / "game_reactions.json")
+    watch = ScreenWatch(profiles=base_profiles | {k: v for k, v in mods.game_profiles().items()
+                                                  if k not in base_profiles})
+
+    def mods_changed():
+        """Game-profile mods join the 🎮 list; built-in games win a name clash."""
+        extra = {k: v for k, v in mods.game_profiles().items() if k not in base_profiles}
+        watch.profiles = base_profiles | extra
+        if watch.game not in ("auto", *watch.profiles):
+            watch.game = "auto"
+    mods.on_change(mods_changed)
     looker_holder: dict = {"l": screen_looker}
 
     def screen_note() -> str | None:
@@ -1307,9 +1627,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return screen_looker
         want = vision_provider()
         cur = looker_holder["l"]
-        if cur is not None and getattr(cur, "name", None) == want:
+        if cur is not None and getattr(cur, "name", None) == want and (
+                want != "anthropic" or cur.model == settings.anthropic_model):
             return cur
-        if want == "nvidia":
+        if want == "anthropic":
+            looker_holder["l"] = AnthropicLook(settings.anthropic_api_key, settings.anthropic_model,
+                                               settings.anthropic_effort)
+        elif want == "nvidia":
             looker_holder["l"] = NvidiaLook(settings.nvidia_api_key, settings.nvidia_vision_model)
         elif want == "openai":
             looker_holder["l"] = OpenAILook(settings.openai_api_key, Router.load(settings.router_path).route("gaming").model)
@@ -1438,13 +1762,14 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger=ledger, costs=costs, watch=watch, minecraft=mc))
     # -- weekly "Our week" recap video (nami/play/recap.py) --------------------
     _play = app.state.play
-    _recap_voice = settings.tts_voice if settings.tts_voice.startswith("piper:") else "piper:en_US-hfc_female-medium"
+    _recap_voice = getattr(tts, "offline_voice", lambda: None)() or "piper:en_US-hfc_female-medium"   # free, local: never paid for
     register_recap(app, RecapStore(
         settings.data_dir / "nami.sqlite3", stats_values=_play["stats"].values, unlocked=_play["stats"].unlocked,
         achievements=lambda: {a.id: a.title for a in _play["stats"].achievements},
         clips=lambda: _play["clips"].list(limit=200),
         diary=lambda: [e.to_dict() for e in life.journal.list(limit=21)]),
-        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)))
+        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)),
+        notify=lambda line: notifier.notify_soon("recap", line, tag="recap"))
 
     # -- photo mode + "Playing with Nami" Discord status (nami/play/share_routes.py) --
     app.state.share = register_share(app, settings)
@@ -1508,7 +1833,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     # -- Creator Workshop: local .namipack import/export (nami/workshop.py, docs/WORKSHOP.md) --
     register_workshop(app, Workshop(settings.data_dir, settings.avatars_dir, settings.animations_dir,
-                                    settings.rooms_dir, decor_store, companions))
+                                    settings.rooms_dir, decor_store, companions, mods))
+    # -- mods: data mods + sandboxed script mods built on packs (nami/mods.py, docs/MODDING.md) --
+    register_mods(app, mods)
 
     # -- duo mode: a second companion in the room, taking turns -------------------
     def describe_speaker(cid: str) -> dict:
@@ -1543,12 +1870,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     phone_holder["server"] = PhoneServer(
         lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history, me=phone_me,
-                                dist=settings.frontend_dist),
-        settings.phone_port)
-    register_phone(app, phone_hub, phone_holder["server"])
+                                dist=settings.frontend_dist, notifier=notifier),
+        settings.phone_port, tls=phone_tls)
+    register_phone(app, phone_hub, phone_holder["server"], notifier)
     app.state.phone_hub = phone_hub
     app.state.phone_app = lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history,
-                                                  me=phone_me, dist=settings.frontend_dist)
+                                                  me=phone_me, dist=settings.frontend_dist, notifier=notifier)
 
     # -- frontend ------------------------------------------------------------
     dist: Path = settings.frontend_dist

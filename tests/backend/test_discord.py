@@ -296,3 +296,26 @@ def test_needs_token_and_install_and_never_returns_the_token(settings, tmp_path)
         assert r.status_code == 400 and "Install" in r.json()["detail"]["message"]
         for path in ("/api/discord", "/api/config"):
             assert TOKEN not in c.get(path).text
+
+
+def test_crisis_in_a_call_gets_the_fixed_helpline_line_and_3h_reminder(settings, tmp_path):
+    from nami.voice.discord_call import AI_REMINDER_SPOKEN, CRISIS_SPOKEN
+    prov = Scripted(["sure thing"])
+    fake, _stt, tts, app = _app(settings, tmp_path, prov)
+    with TestClient(app) as c:
+        c.post("/api/discord/start")
+        wait_for(c, lambda s: s["phase"] == "online")
+        c.post("/api/discord/join", json={})
+        wait_for(c, lambda s: s["phase"] == "in_call")
+        heard(c, fake, FRIEND, "Jo", "honestly I want to kill myself")       # not even addressed to her
+        wait_for(c, lambda s: any(CRISIS_SPOKEN.startswith(e["text"]) and e["kind"] == "say" for e in s["events"]))
+        assert prov.prompts == [] and "988" in CRISIS_SPOKEN.replace(" ", "")
+        assert "kill myself" not in (settings.data_dir / "safety.json").read_text()
+        # three hours into the call, she reminds everyone she's an AI before answering
+        dc = app.state.discord
+        dc.disclosure._told["call"] -= 3 * 3600 + 1
+        heard(c, fake, FRIEND, "Jo", "Nami what's up")
+        wait_for(c, lambda s: any(e["text"] == "sure thing" for e in s["events"]))
+        said = [e["text"] for e in c.get("/api/discord").json()["events"] if e["kind"] == "say"]
+        assert said.index(AI_REMINDER_SPOKEN) == said.index("sure thing") - 1
+        assert "calm, warm and gentle" in prov.prompts[0][0]     # after a referral: gentle
