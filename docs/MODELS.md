@@ -39,7 +39,8 @@ Checked on build.nvidia.com: the API is OpenAI-compatible at
 
 Turn it on with `NVIDIA_API_KEY=nvapi-...` and `NAMI_CHAT_PROVIDER=nvidia` in `.env`, or pick
 "nvidia" in Settings. Nami's personality (nami_core) and approved memories go into the prompt
-exactly as for OpenAI and Claude. Voice calls still use OpenAI Realtime.
+exactly as for OpenAI and Claude. Voice calls go speech-to-text -> NVIDIA -> reply voice unless
+"OpenAI live voice" is picked in Settings.
 
 Limits: the free trial runs on credits (requests stop with "out of NVIDIA credits" when they run
 out) and about 40 requests a minute. NVIDIA doesn't publish per-token prices for the trial, so
@@ -62,3 +63,22 @@ Piper voices offered (young female English; licences from each voice's MODEL_CAR
 - `en_GB-jenny_dioco-medium`: see github.com/dioco-group/jenny-tts-dataset
 
 Pick one in Settings → "Nami's voice". Lip sync follows the real audio (WebAudio analyser).
+
+## Claude (Anthropic) as Nami's brain (2026-12-14)
+
+Pick "Claude (Anthropic)" in Settings, or `NAMI_CHAT_PROVIDER=anthropic` with `ANTHROPIC_API_KEY`.
+Claude then runs everything the other brains do: chat, game talk, Minecraft, Discord calls, the
+coach, duo mode, screen watching and playing emulator games (it reads the picture).
+
+| Model | In / out per 1M tokens | Use |
+|---|---|---|
+| `claude-opus-5-5` | $4 / $20 (cache reads $0.20) | **Default.** Smartest |
+| `claude-sonnet-5-5` | $2 / $10 (cache reads $0.10) | Balanced |
+| `claude-haiku-5-5` | $0.10 / $0.50 (prompts up to 100K tokens) | Cheapest and fastest |
+
+Requests use structured outputs (`output_config.format`) for Nami's JSON, `effort: low`
+(`NAMI_ANTHROPIC_EFFORT`), no `thinking` field (Opus 5.5 rejects disabled thinking), no forced
+tool choice, and server-side refusal fallbacks (`fallbacks: "default"`). Anthropic has no
+speech-to-speech API, so a call with Claude goes: your speech -> text on this PC (faster-whisper)
+-> Claude -> your reply voice (Piper / ElevenLabs / browser). OpenAI live voice stays available as
+a choice in Settings -> Voice call when there's an OpenAI key.

@@ -246,6 +246,141 @@ Sprint 4.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
 
+## 2026-12-14: wake word, timed lip sync
+- livekit-wakeword 2.1.4 on PyPI (Apache-2.0, Python >= 3.11; core deps numpy + onnxruntime;
+  `[listener]` adds PyAudio, `[train]` adds torch etc.). Read the installed package:
+  `WakeWordModel(models=[path])`, `.predict(int16_or_float_mono) -> {name: score}` (80 ms = 1280
+  samples at 16 kHz per step, any length accepted), `.reset()`. Models need a `chunk` input
+  (v2 streaming); v1/openWakeWord models are refused. NOTICE: source and model weights Apache-2.0;
+  models trained partly on synthetic speech. Training needs LiveKit Cloud (LiveKit Inference TTS)
+  and a CUDA GPU or Apple silicon; terms of that speech for commercial models not yet checked.
+- sounddevice (MIT) for the microphone instead of PyAudio: Windows/macOS wheels bundle PortAudio,
+  so no compiler; imported lazily because Linux CI has no PortAudio.
+- piper-tts 1.9.1 (installed): `PiperVoice.load(..., include_alignments=True)` patches the model in
+  memory (needs `onnx`, the `[alignment]` extra) and `synthesize(text, include_alignments=True)`
+  yields one AudioChunk per sentence with `phonemes` and `phoneme_alignments`
+  (phoneme, num_samples). Checked on the en_US-amy-low voice: alignments came back and add up to
+  the audio length exactly (4.784 s for a 3-sentence line).
+- ElevenLabs `POST /v1/text-to-speech/{voice_id}/with-timestamps` (docs read 2026-12-14): JSON
+  `audio_base64` + `alignment` / `normalized_alignment` with `characters`,
+  `character_start_times_seconds`, `character_end_times_seconds`. Same price as plain TTS.
+  Not called live (no key in the cloud); tested with a fake transport.
+
+## Claude everywhere (2026-12-14)
+- claude-api skill reference (model table cached 2026-11-03): ids `claude-opus-5-5` ($4/$20, cache
+  read $0.20), `claude-sonnet-5-5` ($2/$10, cache read $0.10), `claude-haiku-5-5` ($0.10/$0.50 up to
+  100K-token prompts). Opus 5.5: `thinking` disabled/budget_tokens -> 400, effort default medium,
+  forced tool_choice any/tool -> 400, no prefill; `fallbacks: "default"` with beta
+  `server-side-fallback-2026-07-01`.
+- Images: `{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":...}}` in the
+  user content (Python README). `usage.input_tokens` excludes `cache_read_input_tokens`, so NAMI
+  adds them back before the spend ledger subtracts cached tokens.
+- Installed SDK: anthropic 2.20.0 (backend/uv.lock). No live call made from the cloud container.
+
+## Skill book (2026-12-14)
+- Voyager: An Open-Ended Embodied Agent with Large Language Models, Wang et al., arXiv 2305.16291
+  (NeurIPS 2023), checked at arxiv.org/abs/2305.16291: an ever-growing skill library of verified
+  skills, retrieved for new tasks, is what drives its improvement, with no model retraining. NAMI
+  keeps the library idea but stores closed-set commands instead of executable code (ADR-042).
+- No new dependencies. The sharing server is design only; nothing was checked against live
+  Cloudflare D1 because nothing was built for it.
+
+## 2026-12-14: Luanti (free Minecraft-like game) for Nami
+- luanti.org downloads: latest Windows build 5.15.1 (sourceforge mirror lists luanti-5.15.1-win64.zip).
+  docs.luanti.org/for-players/migrate-portable-data: since Dec 2025 Windows ships as an installer
+  (`luanti-5.XX.X.exe`), user data no longer in the program folder; config is still `minetest.conf`,
+  folders mods/, worlds/, games/. Exact Windows user-data path isn't documented: the game's
+  About > "Open User Data Directory" shows it. NAMI guesses %APPDATA%\Luanti etc. and asks otherwise.
+- docs.luanti.org/for-players/installing-mods: new mods are off per world; enable via world
+  Configure/Select Mods (`load_mod_<name>` in world.mt).
+- docs.luanti.org/for-creators/api/http-api: `core.request_http_api()` (call from init.lua, keep it
+  local), `fetch(req, callback)`, req fields url/method/data/extra_headers/timeout; result
+  completed/succeeded/timeout/code/data. Mod must be in `secure.http_mods` (or trusted_mods);
+  engine needs cURL (Windows builds have it).
+- Options compared for "an AI player in Luanti": (a) a client-protocol bot: no maintained library
+  like Mineflayer exists, the protocol changes between versions; (b) Miney (pypi, Python) talks to
+  a mod through files and only scripts the world, it adds no character; (c) **a server-side mod
+  with an entity body, linked to NAMI over the HTTP API** (what NPC mods do). Picked (c): works in
+  singleplayer, same on Windows, no extra install, nothing to sign in.
+- Licences: Luanti engine LGPL-2.1, artwork mostly CC BY-SA 3.0 (docs.luanti.org/about/luanti).
+  VoxeLibre code GPLv3+, media CC BY-SA 3.0/4.0/CC0 (libregamewiki). Our mod ships no art: it uses
+  the running game's own `character.b3d`/`character.png` (player_api / mcl_player) at runtime.
+  No Minecraft assets anywhere.
+- Tested here against Ubuntu's minetest-server 5.6.1 + Minetest Game (the oldest version the mod
+  supports); not yet on Luanti 5.15 or on Windows, and not with VoxeLibre/Mineclonia or a mobs mod
+  (a test-only monster entity stood in for one).
+
+## 2026-12-14: Nami's own voice and phone notifications
+- developers.openai.com/api/docs/guides/custom-voices: recording-based custom voices are for
+  eligible customers (contact sales). Consent recording (fixed phrase) to POST
+  /v1/audio/voice_consents → consent id; sample (≤60 s, ≥5 s speech, ≤10 MiB; mpeg/wav/ogg/aac/
+  flac/webm/mp4) to POST /v1/audio/voices → `id`. Realtime: `session.audio.output.voice = {"id": ...}`
+  with gpt-realtime-2.1-mini, set before the first audio response. Not compatible with Zero Data
+  Retention; 20 voices per organisation. Prompt-made voices only work in GPT-Live.
+- kokoro-onnx 0.6.1 (MIT, PyPI) depends on phonemizer (GPL-3.0) and espeakng-loader 0.2.4 (MIT
+  wrapper that ships libespeak-ng, GPL-3.0; checked the installed wheel). Model files from
+  github.com/thewh1teagle/kokoro-onnx release model-files-v1.0: kokoro-v1.0.int8.onnx (92,361,271
+  bytes, sha256 6e742170…) and voices-v1.0.bin (28,214,398 bytes, sha256 bca610b8…). API:
+  `Kokoro(model, voices).create(text, voice, speed, lang) -> (float32 samples, 24000)`. Measured in
+  the container: load 0.5 s; 3.6 s of audio in 0.9 s on 4 cores.
+- misaki 0.9.4 (Apache-2.0) also pulls phonemizer-fork + espeakng-loader for its English extra.
+- pywebpush 2.5.0 (MPL-2.0; deps py-vapid 1.9.6 MPL-2.0, http-ece, cryptography, requests,
+  aiohttp): `webpush(subscription_info, data, vapid_private_key, vapid_claims={"sub"}, ttl, timeout,
+  headers)`; raises WebPushException with `.response`; 404/410 mean the subscription is gone.
+  Encryption checked in tests/backend/test_phone_push.py by decrypting with http_ece.
+- tailscale.com/kb/1153/enabling-https: enable MagicDNS + HTTPS in the admin console (publishes
+  machine names in the CT log); Let's Encrypt certs last 90 days; files from `tailscale cert` are
+  not renewed by tailscaled. github.com/tailscale/tailscale cmd/tailscale/cli/cert.go:
+  `tailscale cert [--cert-file f] [--key-file f] <domain>`; valid domains are `CertDomains` in
+  `tailscale status --json`.
+- Apple web push (iOS/iPadOS 16.4+): only for web apps added to the Home Screen; permission must be
+  requested from a user gesture; every push must show a notification.
+- Headless Chromium in the container registers the service worker but has no push service
+  ("push service not available"), so delivery to a real phone is untested.
+
+## 2026-12-14: safety must-haves and crash reporting
+- OpenAI moderation: installed openai 3.68.0 SDK types. `AsyncModerations.create(input, model)`;
+  `ModerationModel` = omni-moderation-latest | omni-moderation-2024-09-26 | text-moderation-*;
+  `results[0].categories` / `category_scores` have self_harm, self_harm_intent,
+  self_harm_instructions (plus harassment, hate, illicit, sexual, violence...). Free per OpenAI's
+  moderation guide (developers.openai.com/api/docs/guides/moderation). Thresholds (intent or
+  instructions >= 0.5, self_harm >= 0.7, or any self-harm category flagged) are our choice,
+  untuned on real data.
+- Helplines (search 2026-12-14): US 988 Suicide & Crisis Lifeline (call or text 988); Samaritans
+  116 123 free 24/7 UK and Ireland; findahelpline.com for other countries; Childline 0800 1111
+  (UK, under 19) on the under-18 screen.
+- sentry-sdk 3.1.0 (PyPI, MIT, 2026-12-10). 3.x replaced send_default_pii /
+  include_local_variables with `data_collection` (user_info, cookies, http_headers, http_bodies,
+  url_query_params, stack_frame_variables, frame_context_lines, ...), checked in the installed
+  package (sentry_sdk/_types.py DataCollectionUserOptions). We also pass
+  auto_enabling_integrations=False, max_breadcrumbs=0, before_send/before_breadcrumb.
+- Aptabase: HTTP API copied from aptabase-js packages/shared.ts (main, 2026-12-14): POST
+  https://{us|eu}.aptabase.com/api/v0/event, header App-Key (format A-US-xxxx / A-EU-xxxx), JSON
+  {timestamp, sessionId, eventName, systemProps{locale,isDebug,appVersion,sdkVersion}, props}.
+  The Aptabase server is AGPL-3.0 (github.com/aptabase/aptabase LICENSE); we only call its hosted
+  API and bundle none of its code. Free tier 20,000 events/month, Sentry Developer 5,000
+  errors/month (plan doc, not rechecked). Sentry/Aptabase hosts are not reachable from the cloud
+  container: tested only with a fake transport / httpx MockTransport.
+
+## 2026-12-14: languages (idea 9)
+- Piper voices (huggingface.co/rhasspy/piper-voices tree, read 2026-12-14): es_ES has carlfm,
+  davefx, mls_10246, mls_9972, sharvard; es_ES-sharvard-medium MODEL_CARD: 2 speakers (0 male,
+  1 female), dataset CC BY 3.0, needs Piper >= 1.5. pt_BR has cadu, edresson, faber, jeff (all
+  male voices). ja_JP has only hi_fi_captain (medium). piper-tts 1.9.1 in backend/.venv:
+  `PiperVoice.synthesize_wav(text, wav_file, syn_config=SynthesisConfig(speaker_id=…))`.
+  The container can't reach huggingface.co, so the Spanish voice is not played here.
+- faster-whisper 1.2.1: "base" is the multilingual model; `transcribe(..., language="es")`.
+- openai 3.68.0 `types/realtime/audio_transcription_param.py`: `language` (ISO-639-1) on the
+  input transcription config.
+
+## 2026-12-14: mod sandbox (idea 10)
+- Checked in Playwright Chromium (tests/e2e/mods.mjs): a Worker from a blob URL starts inside an
+  `<iframe sandbox="allow-scripts">` whose meta CSP is `default-src 'none'; script-src 'sha256-…'
+  blob:; worker-src blob:; connect-src 'none'`; the worker inherits the CSP, so even
+  `WorkerGlobalScope.prototype.fetch` is blocked; localStorage, document, fetch are undefined.
+- Not checked: WebView2 inside the Tauri build on Windows (Tauri injects its own CSP into HTML it
+  serves; tauri.conf.json now allows `worker-src 'self' blob:`).
+
 ## 2026-12-13: sellable Nami avatar
 - VRoid Studio guidelines (vroid.com/en/studio/guidelines): anyone may sell or use commercially
   "any mesh, texture, or preset item" exported from VRoid Studio unless an item shows special

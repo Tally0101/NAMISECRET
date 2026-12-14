@@ -6,27 +6,38 @@ import { ApiError, BASE, call, post } from "./api";
 
 export type PackType = "outfit" | "move" | "room_layout" | "room_model" | "companion";
 export const PACK_TYPES: PackType[] = ["outfit", "move", "room_layout", "room_model", "companion"];
-export const TYPE_LABEL: Record<PackType, string> = {
+/** Mod kinds a pack can bring (backend/nami/mods.py); installed, not made, here. */
+export type ModItemType = "game_profile" | "dialogue_pack" | "script";
+export type ItemType = PackType | ModItemType;
+export const TYPE_LABEL: Record<ItemType, string> = {
+  game_profile: "🧩 🎮 Game", dialogue_pack: "🧩 💬 Lines", script: "🧩 ⚙ Script",
   outfit: "👗 Outfits", move: "💃 Moves", room_layout: "🛋 Room layouts", room_model: "🏠 Room models", companion: "👤 Companions",
 };
 
 export interface Shareable { ref: string; ok: boolean; why: string | null; name?: string; pieces?: number; avatar_ok?: boolean }
-export interface InstalledPack { id: string; title: string; creator: string; licence: string; installed_at: number; items: { type: PackType; name: string }[] }
+export interface InstalledPack { id: string; title: string; creator: string; licence: string; installed_at: number; items: { type: ItemType; name: string }[] }
 export interface WorkshopStatus {
   shareable: Record<PackType, Shareable[]> & { licences: Record<string, string> };
   installed: InstalledPack[];
 }
 export interface ItemReport {
-  type: PackType; name: string; ok: boolean; problems: string[]; warnings?: string[];
+  type: ItemType; name: string; ok: boolean; problems: string[]; warnings?: string[];
   room?: string; pieces?: number; profile?: { name: string; tagline: string; relationship: string };
   model_licence?: { title: string | null; author: string | null; license_url: string | null };
+  mod?: boolean; game?: string; lines?: number; runs_code?: boolean;
+  permissions?: { events: string[]; outputs: string[]; timer_s: number };
+}
+
+/** Script mods among the picked items: installing them needs the player's OK. */
+export function pickedScripts(items: ItemReport[], picked: Set<number>): ItemReport[] {
+  return items.filter((it, i) => picked.has(i) && it.runs_code);
 }
 export interface PackReport {
   token: string; title: string; creator: string; description: string;
   licence: { id: string; label: string; note: string }; items: ItemReport[];
 }
 export interface InstallResult {
-  installed: { index: number; type: PackType; name: string; file?: string }[];
+  installed: { index: number; type: ItemType; name: string; file?: string; mod?: string }[];
   skipped: { index: number; name?: string; why: string }[]; credit: string;
 }
 export interface ExportForm {
@@ -57,8 +68,8 @@ export const workshopApi = {
   inspect: (file: Blob) => call<PackReport>("/api/workshop/inspect", {
     method: "POST", body: file, headers: { "content-type": "application/octet-stream" },
   }),
-  install: (token: string, items: number[], replace: boolean) =>
-    post<InstallResult>("/api/workshop/install", { token, items, replace }),
+  install: (token: string, items: number[], replace: boolean, allowScripts = false) =>
+    post<InstallResult>("/api/workshop/install", { token, items, replace, allow_scripts: allowScripts }),
   remove: (id: string) => call<{ removed: string }>(`/api/workshop/installed/${id}`, { method: "DELETE" }),
   /** Builds the pack and saves it through the browser's download. */
   exportPack: async (form: ExportForm, items: ReturnType<typeof exportItems>): Promise<string> => {

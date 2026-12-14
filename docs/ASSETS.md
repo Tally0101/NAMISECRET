@@ -17,6 +17,10 @@ copied. Rooms and props use original, look-alike-free art.
 | Decorating items, pets (cat, robot) | Procedural primitives | Ours | `frontend/src/avatar/decor.ts`, `pets.ts` |
 | Moves (dance, groove, victory, sulk, twirl, bow, pet) | Keyframed in code | Ours | `frontend/src/avatar/moves.ts` |
 | Outfit colour looks | Runtime tints of the user's model | Ours (model untouched) | `frontend/src/avatar/outfits.ts` |
+| "Hey Nami" wake-word model | Trained by a developer with livekit-wakeword (docs/WAKE_WORD.md); not in the repo yet | Apache-2.0 runtime/encoders; training-speech terms to confirm before selling | `assets/wake/hey_nami.onnx` |
+
+| Nami's voice (calls, text replies) | Not recorded yet: an adult voice actor under a written AI-voice contract (docs/VOICE.md) | Contract reference goes in `nami_core/voice_config.json` → `own_voice.licence.contract_ref`; add the voice here when signed | OpenAI custom voice + ElevenLabs clone (account owner's accounts) |
+| Kokoro voices (optional free voice) | Kokoro-82M via kokoro-onnx release model-files-v1.0 | Weights Apache-2.0; espeak-ng phonemiser GPL-3.0, so a user-installed extra, not bundled | `data/voices/kokoro/` (downloaded on request) |
 | Optional `.vrma` moves, outfit `.vrm` files | Supplied by the user | Per file: list each one here before shipping | `assets/animations/`, `assets/avatars/outfits/` (git-ignored) |
 
 ## Needed for later sprints

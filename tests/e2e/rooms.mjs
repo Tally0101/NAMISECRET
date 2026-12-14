@@ -8,6 +8,8 @@ const out = process.argv[3] ?? ".";
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 await page.addInitScript(() => localStorage.setItem("nami.onboarded", "1"));
+// 18+ gate (src/safety): answer it for this test backend so it doesn't cover the app
+await fetch(`${base}/api/safety/age`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ birth_year: 1990, birth_month: 1 }) }).catch(() => {});
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|404|503/.test(m.text())) errors.push(m.text()); });
@@ -28,7 +30,7 @@ await page.waitForTimeout(2500);
 results.recapOffer = await page.$eval(".recap-offer", (e) => e.textContent).catch(() => null);
 await page.screenshot({ path: `${out}/recap-offer.png` });
 
-await page.click('button[title="Outfits, moves, decorating and her pet"]');
+await page.click('button[title^="Outfits, moves, decorating"]');
 await page.click('text=🛋 Decorate');
 await page.fill('.share-room input', `look at my room! ${code.toLowerCase()}`);
 await page.click('.share-room button:has-text("visit")');
@@ -58,3 +60,4 @@ if (results.recapOffer) {
 results.errors = errors;
 console.log(JSON.stringify(results, null, 1));
 await browser.close();
+if (errors.length) process.exit(1);   // fail CI on page errors

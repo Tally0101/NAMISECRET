@@ -1,0 +1,28 @@
+.safety-screen {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
+  background: rgba(8, 6, 20, 0.78); backdrop-filter: blur(4px); padding: 16px;
+}
+.safety-screen.crisis { z-index: 95; }
+.safety-card {
+  max-width: 460px; width: 100%; background: #171328; color: #f3eefc; border-radius: 16px;
+  padding: 22px 24px; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.safety-card h2 { margin: 0 0 10px; font-size: 1.25rem; }
+.safety-card p { margin: 6px 0; line-height: 1.45; }
+.safety-card .crisis-line { font-weight: 600; padding-left: 4px; }
+.safety-card .hint { opacity: 0.75; font-size: 0.85rem; }
+.safety-card .error { color: #ff9a9a; opacity: 1; }
+.safety-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.safety-actions a.pill-btn { text-decoration: none; }
+.age-row { display: flex; gap: 10px; margin: 10px 0; }
+.age-row select { flex: 1; padding: 8px; border-radius: 8px; background: #241e3b; color: inherit; border: 1px solid rgba(255, 255, 255, 0.18); }
+.ai-badge {
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 6px;
+  background: rgba(130, 200, 255, 0.18); color: #bfe4ff; border: 1px solid rgba(130, 200, 255, 0.4); margin-left: 8px; cursor: help;
+}
+.ai-reminder {
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: min(560px, 92vw);
+  background: #1e2a3d; color: #e8f3ff; border: 1px solid rgba(130, 200, 255, 0.4); border-radius: 12px;
+  padding: 10px 14px; display: flex; gap: 12px; align-items: center; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+.consent .row, .privacy-settings .row { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }

@@ -9,6 +9,8 @@ from nami.desk import DeskLauncher, MirrorEvent, MirrorHub, clean
 
 def test_clean_clamps_mouth_and_validates_expressions():
     assert clean(MirrorEvent(t="mouth", m=[2, -1, 0.5])) == {"t": "mouth", "m": [1.0, 0.0, 0.5, 0.0]}
+    # six numbers (timed lip sync adds ih, ou) pass through; the app sends these since the viseme change
+    assert clean(MirrorEvent(t="mouth", m=[0.5, 0.2, 0.1, 0, 0.3, 2])) == {"t": "mouth", "m": [0.5, 0.2, 0.1, 0.0, 0.3, 1.0]}
     e = clean(MirrorEvent(t="expr", expression={"emotion": "happy", "intensity": 7, "gesture": "wave", "x": "<script>"}))
     assert e["expression"]["emotion"] == "happy" and 0 < e["expression"]["intensity"] <= 1.0
     assert "x" not in e["expression"]

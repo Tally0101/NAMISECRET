@@ -9,7 +9,9 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
-await page.addInitScript(() => localStorage.setItem("nami.onboarded", "99"));   // skip the first-launch welcome
+await page.addInitScript(() => { try { localStorage.setItem("nami.onboarded", "99"); } catch { /* sandboxed mod frames have no storage */ } });   // skip the first-launch welcome
+// 18+ gate (src/safety): answer it for this test backend so it doesn't cover the app
+await fetch(`${base}/api/safety/age`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ birth_year: 1990, birth_month: 1 }) }).catch(() => {});
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
@@ -98,7 +100,9 @@ await page.screenshot({ path: `${out}/play-cohost.png` });
 await tab("watch");
 results.watch = await page.isVisible('button:has-text("start a watch party")');
 
-// overlay page: transparent background
+// overlay page: transparent background. Close the app page first: two pages both rendering
+// WebGL on the CPU (SwiftShader) starve each other on 2-core CI runners and the screenshot times out.
+await page.close();
 const ov = await browser.newPage({ viewport: { width: 600, height: 800 } });
 ov.on("pageerror", (e) => errors.push(`overlay: ${e}`));
 await ov.goto(`${base}/overlay`, { waitUntil: "networkidle" });
