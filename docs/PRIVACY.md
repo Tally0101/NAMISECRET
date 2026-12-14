@@ -133,3 +133,11 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   your chat, memories, profile or keys: only the items you tick. Companions in packs carry their
   character profile (name, tagline, sliders, interests, style), never your memories of them.
 
+## Photo mode and the Discord status (2026-12-14)
+- Photos are made and saved on this PC only (Pictures/NAMI). Nothing is uploaded; "copy picture"
+  and "copy share text" only put things on your clipboard.
+- Discord status: NAMI talks only to the Discord app on this PC, never to Discord's servers
+  directly. It sends a line from a fixed list ("Minecraft with Nami", "hanging out with Nami"…),
+  a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
+  your screen, memories or your name. Off switch: Settings → Discord status (also hides it
+  straight away). Your Discord friends can see the status, as with any game.

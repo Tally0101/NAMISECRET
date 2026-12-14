@@ -62,6 +62,8 @@ from .play.routes import PlayDeps, register_play
 from .rooms import CloudClient, register_rooms
 
 from .offline import register_offline
+
+from .play.share_routes import register_share
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .coach import Coach
@@ -375,6 +377,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             await phone_holder["server"].start()
         yield
         await phone_holder["server"].stop()
+        share = getattr(_app.state, "share", None)
+        if share:
+            share["presence"].close()
 
     app = FastAPI(title="NAMI backend", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
@@ -1390,6 +1395,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         clips=lambda: _play["clips"].list(limit=200),
         diary=lambda: [e.to_dict() for e in life.journal.list(limit=21)]),
         Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)))
+
+    # -- photo mode + "Playing with Nami" Discord status (nami/play/share_routes.py) --
+    app.state.share = register_share(app, settings)
     # -- Nami on the game: see-through overlay window mirrors the app (nami/desk.py) --
     register_desk(app, Path(settings.frontend_dist), REPO_ROOT / "desk-overlay")
     # -- everyday helper: reminders and alarms, study buddy, music -------------

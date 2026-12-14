@@ -78,6 +78,13 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - 🟡 Friend invites + best friends poster: app side done; ⬜ website endpoints (PR 9 site), ⬜ invite field in the welcome screen, ⬜ `nami://` deep links
 - ✅ "Our week" recap video (offer card, clips + stats + trophies + diary + Piper narration, 30-60 s) — rendered end to end headless; ⬜ heard with a real Piper voice on the PC; ⬜ music / caption templates; ⬜ longer recaps or tag removal for paid plans (no paywalls yet)
 
+## Sharing: photo mode + "Playing with Nami" status (ideas 3 and 5 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ 📸 Photo mode: pause, poses, faces, orbit camera, filters, frames, 4 sizes, Pictures/NAMI, copy picture, PC wallpaper (Windows), tag (docs/PLAY.md, ADR-040) — checked headless with the placeholder avatar
+- ⬜ Check the held poses on the real VRM (the placeholder has no arm bones), and on Windows/WebView2 (copy picture, set wallpaper)
+- ⬜ Sticker packs, more frames; tag removal for paid plans (labels only now, no paywall)
+- ✅ Discord status ("Playing X with Nami", timer, Get NAMI button, off switch + hide game name) — protocol unit-tested against a fake Discord
+- ⬜ Live test with the Discord app on the PC; upload a "nami" Rich Presence art asset; set NAMI_SITE_URL when the site is live
+
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
 - ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)

@@ -454,3 +454,25 @@ because each VRM adds skinning and spring-bone time every frame.
 Consequences: twice the AI use per message in duo mode; realtime calls stay one-on-one; phone chat
 stays one-on-one; the partner follows her in a straight line (no path-finding) and doesn't sit.
 
+## ADR-040: Photo mode renders at full size; Discord status over the local RPC pipe (2026-12-14)
+- Photo mode does not screenshot the window. `Stage.capturePhoto()` resizes the renderer to the
+  picture's size for one frame and uses `camera.setViewOffset` to render exactly the part inside
+  the viewfinder box, then puts the renderer back before the browser paints. So a phone wallpaper
+  is a real 1080 × 2340 render on any window size, and the bloom pass still applies. The 2D
+  frame/filter/tag drawing (photo/compose.ts) is shared by the live preview and the saved PNG.
+- Pause = the body (bones, steps, hair springs) holds still while the face can still change, so
+  you can pause mid-dance and then pick a smile. Held poses reuse the moves' bone building blocks.
+- Filters are CSS canvas filters (Chromium/WebView2 support `ctx.filter`) plus small colour
+  washes; no post-processing pass, so nothing extra runs while not in photo mode.
+- The backend only stores the PNG (checks the PNG header and size) in Pictures/NAMI; on Windows it
+  can set one as the wallpaper with `SystemParametersInfoW(SPI_SETDESKWALLPAPER)`.
+- Discord status: our own ~150-line client for Discord's documented IPC (handshake, SET_ACTIVITY)
+  instead of pypresence, so no new dependency and it's testable with a fake pipe. The text comes
+  from a closed list of activities; the only free text is a game title Tally picked, cleaned and
+  cut to 48 characters, and it can be hidden. On by default with an off switch in Settings
+  (data/presence.json), because it only shows what you're doing to your own Discord friends and
+  is the cheapest marketing NAMI has. Cleared after 3 minutes without updates from the app.
+- Application ID: `NAMI_DISCORD_APP_ID`, else the 🎧 bot's application ID read from the first
+  part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
+  current apps). The token itself is never stored or returned.
+- Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.

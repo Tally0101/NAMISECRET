@@ -12,7 +12,11 @@ import { CLOSED } from "../audio/lipsync";
 import { AnimationDirector } from "./director";
 import { CharacterStore } from "../state/characterStore";
 import { clipFor, type IdleClip } from "./body";
-import { MOVES } from "./moves";
+import { MOVES, PHOTO_POSES } from "./moves";
+import type { BonePose, Vec3 } from "./body";
+import type { AvatarPose } from "./director";
+import type { Emotion } from "../lib/types";
+import { clampOrbit, orbitCamera, SHOT_PRESETS, type Orbit, type Rect } from "../photo/photo";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
@@ -75,6 +79,15 @@ export interface VisitState {
 
 /** Room decorating UI state (what the Decorate tab shows). */
 export interface DecorUi { editing: boolean; placing: string | null; selected: string | null; message: string }
+
+const PHOTO_FOV = 34;
+interface PhotoState {
+  orbit: Orbit; pos: THREE.Vector3; aim: THREE.Vector3; roll: number;
+  frozen: boolean;
+  snap: Pick<AvatarPose, "bones" | "head" | "spine" | "lean" | "breath" | "bounce" | "gaze"> | null;
+  pose: string | null; lastPose: string | null; poseW: number;
+  face: Emotion | null;
+}
 
 export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean; partner?: string | null }
 
@@ -276,6 +289,8 @@ export class Stage {
 
   /** Shift the picture sideways (fraction of the width, + = right), e.g. to keep her visible beside a game panel. */
   private viewShift = 0;
+  /** Vertical shift (fraction of the height, + = down): photo mode centres her above its panel. */
+  private viewShiftY = 0;
   setViewShift(fraction: number) {
     this.viewShift = fraction;
     this.resize();
@@ -283,7 +298,7 @@ export class Stage {
 
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
-    if (this.viewShift) this.camera.setViewOffset(w, h, -this.viewShift * w, 0, w, h);
+    if (this.viewShift || this.viewShiftY) this.camera.setViewOffset(w, h, -this.viewShift * w, -this.viewShiftY * h, w, h);
     else this.camera.clearViewOffset();
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(this.pixelRatio);
@@ -896,15 +911,17 @@ export class Stage {
       this.sinceFrame = 0;
     }
     const t = this.clock.elapsedTime;
-    const mouth = this.mouthOverride ?? this.mouthSource(dt);
+    const ph = this.photo;
+    const adt = ph?.frozen ? 0 : dt;   // photo mode pause: her body, steps and hair hold still
+    const mouth = this.mouthOverride ?? (ph ? CLOSED : this.mouthSource(dt));
     this.lastMouth = mouth;
     this.lastMouthAt = performance.now();
     const pose = this.director.update(dt, mouth);
-    const w = this.walker.update(dt);
+    const w = this.walker.update(adt);
     const walk = walkPose(w.phase, Math.min(w.speed / 0.5, 1));
     pose.bones = mergeWalk(pose.bones, walk.bones);
     pose.bounce += walk.bob;
-    const sit = this.sitter.update(dt);
+    const sit = this.sitter.update(adt);
     if (sit) { w.x = sit.x; w.z = sit.z; }
     // seated facing away from the webcam side (e.g. the Lonely Starlight couch): shots come round to her front
     const sy = this.sitter.seat?.yaw ?? 0;
@@ -948,6 +965,7 @@ export class Stage {
     if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
+    if (ph) this.photoPose(ph, pose, dt);
     // duo: she looks over at the partner while they talk (a copy: the director keeps its own pose)
     let shown = pose;
     if (this.partner) {
@@ -958,10 +976,11 @@ export class Stage {
     this.mover.rotation.y = w.yaw;
     this.updatePartner(dt, w);
     this.avatar.apply(shown, this.camera);
-    this.avatar.update(dt);
+    this.avatar.update(adt);
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
-    if (!this.editing) {
+    if (ph) this.photoCamera(ph, dt, w.x, w.z, w.yaw);
+    else if (!this.editing) {
       this.feet.set(w.x, 0, w.z);
       if (this.partner && (this.webcam.shot === "face" || this.webcam.shot === "full_body")) {
         // two people in the shot: aim between them and step back to fit both
@@ -999,6 +1018,138 @@ export class Stage {
     if (!this.frameCap) this.adapt(dt, t);
     else this.stats.fps = Math.round(1 / Math.max(dt, 0.001));
   };
+
+  // ---- photo mode (src/photo): pause her, pose, face, orbit camera, high-res capture ----
+
+  private photo: PhotoState | null = null;
+  get photoActive() { return !!this.photo; }
+
+  /** Start photo mode: the camera leaves the webcam and orbits her. Returns the starting orbit. */
+  enterPhoto(): Orbit {
+    if (this.editing) this.stopDecorating();
+    const start = { ...(this.webcam.shot === "face" ? SHOT_PRESETS.face : this.webcam.shot === "full_body" || this.webcam.shot === "room" ? SHOT_PRESETS.full : SHOT_PRESETS.half) };
+    this.photoPrevShift = this.viewShift;
+    this.viewShift = 0;
+    this.resize();
+    this.photo = { orbit: start, pos: this.camera.position.clone(), aim: this.focus.clone(), roll: 0, frozen: false, snap: null,
+                   pose: null, lastPose: null, poseW: 0, face: null };
+    return start;
+  }
+
+  exitPhoto() {
+    if (!this.photo) return;
+    this.photo = null;
+    this.viewShift = this.photoPrevShift;
+    this.viewShiftY = 0;
+    this.resize();
+    this.director.express({ emotion: "neutral", intensity: 0, gesture: "none", source: "photo" });
+    this.camera.up.set(0, 1, 0);
+    this.webcam.snap();
+  }
+
+  private photoPrevShift = 0;
+  /** Centre the picture on a part of the window (CSS px): photo mode keeps her above its panel. */
+  setPhotoArea(centerY: number) {
+    const h = this.host.clientHeight || 1;
+    this.viewShiftY = this.photo ? (centerY - h / 2) / h : 0;
+    this.resize();
+  }
+  setPhotoOrbit(o: Orbit) { if (this.photo) this.photo.orbit = clampOrbit(o); }
+  setPhotoFrozen(on: boolean) { if (this.photo) { this.photo.frozen = on; if (!on) this.photo.snap = null; } }
+  /** A held pose from PHOTO_POSES (null = whatever she's doing). */
+  setPhotoPose(name: string | null) {
+    if (!this.photo) return;
+    this.photo.pose = name && PHOTO_POSES[name] ? name : null;
+    if (this.photo.pose) this.photo.lastPose = this.photo.pose;
+  }
+  setPhotoFace(e: Emotion | null) {
+    if (!this.photo) return;
+    this.photo.face = e;
+    this.director.express({ emotion: e ?? "neutral", intensity: e ? 1 : 0, gesture: "none", source: "photo" });
+  }
+
+  private photoPose(ph: PhotoState, pose: AvatarPose, dt: number) {
+    if (ph.face) this.director.express({ emotion: ph.face, intensity: 1, gesture: "none", source: "photo" });
+    if (ph.frozen) {
+      if (!ph.snap) ph.snap = { bones: { ...pose.bones }, head: { ...pose.head }, spine: { ...pose.spine }, lean: pose.lean, breath: pose.breath, bounce: pose.bounce, gaze: { ...pose.gaze } };
+      const sn = ph.snap;
+      pose.bones = { ...sn.bones };
+      Object.assign(pose.head, sn.head);
+      Object.assign(pose.spine, sn.spine);
+      pose.lean = sn.lean; pose.breath = sn.breath; pose.bounce = sn.bounce;
+      Object.assign(pose.gaze, sn.gaze);
+    }
+    ph.poseW += ((ph.pose ? 1 : 0) - ph.poseW) * (1 - Math.exp(-dt * 7));
+    const held = ph.lastPose ? PHOTO_POSES[ph.lastPose] : null;
+    if (held && ph.poseW > 0.001) {
+      const k = ph.poseW;
+      const bones: BonePose = { ...pose.bones };
+      for (const [name, v] of Object.entries(held.bones) as [keyof BonePose, Vec3][]) {
+        const a = bones[name] ?? [0, 0, 0];
+        bones[name] = [a[0] + (v[0] - a[0]) * k, a[1] + (v[1] - a[1]) * k, a[2] + (v[2] - a[2]) * k];
+      }
+      pose.bones = bones;
+      pose.head.pitch += (held.head?.pitch ?? 0) * k;
+      pose.head.yaw += (held.head?.yaw ?? 0) * k;
+      pose.head.roll += (held.head?.roll ?? 0) * k;
+    }
+    // eyes open and on the camera (sleepy keeps them heavy)
+    pose.blink = ph.face === "sleepy" ? 0.55 : 0;
+    if (ph.face || ph.pose) { pose.gaze.x = 0; pose.gaze.y = 0; }
+  }
+
+  private photoCamera(ph: PhotoState, dt: number, x: number, z: number, facing: number) {
+    const { pos, aim } = orbitCamera(ph.orbit, { x, z }, this.focus.y, facing);
+    const k = 1 - Math.exp(-dt * 10);
+    ph.pos.lerp(this.tmpV.set(pos.x, pos.y, pos.z), k);
+    ph.aim.lerp(this.tmpV.set(aim.x, aim.y, aim.z), k);
+    ph.roll += (ph.orbit.roll - ph.roll) * k;
+    this.camera.position.copy(ph.pos);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(ph.aim);
+    if (ph.roll) this.camera.rotateZ(ph.roll);
+    if (this.camera.fov !== PHOTO_FOV) { this.camera.fov = PHOTO_FOV; this.camera.updateProjectionMatrix(); }
+  }
+  private tmpV = new THREE.Vector3();
+
+  /**
+   * Render one picture at outW x outH showing `crop` (CSS pixels of the visible view), whatever
+   * the window size: the renderer is resized just for this frame and put back before the
+   * browser paints. Returns a 2D canvas copy (the WebGL buffer is cleared after the frame).
+   */
+  capturePhoto(outW: number, outH: number, crop: Rect): HTMLCanvasElement {
+    const vw = this.host.clientWidth || 1, vh = this.host.clientHeight || 1;
+    if (this.photo) {   // snap the camera to where it's heading so the shot matches the preview
+      const ph = this.photo;
+      const w = this.walker.state;
+      const { pos, aim } = orbitCamera(ph.orbit, { x: w.x, z: w.z }, this.focus.y, w.yaw);
+      ph.pos.set(pos.x, pos.y, pos.z); ph.aim.set(aim.x, aim.y, aim.z); ph.roll = ph.orbit.roll;
+      this.camera.position.copy(ph.pos); this.camera.up.set(0, 1, 0); this.camera.lookAt(ph.aim);
+      if (ph.roll) this.camera.rotateZ(ph.roll);
+    }
+    const out = document.createElement("canvas");
+    out.width = outW;
+    out.height = outH;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(outW, outH, false);
+      this.camera.aspect = vw / vh;
+      this.camera.setViewOffset(vw, vh, crop.x - this.viewShift * vw, crop.y - this.viewShiftY * vh, crop.w, crop.h);
+      this.camera.updateProjectionMatrix();
+      if (this.composer) {
+        this.composer.setPixelRatio(1);
+        this.composer.setSize(outW, outH);
+        this.composer.render(0);
+      } else this.renderer.render(this.scene, this.camera);
+      const g = out.getContext("2d");
+      if (!g) throw new Error("2D canvas unavailable");
+      g.drawImage(this.renderer.domElement, 0, 0, outW, outH);
+    } finally {
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.resize();
+    }
+    return out;
+  }
 
   /** Drop resolution if the GPU can't keep up (integrated graphics). */
   private adapt(dt: number, t: number) {

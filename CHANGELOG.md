@@ -49,6 +49,26 @@
 - Two on stage at most, to keep integrated graphics smooth. Voice calls on OpenAI Realtime stay
   one-on-one; free calls get both.
 
+### Added (photo mode + "Playing with Nami" status, ideas 3 and 5)
+- 📸 Photo mode (toolbar): pause Nami (Space), pick a held pose (idol pose, cheer, hi!, hands on
+  hips, arms crossed, shy, victory) or play a move and pause mid-move, pick a face (smile, laugh,
+  playful, smug, sweet, flustered, surprised, pout, sleepy), drag to turn around her, scroll to
+  zoom, sliders for angle/aim/tilt, face/half/full presets.
+- Filters (soft glow, dreamy, retro, mono, neon pop, night) and frames (instant photo, neon sign,
+  sparkles, hearts, film strip, magazine cover), previewed live exactly as saved.
+- Save as a picture (window shape, 1920 long side), phone wallpaper (1080 × 2340), PC wallpaper
+  (1920 × 1080) or square post (1080 × 1080) into Pictures/NAMI (`NAMI_PHOTOS_DIR`). Rendered at
+  full size, not a screenshot. Copy the picture, copy share text, open the folder, and on Windows
+  set a PC-wallpaper picture as the desktop background. A small "made with NAMI ✦" tag is always
+  drawn. New trophy "Say Cheese!".
+- Discord status: friends see "Playing Minecraft with Nami" (or Neon Rally, the game she's
+  watching, a watch party, study time, music, a voice chat, photo mode, hanging out) with a timer
+  and a "Get NAMI" button when `NAMI_SITE_URL` is set. Settings → Discord status: off switch and
+  "include the game's name". Talks to the Discord app on the PC over its local RPC pipe; uses
+  `NAMI_DISCORD_APP_ID` or the 🎧 bot's application.
+- Share links: "copy share text" on photos and clips adds a link to the NAMI site (`?ref=photo` /
+  `?ref=clip`) when `NAMI_SITE_URL` is set.
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.

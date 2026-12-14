@@ -22,6 +22,8 @@ import { QuizGame } from "./games/QuizGame";
 import { RhythmGame } from "./games/RhythmGame";
 import { playApi, type AchievementView, type ClipInfo, type CoHostView, type GameName, type PlayNami, type PlayStatsView } from "./playApi";
 import { TabListener } from "./watchParty";
+import { photoApi } from "../photo/photoApi";
+import { shareText } from "../photo/photo";
 
 type Tab = "games" | "clips" | "watch" | "cohost" | "trophies" | "coach";
 type MiniGame = "trivia" | "knowme" | "rhythm" | "cards" | "garden";
@@ -348,6 +350,9 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
                     {c.caption && <p className="clip-caption">{c.caption}</p>}
                     <span className="clip-actions">
                       {c.caption && <button className="pill-btn ghost small" onClick={() => void navigator.clipboard?.writeText(c.caption!).then(() => toast("📋 Caption copied"))}>copy caption</button>}
+                      <button className="pill-btn ghost small" title="Copy a line with a link to NAMI, to paste when you post the clip"
+                        onClick={() => void photoApi.site().then((site) => navigator.clipboard?.writeText(c.caption ? `${c.caption} · ${shareText("clip", site)}` : shareText("clip", site)))
+                          .then(() => toast("🔗 Share text copied"))}>copy share text</button>
                       <button className="pill-btn ghost small" onClick={() => removeClip(c.file)}>delete</button>
                     </span>
                   </li>

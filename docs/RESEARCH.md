@@ -209,3 +209,18 @@ Sprint 4.
   toward the talker (-0.42 rad), chat bubbles named "Kiri:" then "Nami:" when Kiri was addressed.
   Swiftshader fps says nothing about a real GPU: measure duo fps on the PC in the debug panel.
 
+
+## Discord Rich Presence over local RPC (checked 2026-12-14)
+- Source: github.com/discord/discord-api-docs main, developers/topics/rpc.mdx and
+  developers/events/gateway-events.mdx (discord.com itself is blocked from the cloud container).
+- IPC path: Windows `\\?\pipe\discord-ipc-{n}`; Linux/macOS `$XDG_RUNTIME_DIR`, `$TMPDIR`,
+  `$TMP`, `$TEMP`, `/tmp` + `/discord-ipc-{n}`. Frames: little-endian opcode + length, JSON body.
+  Opcodes 0 HANDSHAKE `{"v":1,"client_id":...}` (answered by a FRAME with evt READY), 1 FRAME,
+  2 CLOSE, 3 PING, 4 PONG.
+- `SET_ACTIVITY` args `{pid, activity}`; types Playing/Listening/Watching/Competing only.
+  Activity fields used: details, state, timestamps.start (ms), assets.large_image/large_text,
+  buttons (max 2, label 1-32 chars, url 1-512), `status_display_type` 2 = member list shows
+  "Playing {details}". The header name is the Discord application's name. External image URLs
+  are allowed for assets; we use an uploaded asset key "nami" (shows nothing if not uploaded).
+- Not run against a real Discord client (none in the container); tested with a fake pipe that
+  speaks the same framing.
