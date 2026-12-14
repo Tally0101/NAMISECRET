@@ -141,3 +141,12 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
   your screen, memories or your name. Off switch: Settings → Discord status (also hides it
   straight away). Your Discord friends can see the status, as with any game.
+
+## Minecraft skill book (2026-12-14)
+- She keeps recipes of game moves that worked in `data/mc_skills.json` on this PC. A recipe holds
+  only commands like "collect coal 6" and "craft torch 4", the game mode and her best pickaxe:
+  no chat, voice, player names, server addresses or coordinates.
+- Minecraft panel → 📘 shows every recipe; you can forget one or all.
+- Sharing recipes with other players is off by default and not live: the checkbox only records
+  your choice and nothing is sent. Before it goes live it must follow docs/SKILLS.md (opt-in,
+  only the recipe format, delete-my-uploads).

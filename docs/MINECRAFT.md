@@ -61,6 +61,11 @@ Then in NAMI: **🕹 > ⛏ minecraft**, press **Install Minecraft parts** once, 
   whatever building blocks she has. She steps out of the way instead of building into you.
 - **Fighting:** she never attacks players, only mobs.
 
+## She learns
+When something fails and she then gets it working, she remembers the steps that worked and
+follows them by herself the next time it fails ("she knows this one"). See what she learned and
+forget any of it under 📘 in the Minecraft panel. Details: docs/SKILLS.md.
+
 ## Limits
 - Pathfinding can still get stuck in tricky terrain; say "stop" and "come here".
 - Tested against a small test server (flying-squid 1.16.5): following (18 blocks), digging,

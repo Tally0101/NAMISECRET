@@ -495,3 +495,22 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## ADR-042: Nami gets better at Minecraft with a recipe notebook, not retraining (2026-12-14)
+Context: tally asked for Nami to get better at games the more people play. Retraining or
+fine-tuning a model per player is expensive, slow, and would mean collecting play data we don't
+want to hold. Voyager (Wang et al. 2023) showed an agent improves a lot just by keeping a library
+of skills that were verified to work.
+Decision: a skill book (`gaming/skills.py`) of recipes. A recipe is a short list of commands
+from the existing closed command set, learned only when a goal failed and then worked, with
+every step confirmed by the bot. No code, no model output is stored or executed: each step
+passes `parse_do` on save, load, import and replay. Steps can't name players or places. She
+replays a trusted recipe once when the same goal fails again, and her prompt lists what she
+learned. Phase 1 is local only (`data/mc_skills.json`). Sharing (phase 2, docs/SKILLS.md) goes
+through the PR 9 sales-site server with opt-in, a 5-install quorum before publishing, per-install
+caps, and the same validation on both ends; downloaded recipes start at 1/1 and must work in the
+player's own world before they outrank her own.
+Consequences: she stops repeating fixable mistakes and the shared version can help new players
+from day one, but she doesn't invent new abilities; longer plans need new bot actions shipped
+as normal code. Recipes are only as good as the command set. No server code is written until
+tally OKs deploying it.

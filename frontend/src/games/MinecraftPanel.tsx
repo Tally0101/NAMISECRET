@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type McSettings, type McView } from "../lib/api";
 import { McChallenges } from "./McChallenges";
+import { McSkills } from "./McSkills";
 
 export const MC_KEY = "nami.minecraft";
 export const loadMcSettings = (): McSettings => {
@@ -112,6 +113,8 @@ export function MinecraftPanel({ view, onView, onClose, onSwitch }: {
           </section>
         )}
         {view?.phase === "playing" && <McChallenges view={view} busy={busy} run={(f) => void run(f)} />}
+
+        {view?.installed && <McSkills count={view.skills?.count ?? 0} />}
 
         {view && view.events.length > 0 && (
           <ul className="feed">

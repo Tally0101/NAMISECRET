@@ -245,3 +245,11 @@ Sprint 4.
   FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
+
+## Skill book (2026-12-14)
+- Voyager: An Open-Ended Embodied Agent with Large Language Models, Wang et al., arXiv 2305.16291
+  (NeurIPS 2023), checked at arxiv.org/abs/2305.16291: an ever-growing skill library of verified
+  skills, retrieved for new tasks, is what drives its improvement, with no model retraining. NAMI
+  keeps the library idea but stores closed-set commands instead of executable code (ADR-042).
+- No new dependencies. The sharing server is design only; nothing was checked against live
+  Cloudflare D1 because nothing was built for it.
