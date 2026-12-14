@@ -198,7 +198,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
               : <p>I need an AI to think and talk. Pick one; you can change it any time in Settings.</p>}
             <div className="onboard-choices" role="radiogroup">
               <Choice id="free" cur={choice} set={setChoice} title="Free" text="NVIDIA's free AI. Make a free account, copy a key, paste it here." />
-              <Choice id="own" cur={choice} set={setChoice} title="My own AI key" text="Already pay for OpenAI or Anthropic? Use your key. OpenAI also unlocks live voice calls." />
+              <Choice id="own" cur={choice} set={setChoice} title="My own AI key" text="Already pay for Claude (Anthropic) or OpenAI? Use your key. Both can talk on voice calls; OpenAI adds its live voice." />
               <Choice id="plan" cur={choice} set={setChoice} title="NAMI plan" text="Bought Plus or Gamer? Paste the licence key you got after buying. No AI account needed." />
               <Choice id="later" cur={choice} set={setChoice} title={already ? "Keep what I have" : "Later"} text={already ? "Nothing changes." : "I'll give simple offline replies until you add one."} />
             </div>
@@ -217,7 +217,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
               <div className="onboard-key">
                 <select value={ownProvider} onChange={(e) => setOwnProvider(e.target.value as "openai" | "anthropic")}>
                   <option value="openai">OpenAI (chat + live voice calls)</option>
-                  <option value="anthropic">Anthropic (chat)</option>
+                  <option value="anthropic">Claude by Anthropic (chat, games, screen + voice calls)</option>
                 </select>
                 <KeyInput value={key} onChange={setKey} placeholder={ownProvider === "openai" ? "sk-…" : "sk-ant-…"} />
                 <p className="hint">Your AI account bills you for what I use. Set a spending limit in Settings.</p>

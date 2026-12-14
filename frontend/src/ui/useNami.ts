@@ -10,7 +10,7 @@ import { savedPet } from "../avatar/pets";
 import { api, ApiError, type ChatReply, type DuoState, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
 import { partnerPitch } from "../avatar/duo";
 import { loadMcSettings } from "../games/MinecraftPanel";
-import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
+import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, callVia, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
@@ -385,7 +385,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const startCall = useCallback(async () => {
     if (callRef.current || freeRef.current) return;
     speechRef.current.cancel();
-    if (!config?.realtime_available && config?.free_voice_available) return startFreeCall();
+    if (callVia(config) === "free") return startFreeCall();
     sessionRef.current = newSessionId();
     setStatus("connecting");
     setPhase("connecting");
@@ -603,6 +603,15 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     } catch (e) { pushError((e as Error).message); }
   }, []);
 
+  /** Claude model or call mode picked in Settings. */
+  const setChoices = useCallback(async (body: { anthropic_model?: string; call_mode?: string }) => {
+    try {
+      const c = await api.setChoices(body);
+      setConfig(c);
+      setDebug((d) => ({ ...d, provider: c.chat_provider, model: c.chat_model }));
+    } catch (e) { pushError((e as Error).message); }
+  }, []);
+
   // ---- games: Nami reacts to what happens; the backend keeps the live score for her prompt
   const onGameReact = useCallback(async (r: Reaction): Promise<string | null> => {
     express({ emotion: r.emotion, intensity: r.intensity, gesture: r.gesture, source: "game" });
@@ -809,7 +818,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   return {
     game, setGame, onGameReact, onGameScore, onGameEnd, closeGame, gamer, setGamer,
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
-    callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
+    callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider, setChoices,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
     sharing, startScreen, stopScreen, screenGame, recap, closeRecap: () => setRecap(null), setScreenGame, setClockWindow, mcView, setMcView, notice,
 

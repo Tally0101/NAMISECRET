@@ -2,6 +2,7 @@ import { CoachCard } from "../coach/CoachCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import { api } from "../lib/api";
+import { BRAIN_LABEL, callVia } from "../lib/types";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { StylePanel } from "./StylePanel";
 import { BUILTIN_VOICE_KEY, useNami } from "./useNami";
@@ -279,9 +280,9 @@ export function App() {
           <button
             className="round-btn call"
             onClick={() => void nami.startCall()}
-            disabled={!nami.config?.realtime_available && !nami.config?.free_voice_available}
-            title={nami.config?.realtime_available ? "Start voice call"
-              : nami.config?.free_voice_available ? `Start a free voice call (your speech is turned into text on this PC, ${nami.config.chat_provider} answers, Piper speaks)`
+            disabled={callVia(nami.config) === null}
+            title={callVia(nami.config) === "live" ? "Start voice call (OpenAI live voice)"
+              : callVia(nami.config) === "free" ? `Start a voice call (your speech is turned into text on this PC, ${BRAIN_LABEL[nami.config?.chat_provider ?? ""] ?? nami.config?.chat_provider} answers, your reply voice speaks)`
               : "Voice calls need an AI key in .env (NVIDIA_API_KEY is free)"}
           >✆</button>
         )}
@@ -318,6 +319,7 @@ export function App() {
           <SettingsPanel
             config={nami.config} devices={nami.devices} setDevices={nami.setDevices} inCall={inCall}
             onProvider={(p) => void nami.switchProvider(p)}
+            onChoices={(c) => void nami.setChoices(c)}
             onRefresh={() => void nami.refreshConfig()}
             onVrmFile={(f) => void loadVrm(URL.createObjectURL(f), f.name)}
             onVrmName={(n) => void loadVrm(api.avatarUrl(n), n)}

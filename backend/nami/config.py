@@ -66,6 +66,11 @@ class Settings(BaseModel):
     # Voice for text-chat replies: "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
     tts_voice: str = "piper:en_US-hfc_female-medium"
 
+    # Voice calls: "auto" (OpenAI live voice when the brain is OpenAI, otherwise a call with the
+    # chosen brain: speech-to-text -> brain -> reply voice), "live" (always OpenAI live voice when
+    # there's a key) or "free" (always the brain's call). Picked in Settings.
+    call_mode: str = "auto"
+
     # Realtime speech-to-speech
     realtime_model: str = "gpt-realtime-2.1-mini"
     realtime_voice: str = "marin"
@@ -115,10 +120,30 @@ class Settings(BaseModel):
     def realtime_available(self) -> bool:
         return bool(self.openai_api_key)
 
+    def call_via(self, brain: str) -> str | None:
+        """How the call button connects: "live" (OpenAI Realtime), "free" (speech-to-text ->
+        the chosen brain -> reply voice) or None (no way to call)."""
+        live_ok, free_ok = self.realtime_available, brain != "mock"
+        if self.call_mode == "live" and live_ok:
+            return "live"
+        if self.call_mode == "free" and free_ok:
+            return "free"
+        if brain == "openai" and live_ok:
+            return "live"
+        if free_ok:
+            return "free"
+        return "live" if live_ok else None
+
 
 def _env(name: str, default: str | None = None) -> str | None:
     value = os.environ.get(name)
     return value if value not in (None, "") else default
+
+
+# Claude models the Settings picker offers (claude-api reference, 2026-12-14): best -> cheapest
+ANTHROPIC_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
+CALL_MODES = ("auto", "live", "free")
+CHAT_PROVIDERS = ("anthropic", "openai", "nvidia", "local", "mock")
 
 
 # Keys the player can paste in the app (welcome screen): provider -> .env name
@@ -150,6 +175,30 @@ def _set_env_lines(path: Path, values: dict[str, str]) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def save_choices(settings: Settings, *, chat_provider: str | None = None,
+                 anthropic_model: str | None = None, call_mode: str | None = None) -> None:
+    """Remember what the player picked in Settings (brain, Claude model, call mode) in .env,
+    so it is still picked after a restart. Only these NAMI_* lines change; keys are untouched."""
+    values: dict[str, str] = {}
+    if chat_provider is not None:
+        if chat_provider not in CHAT_PROVIDERS:
+            raise ValueError(f"unknown provider '{chat_provider}'")
+        values["NAMI_CHAT_PROVIDER"] = chat_provider
+        settings.chat_provider = chat_provider
+    if anthropic_model is not None:
+        if anthropic_model not in ANTHROPIC_MODELS:
+            raise ValueError(f"unknown Claude model '{anthropic_model}'")
+        values["NAMI_ANTHROPIC_MODEL"] = anthropic_model
+        settings.anthropic_model = anthropic_model
+    if call_mode is not None:
+        if call_mode not in CALL_MODES:
+            raise ValueError(f"unknown call mode '{call_mode}'")
+        values["NAMI_CALL_MODE"] = call_mode
+        settings.call_mode = call_mode
+    if values:
+        _set_env_lines(env_file_of(settings), values)
 
 
 def save_api_key(settings: Settings, provider: str, key: str) -> None:
@@ -193,6 +242,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "local_api": _env("NAMI_LOCAL_API"),
         "local_ctx": _env("NAMI_LOCAL_CTX"),
         "tts_voice": _env("NAMI_TTS_VOICE"),
+        "call_mode": _env("NAMI_CALL_MODE"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),
         "realtime_vad": _env("NAMI_REALTIME_VAD"),
@@ -245,9 +295,13 @@ def load_settings(env_file: Path | None = None) -> Settings:
     s.port = int(s.port)
     s.phone_port = int(s.phone_port)
     s.local_ctx = int(s.local_ctx)
+    if s.call_mode not in CALL_MODES:
+        s.call_mode = "auto"
     if s.chat_provider not in s.available_providers:
-        # Requested provider has no key: fall back to the best available one.
+        # The picked provider has no key: use the router's default if it has one, else any provider
+        # with a key (Claude, OpenAI, NVIDIA in that order). The player's pick in Settings wins.
+        order = [chat.provider] + [p for p in ("anthropic", "openai", "nvidia") if p != chat.provider]
         s.chat_provider = next(
-            (p for p in ("openai", "anthropic", "nvidia") if p in s.available_providers), "mock"
+            (p for p in order if p in s.available_providers and p not in ("local", "mock")), "mock"
         )
     return s

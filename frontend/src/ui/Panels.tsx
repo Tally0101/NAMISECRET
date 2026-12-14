@@ -3,7 +3,7 @@ import { BUILTIN_ROOMS } from "../avatar/rooms";
 import { roomSpots } from "../avatar/customRoom";
 import { placesOf } from "../avatar/locomotion";
 import { api, type MemoryRecord, type SpendTotals, type TtsVoice } from "../lib/api";
-import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
+import { BRAIN_LABEL, CLAUDE_MODEL_LABEL, callVia, type BackendConfig, type CallPhase, type CharacterState, type Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
@@ -91,15 +91,17 @@ export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) =
   );
 }
 
-const PROVIDER_LABEL: Record<string, string> = {
-  mock: "placeholder (no AI)", local: "offline: on this PC (Ollama)", nvidia: "nvidia (free key)",
-};
+const PROVIDER_LABEL = BRAIN_LABEL;
+/** Every brain the picker lists; ones without a key show as "add a key". */
+const ALL_BRAINS = ["anthropic", "openai", "nvidia", "local"];
 
 export function SettingsPanel(props: {
   config: BackendConfig | null;
   devices: { input?: string; output?: string };
   setDevices: (d: { input?: string; output?: string }) => void;
   onProvider: (p: string) => void;
+  /** Claude model / call mode picked (saved by the backend). */
+  onChoices: (c: { anthropic_model?: string; call_mode?: string }) => void;
   /** Offline mode changed the brain: reload the config. */
   onRefresh: () => void;
   onVrmFile: (f: File) => void;
@@ -132,20 +134,41 @@ export function SettingsPanel(props: {
   return (
     <div className="settings">
       <section>
-        <h3>Text chat brain</h3>
+        <h3>Nami's brain</h3>
         <select value={c?.chat_provider ?? ""} onChange={(e) => props.onProvider(e.target.value)}>
-          {(c?.available_providers ?? []).map((p) => <option key={p} value={p}>{PROVIDER_LABEL[p] ?? p}</option>)}
+          {[...ALL_BRAINS, ...(c?.available_providers ?? []).filter((p) => !ALL_BRAINS.includes(p))].map((p) => {
+            const ok = (c?.available_providers ?? []).includes(p);
+            return <option key={p} value={p} disabled={!ok}>{(PROVIDER_LABEL[p] ?? p) + (ok ? "" : " (add a key first)")}</option>;
+          })}
         </select>
-        <p className="hint">Model: {c?.chat_model}. Add keys in <code>.env</code> and restart the backend to unlock providers.</p>
+        {c?.chat_provider === "anthropic" && (
+          <label>Claude model
+            <select value={c.anthropic_model ?? c.chat_model} onChange={(e) => props.onChoices({ anthropic_model: e.target.value })}>
+              {(c.anthropic_models ?? [c.chat_model]).map((m) => <option key={m} value={m}>{CLAUDE_MODEL_LABEL[m] ?? m}</option>)}
+            </select>
+          </label>
+        )}
+        <p className="hint">
+          Model: {c?.chat_model}. This brain answers chat, game talk, Minecraft, Discord, the coach and duo mode,
+          and looks at your screen and games when it can see (Claude, OpenAI, NVIDIA). Your pick is remembered.
+          Paste keys on the welcome screen or in <code>.env</code>.
+        </p>
         <h3>Offline mode</h3>
         <OfflinePanel onChanged={props.onRefresh} />
         <ReplyVoicePicker voice={props.voice} onVoice={props.onVoice} onPreview={props.onPreviewVoice} />
         <h3>Voice call</h3>
+        {c?.realtime_available && c.free_voice_available && (
+          <select value={c.call_mode ?? "auto"} onChange={(e) => props.onChoices({ call_mode: e.target.value })}>
+            <option value="auto">Auto (live voice if brain is OpenAI)</option>
+            <option value="free">Always her brain + reply voice</option>
+            <option value="live">OpenAI live voice (costs more)</option>
+          </select>
+        )}
         <p className="hint">
-          {c?.realtime_available
-            ? <>OpenAI Realtime · <b>{c.realtime_model}</b> · voice “{c.realtime_voice}”</>
-            : c?.free_voice_available
-              ? <>Free call: your speech is turned into text on this PC (the first call downloads a small speech model), <b>{c.chat_provider}</b> answers and your reply voice above speaks. Talk over her to interrupt.</>
+          {callVia(c) === "live"
+            ? <>OpenAI Realtime · <b>{c?.realtime_model}</b> · voice “{c?.realtime_voice}”</>
+            : callVia(c) === "free"
+              ? <>Your speech is turned into text on this PC (the first call downloads a small speech model), <b>{PROVIDER_LABEL[c?.chat_provider ?? ""] ?? c?.chat_provider}</b> answers and your reply voice above speaks. Talk over her to interrupt.</>
               : <>Needs an AI key in <code>.env</code> (<code>NVIDIA_API_KEY</code> is free). Text chat still works offline.</>}
         </p>
         <p className="hint">

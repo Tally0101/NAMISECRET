@@ -495,3 +495,17 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## Claude as a full brain option + a picker that sticks (2026-12-14)
+- Tally asked to "change it all to Anthropic", then clarified: an option, don't erase the others.
+  So nothing was removed; Settings -> "Nami's brain" lists Claude, OpenAI, NVIDIA and offline
+  (ones without a key are greyed out) and the pick is saved to .env (`NAMI_CHAT_PROVIDER`,
+  `NAMI_ANTHROPIC_MODEL`, `NAMI_CALL_MODE`) so it survives a restart.
+- Vision (game play + screen watching) follows the picked brain when it can see, instead of
+  "OpenAI first"; offline/mock brains fall back to Claude, OpenAI, NVIDIA in that order.
+- Voice calls: Anthropic has no realtime speech API, so `call_mode=auto` uses OpenAI Realtime only
+  when the brain is OpenAI; otherwise the free-call pipeline (local speech-to-text -> brain ->
+  reply voice). "OpenAI live voice" can still be forced in Settings.
+- When the picked provider has no key, startup uses the router default, then Claude, OpenAI,
+  NVIDIA (was OpenAI, Claude, NVIDIA).
+- Claude model choice in Settings: Opus 5.5 (default), Sonnet 5.5, Haiku 5.5, with prices shown.

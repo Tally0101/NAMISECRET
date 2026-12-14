@@ -1,5 +1,5 @@
 {
-  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override. NVIDIA (free: chat, reactions, game vision, free voice calls): set NAMI_CHAT_PROVIDER=nvidia; model checked on build.nvidia.com 2026-12-13.",
+  "$comment": "Intelligence router: which model handles which job. Every id here was checked on developers.openai.com/api/docs/models/all on 2026-12-13 (see docs/MODELS.md). Personality lives in nami_core/, so swapping a model never changes who Nami is. .env NAMI_CHAT_PROVIDER / NAMI_OPENAI_CHAT_MODEL / NAMI_REALTIME_MODEL still override. NVIDIA (free: chat, reactions, game vision, free voice calls): set NAMI_CHAT_PROVIDER=nvidia; model checked on build.nvidia.com 2026-12-13. Claude (Anthropic) is a full alternative: pick it in Settings (or NAMI_CHAT_PROVIDER=anthropic) and it runs chat, game talk, Minecraft, Discord, coach, duo, screen watching and game vision; voice calls then go speech-to-text -> Claude -> reply voice unless 'OpenAI live voice' is picked. Claude ids/prices from the claude-api reference (checked 2026-12-14). The player's pick in Settings always wins over this default.",
   "routes": {
     "chat": {
       "provider": "openai",
@@ -29,6 +29,8 @@
       "gpt-6.2-astra",
       "gpt-6-luna",
       "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
       "nvidia/nemotron-3.5-super-vl-120b-a12b"
     ],
     "voice": [

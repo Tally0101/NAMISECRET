@@ -23,7 +23,15 @@ from pydantic import BaseModel, Field
 
 from .companions import BUILTIN_ID, CompanionStore, personality_for, register_companions
 from .duo import DuoStore, Speaker, duo_history, duo_note, follow_up_note, register_duo, who_first
-from .config import REPO_ROOT, BadKeyError, Settings, load_settings, save_api_key
+from .config import (
+    ANTHROPIC_MODELS,
+    REPO_ROOT,
+    BadKeyError,
+    Settings,
+    load_settings,
+    save_api_key,
+    save_choices,
+)
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
 from .desk import register_desk
@@ -42,6 +50,7 @@ from .intelligence.providers import (
     ProviderError,
     make_provider,
 )
+from .intelligence.providers.anthropic_vision import AnthropicLook, AnthropicPolicy
 from .intelligence.providers.nvidia_vision import NvidiaLook, NvidiaPolicy
 from .intelligence.providers.openai_vision import OpenAILook, OpenAIPolicy
 from .intelligence.router import Router
@@ -144,7 +153,10 @@ class LimitsIn(BaseModel):
 
 
 class ConfigIn(BaseModel):
-    chat_provider: str
+    """Settings picks. Each one is optional and remembered in .env."""
+    chat_provider: str | None = None
+    anthropic_model: str | None = None
+    call_mode: str | None = None  # auto | live | free
 
 
 class ApiKeyIn(BaseModel):
@@ -434,6 +446,11 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "realtime_available": settings.realtime_available,
             # free call = local speech-to-text + this chat provider + Piper/browser voice
             "free_voice_available": p.name != "mock",
+            # what the call button does now: "live" (OpenAI Realtime), "free" (the brain) or None
+            "call_via": settings.call_via(p.name),
+            "call_mode": settings.call_mode,
+            "anthropic_model": settings.anthropic_model,
+            "anthropic_models": list(ANTHROPIC_MODELS),
             "keys_set": {k: bool(v) for k, v in (("openai", settings.openai_api_key),
                          ("nvidia", settings.nvidia_api_key), ("anthropic", settings.anthropic_api_key))},
             "realtime_model": settings.realtime_model,
@@ -448,12 +465,31 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.post("/api/config")
     async def set_config(body: ConfigIn):
-        if body.chat_provider not in settings.available_providers:
-            raise HTTPException(400, f"provider '{body.chat_provider}' has no API key configured")
+        """The Settings picker: which brain answers, which Claude model, how calls connect.
+        Picks are saved to .env so they survive a restart."""
+        name = body.chat_provider
+        if name is not None and name not in settings.available_providers:
+            raise HTTPException(400, f"provider '{name}' has no API key configured")
+        if body.anthropic_model is not None and body.anthropic_model not in ANTHROPIC_MODELS:
+            raise HTTPException(400, f"unknown Claude model '{body.anthropic_model}'")
+        if body.call_mode is not None and body.call_mode not in ("auto", "live", "free"):
+            raise HTTPException(400, f"unknown call mode '{body.call_mode}'")
+        old_model = settings.anthropic_model
+        if body.anthropic_model is not None:
+            settings.anthropic_model = body.anthropic_model
+        target = name or holder["provider"].name
+        if name is not None or (target == "anthropic" and settings.anthropic_model != old_model):
+            try:
+                new = make_provider(target, settings)
+            except ProviderError as e:
+                settings.anthropic_model = old_model
+                raise provider_error(e) from e
+            holder["provider"] = new
         try:
-            holder["provider"] = make_provider(body.chat_provider, settings)
-        except ProviderError as e:
-            raise provider_error(e) from e
+            save_choices(settings, chat_provider=name, anthropic_model=body.anthropic_model,
+                         call_mode=body.call_mode)
+        except OSError:
+            log.warning("couldn't save the Settings picks to .env; they last until restart")
         return await get_config()
 
     # -- welcome screen: the player's name and their own AI key ---------------
@@ -901,19 +937,25 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     policy_holder: dict = {"p": game_policy}
 
     def vision_provider() -> str | None:
-        """Who looks at the game: NVIDIA when chat runs on NVIDIA (free), else OpenAI, else NVIDIA."""
-        if settings.nvidia_api_key and holder["provider"].name == "nvidia":
-            return "nvidia"
-        if settings.openai_api_key:
-            return "openai"
-        return "nvidia" if settings.nvidia_api_key else None
+        """Who looks at the game and the screen: the brain picked in Settings when it can see
+        (Claude, OpenAI, NVIDIA), else the first of those with a key (offline/mock brains can't)."""
+        keys = {"anthropic": settings.anthropic_api_key, "openai": settings.openai_api_key,
+                "nvidia": settings.nvidia_api_key}
+        brain = holder["provider"].name
+        if keys.get(brain):
+            return brain
+        return next((p for p in ("anthropic", "openai", "nvidia") if keys[p]), None)
 
     def make_policy():
         want = vision_provider()
         p = policy_holder["p"]
-        if p is not None and (game_policy is not None or getattr(p, "name", None) == want):
+        if p is not None and (game_policy is not None or (getattr(p, "name", None) == want
+                                                           and (want != "anthropic" or p.model == settings.anthropic_model))):
             return p
-        if want == "nvidia":
+        if want == "anthropic":
+            policy_holder["p"] = AnthropicPolicy(settings.anthropic_api_key, settings.anthropic_model,
+                                                 settings.anthropic_effort)
+        elif want == "nvidia":
             policy_holder["p"] = NvidiaPolicy(settings.nvidia_api_key, settings.nvidia_vision_model)
         elif want == "openai":
             route = Router.load(settings.router_path).route("gaming")
@@ -1276,9 +1318,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return screen_looker
         want = vision_provider()
         cur = looker_holder["l"]
-        if cur is not None and getattr(cur, "name", None) == want:
+        if cur is not None and getattr(cur, "name", None) == want and (
+                want != "anthropic" or cur.model == settings.anthropic_model):
             return cur
-        if want == "nvidia":
+        if want == "anthropic":
+            looker_holder["l"] = AnthropicLook(settings.anthropic_api_key, settings.anthropic_model,
+                                               settings.anthropic_effort)
+        elif want == "nvidia":
             looker_holder["l"] = NvidiaLook(settings.nvidia_api_key, settings.nvidia_vision_model)
         elif want == "openai":
             looker_holder["l"] = OpenAILook(settings.openai_api_key, Router.load(settings.router_path).route("gaming").model)
