@@ -15,6 +15,7 @@ await page.addInitScript(() => {
     // This script checks the ✨ panel, not the 3D room. CI runners have no GPU, so the room renders
     // on the CPU (SwiftShader); on "high" it starves the page and clicks time out waiting for frames.
     localStorage.setItem("nami.graphics", "low");
+    localStorage.setItem("nami.maxFps", "4");   // CI drew ~2-3 fps uncapped; leave the page time for clicks
   } catch { /* sandboxed mod frames have no storage */ }
 });
 // 18+ gate (src/safety): answer it for this test backend so it doesn't cover the app
@@ -29,8 +30,6 @@ const results = {};
 
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas");
-// this script checks the ✨ panel: keep the CPU-rendered room to a few frames so clicks aren't starved on CI
-await page.evaluate(() => window.namiStage?.debug.setFrameCap?.(8));
 await page.waitForTimeout(3000);
 // The ✨ panel can stay in the page while another drawer (chat) covers or hides it, so check that its
 // tabs are visible, not just present, and reopen it when they aren't.
@@ -45,10 +44,18 @@ const tab = async (name) => { await open(); await page.click(`.play-tab:has-text
 // can wait for minutes although nothing moves; the waits that follow each click still verify it worked.
 const press = async (sel) => { const l = page.locator(sel).first(); await l.waitFor({ state: "visible" }); await l.click({ force: true }); };
 
+// Frames per second the page manages (CI diagnosis: GPU-less runners draw on the CPU).
+const fps = (label) => page.evaluate(() => new Promise((res) => {
+  let n = 0; const t0 = performance.now();
+  const tick = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else res(n / 2); };
+  requestAnimationFrame(tick);
+})).then((f) => console.log(`fps ${label}: ${f}`));
+await fps("before clip buffer");
 // clip buffer on early so it has something to save
 await tab("clips");
 await page.check('.play-list input[type="checkbox"]');
 await page.waitForSelector(".clip-fab");
+await fps("after clip buffer on");
 
 // trivia (offline: built-in questions)
 await tab("games");
@@ -56,6 +63,7 @@ await press('.play-card:has-text("Trivia Night")');
 await press('.play-game button:has-text("start")');
 await page.waitForSelector(".quiz-choice");
 for (let i = 0; i < 8; i++) {
+  console.log(`trivia question ${i + 1}`);
   // answer while the question is open; on a slow CI runner its timer can run out first, which
   // disables the choices and shows "⏎" straight away, so only click a choice that is still enabled
   const next = page.locator('.play-game button:has-text("⏎")');

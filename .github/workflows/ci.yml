@@ -119,12 +119,14 @@ jobs:
       - name: Run browser tests
         run: |
           cd "$RUNNER_TEMP/e2e"
+          failed=""
           for t in smoke play overlay desk photo rooms; do
             echo "::group::$t"
             mkdir -p "out/$t"
-            node "$t.mjs" http://127.0.0.1:8765 "out/$t"
+            node "$t.mjs" http://127.0.0.1:8765 "out/$t" || failed="$failed $t"
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "::error::browser tests failed:$failed"; exit 1; fi
       - name: Upload screenshots and backend log
         if: failure()
         uses: actions/upload-artifact@v7
