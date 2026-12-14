@@ -115,6 +115,15 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - [x] Duo mode: second companion beside her, turn-taking, own voices, two-person framing
 - [ ] Measure duo fps on the PC with two VRMs; partner path-finding and sitting together
 
+## Nami's own voice + phone notifications (improvements 7-8 of the plan doc, 2026-12-14) 🟡
+- [x] `own_voice` in voice_config.json: OpenAI custom voice for calls, ElevenLabs clone for replies,
+      free local match; licence gate; Settings says which engine speaks (docs/VOICE.md)
+- [x] Kokoro as an optional free local voice (download + checksum)
+- [ ] Hire the voice actor, sign the contract, record; OpenAI custom-voice access via sales
+- [ ] Decide the paid build's free voice (Kokoro/Piper are GPL through espeak-ng)
+- [x] Phone notifications: Web Push over Tailscale HTTPS, Discord DM fallback, quiet hours, 6/day
+- [ ] Test notifications on a real Android phone and iPhone, Wi-Fi and mobile data
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

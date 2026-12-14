@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added (Nami's own voice)
+- Settings → Nami's voice has **Nami's own voice** (now the default): her recorded voice once a
+  voice actor's contract is in place, otherwise the closest free voice on this PC. Under the picker
+  it says which engine is really speaking.
+- Ready for a licensed voice actor: an OpenAI custom voice for calls and an ElevenLabs clone for
+  text replies, set in `nami_core/voice_config.json`. NAMI won't use a recorded voice until the
+  contract is recorded there. Steps in docs/VOICE.md.
+- **Kokoro** free voices (Heart, Bella, Nicole, Sky, Emma) as an optional install
+  (`uv sync --extra kokoro`), downloaded once (about 120 MB) and checked.
+
+### Added (phone notifications)
+- 📱 → Notifications: your phone can get a notification when a reminder you set rings, when she
+  answers a text after you closed the page, when the weekly recap video is ready, and when she
+  finishes a Minecraft build. Never "I miss you"-type messages. At most 6 a day, quiet hours
+  22:00-08:00 (reminders still come), a switch for each kind, and a test button.
+- Uses HTTPS through Tailscale (one button after enabling HTTPS in Tailscale); iPhone needs
+  "Add to Home Screen". Or pick "DM me on Discord" if her Discord bot is set up. docs/PHONE.md.
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

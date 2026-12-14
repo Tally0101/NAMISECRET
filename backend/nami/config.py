@@ -99,6 +99,8 @@ class Settings(BaseModel):
     port: int = 8765
     # Phone companion server (off until switched on in the app; home network only)
     phone_port: int = 8766
+    # Web Push "sub" contact (RFC 8292): push services may use it to reach whoever runs the server.
+    push_contact: str = "mailto:nami-push@example.com"
 
     @property
     def available_providers(self) -> list[str]:
@@ -201,6 +203,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
         "phone_port": _env("NAMI_PHONE_PORT"),
+        "push_contact": _env("NAMI_PUSH_CONTACT"),
         "cloud_url": _env("NAMI_CLOUD_URL"),
     }
     # Model choices come from config/router.json unless .env overrides them.

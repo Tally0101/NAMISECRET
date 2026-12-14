@@ -495,3 +495,37 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## ADR-041: Nami's own voice is one licensed actor behind a licence gate (2026-12-14)
+- One adult voice actor, three engines: an OpenAI custom voice for live calls, an ElevenLabs clone
+  for text replies, a free local voice (Kokoro, else Piper) as the closest match. Configured in
+  `nami_core/voice_config.json` → `own_voice` (ids are not secrets; the contract stays out of git).
+- A recorded voice is only used when `own_voice.licence` records a contract, an adult actor and
+  consent to AI synthesis; the paid build also needs commercial use and the character name
+  (`release_problems()`). Without that she quietly keeps the stock voices.
+- Text replies default to the alias `nami`, resolved on the backend (clone → offline match →
+  browser) so the frontend never needs to know which engine is real; `/api/tts` reports it in
+  `x-nami-voice-engine` and Settings says which engine is speaking. Billing follows the resolved
+  engine. Discord calls and the recap video always use the free local voice.
+- Realtime takes a custom voice as `{"id": "voice_..."}`, a preset as a string
+  (`own_voice.realtime_voice_field`). `NAMI_REALTIME_VOICE` still overrides.
+- Kokoro is an optional extra, not the fix for Piper's GPL: kokoro-onnx phonemises with espeak-ng
+  (GPL-3.0, bundled by espeakng-loader). Its model files download from GitHub with pinned sha256.
+  The paid build's free-voice choice is open (docs/VOICE.md).
+
+## ADR-042: Phone notifications are Web Push over Tailscale HTTPS, Discord DM as fallback (2026-12-14)
+- Standard Web Push (pywebpush, VAPID) instead of APNs/FCM SDKs: no developer accounts, works for
+  the existing phone page, end-to-end encrypted to the browser. Browsers need HTTPS, so the phone
+  server can load a `tailscale cert` certificate (90 days, renewed by NAMI at < 30 days left).
+  One server: with HTTPS on, the plain HTTP address stops.
+- Only four kinds, each with a switch: reminders the player set, her late answer to a phone text
+  (the page reports hidden/visible; a closed request also counts), the weekly recap video, a
+  finished Minecraft build. No re-engagement messages ever (CLAUDE.md). Max 6 a day, quiet
+  hours 22:00-08:00 except player-set reminders. Generic lock-screen text by default.
+- Subscriptions must point at a known browser push service (FCM, Apple, Mozilla, Microsoft) so a
+  paired phone can't make the PC call arbitrary URLs. 404/410 deletes the subscription; unpairing
+  deletes all of a phone's subscriptions at once. The VAPID private key stays in
+  data/phone/vapid.json and no endpoint returns it.
+- "DM me on Discord": the existing bot gets a `dm` command that only ever messages the bot's owner.
+- Sending blocks on the network, so callers in the event loop use `notify_soon` (thread pool);
+  the Discord DM hops back to the loop with `run_coroutine_threadsafe`.

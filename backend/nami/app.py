@@ -5,6 +5,7 @@ Run: `uv run python -m nami` from backend/ (see README).
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -50,6 +51,8 @@ from .life.journal import JOURNAL_TASK
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
+from .phone_push import PhoneNotifier, reminder_line
+from .phone_tls import PhoneTls
 from .phone import (
     PhoneHub,
     PhoneServer,
@@ -380,9 +383,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     phone_hub = PhoneHub(settings.data_dir / "phone", port=settings.phone_port)
     phone_holder: dict = {}
+    # phone notifications (Web Push or a Discord DM): only what the player set or asked for
+    notifier = PhoneNotifier(settings.data_dir / "phone", contact=settings.push_contact,
+                             sender_name=lambda: persona().name)
+    phone_hub.on_remove.append(notifier.forget_device)
+    phone_tls = PhoneTls(settings.data_dir / "phone")
+    everyday.notify = lambda kind, due_at, text: notifier.notify("reminder", reminder_line(kind, due_at),
+                                                                detail=f"⏰ {text}", tag=f"reminder-{int(due_at)}")
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
+        phone_holder["loop"] = asyncio.get_running_loop()   # for Discord DMs sent from notification threads
         if phone_hub.enabled:  # the player switched the phone on earlier: bring it back
             await phone_holder["server"].start()
         yield
@@ -395,6 +406,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.settings = settings
     app.state.store = store
     app.state.everyday = everyday
+    app.state.notifier = notifier
+    app.state.phone_tls = phone_tls
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
@@ -1139,6 +1152,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                         remember=remember_game, spawn=minecraft_spawn,
                         records_path=settings.data_dir / "mc_challenges.json")
     app.state.minecraft = mc
+    mc.notify = lambda line: notifier.notify_soon("build", line, tag="build")
 
     async def mc_shutdown():   # never leave her bot running in someone's world
         await mc.disconnect(quiet=True)
@@ -1221,6 +1235,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                      on_call=lambda label: scene.report(SceneReport(playing=label)),
                      remember=remember_call, spawn=discord_spawn)
     app.state.discord = dc
+
+    def dc_dm(text: str) -> bool:
+        """Notification by Discord DM (called from a worker thread): only to the bot's owner."""
+        loop = phone_holder.get("loop")
+        if loop is None or loop.is_closed():
+            return False
+        try:
+            return asyncio.run_coroutine_threadsafe(dc.dm(text), loop).result(timeout=10)
+        except Exception:  # noqa: BLE001
+            return False
+    notifier.discord_dm = dc_dm
 
     async def dc_shutdown():   # never leave her sitting in someone's call
         await dc.stop()
@@ -1428,7 +1453,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         achievements=lambda: {a.id: a.title for a in _play["stats"].achievements},
         clips=lambda: _play["clips"].list(limit=200),
         diary=lambda: [e.to_dict() for e in life.journal.list(limit=21)]),
-        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)))
+        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)),
+        notify=lambda line: notifier.notify_soon("recap", line, tag="recap"))
 
     # -- photo mode + "Playing with Nami" Discord status (nami/play/share_routes.py) --
     app.state.share = register_share(app, settings)
@@ -1527,12 +1553,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     phone_holder["server"] = PhoneServer(
         lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history, me=phone_me,
-                                dist=settings.frontend_dist),
-        settings.phone_port)
-    register_phone(app, phone_hub, phone_holder["server"])
+                                dist=settings.frontend_dist, notifier=notifier),
+        settings.phone_port, tls=phone_tls)
+    register_phone(app, phone_hub, phone_holder["server"], notifier)
     app.state.phone_hub = phone_hub
     app.state.phone_app = lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history,
-                                                  me=phone_me, dist=settings.frontend_dist)
+                                                  me=phone_me, dist=settings.frontend_dist, notifier=notifier)
 
     # -- frontend ------------------------------------------------------------
     dist: Path = settings.frontend_dist

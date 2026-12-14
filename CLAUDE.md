@@ -23,5 +23,7 @@
 ## Where things are
 - Voice pipeline: `frontend/src/voice/` (WebRTC client + pure event tracker) and `backend/nami/voice/realtime.py` (ephemeral secrets).
 - Avatar: `frontend/src/avatar/` — `director.ts` (behaviour, pure, tested), `stage.ts`, `proceduralAvatar.ts`, `vrmAvatar.ts`, `room.ts`.
+- Nami's own voice: `backend/nami/voice/own_voice.py` + `nami_core/voice_config.json` → `own_voice` (docs/VOICE.md).
+- Phone notifications: `backend/nami/phone_push.py`, `phone_tls.py`, `frontend/src/phone/sw.ts` (docs/PHONE.md).
 - Character state: `backend/nami/expression/state.py` + `nami_core/character_state.json`.
 - Update ROADMAP.md, CHANGELOG.md and docs/DECISIONS.md when behaviour or architecture changes.

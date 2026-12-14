@@ -245,3 +245,31 @@ Sprint 4.
   FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
+
+## 2026-12-14: Nami's own voice and phone notifications
+- developers.openai.com/api/docs/guides/custom-voices: recording-based custom voices are for
+  eligible customers (contact sales). Consent recording (fixed phrase) to POST
+  /v1/audio/voice_consents → consent id; sample (≤60 s, ≥5 s speech, ≤10 MiB; mpeg/wav/ogg/aac/
+  flac/webm/mp4) to POST /v1/audio/voices → `id`. Realtime: `session.audio.output.voice = {"id": ...}`
+  with gpt-realtime-2.1-mini, set before the first audio response. Not compatible with Zero Data
+  Retention; 20 voices per organisation. Prompt-made voices only work in GPT-Live.
+- kokoro-onnx 0.6.1 (MIT, PyPI) depends on phonemizer (GPL-3.0) and espeakng-loader 0.2.4 (MIT
+  wrapper that ships libespeak-ng, GPL-3.0; checked the installed wheel). Model files from
+  github.com/thewh1teagle/kokoro-onnx release model-files-v1.0: kokoro-v1.0.int8.onnx (92,361,271
+  bytes, sha256 6e742170…) and voices-v1.0.bin (28,214,398 bytes, sha256 bca610b8…). API:
+  `Kokoro(model, voices).create(text, voice, speed, lang) -> (float32 samples, 24000)`. Measured in
+  the container: load 0.5 s; 3.6 s of audio in 0.9 s on 4 cores.
+- misaki 0.9.4 (Apache-2.0) also pulls phonemizer-fork + espeakng-loader for its English extra.
+- pywebpush 2.5.0 (MPL-2.0; deps py-vapid 1.9.6 MPL-2.0, http-ece, cryptography, requests,
+  aiohttp): `webpush(subscription_info, data, vapid_private_key, vapid_claims={"sub"}, ttl, timeout,
+  headers)`; raises WebPushException with `.response`; 404/410 mean the subscription is gone.
+  Encryption checked in tests/backend/test_phone_push.py by decrypting with http_ece.
+- tailscale.com/kb/1153/enabling-https: enable MagicDNS + HTTPS in the admin console (publishes
+  machine names in the CT log); Let's Encrypt certs last 90 days; files from `tailscale cert` are
+  not renewed by tailscaled. github.com/tailscale/tailscale cmd/tailscale/cli/cert.go:
+  `tailscale cert [--cert-file f] [--key-file f] <domain>`; valid domains are `CertDomains` in
+  `tailscale status --json`.
+- Apple web push (iOS/iPadOS 16.4+): only for web apps added to the Home Screen; permission must be
+  requested from a user gesture; every push must show a notification.
+- Headless Chromium in the container registers the service worker but has no push service
+  ("push service not available"), so delivery to a real phone is untested.
