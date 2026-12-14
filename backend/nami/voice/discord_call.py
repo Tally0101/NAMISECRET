@@ -145,7 +145,8 @@ class DiscordCall:
         self.tts = tts
         self.budget_check = budget_check
         self.record_cost = record_cost
-        self.voice = voice if voice and voice.startswith("piper:") else f"piper:{DEFAULT_PIPER_VOICE}"
+        # free local voices only (WAV, never billed): Kokoro or Piper
+        self.voice = voice if voice and voice.startswith(("piper:", "kokoro:")) else f"piper:{DEFAULT_PIPER_VOICE}"
         self.owner_name = owner_name
         self.on_call = on_call
         self.remember = remember
@@ -274,6 +275,14 @@ class DiscordCall:
     async def leave(self) -> dict:
         self._send({"cmd": "leave"})
         return self.snapshot()
+
+    async def dm(self, text: str) -> bool:
+        """A notification by DM to the bot's owner only (phone_push.py, 'DM me on Discord').
+        Only while her bot is logged in; nobody else can be messaged."""
+        if self.phase not in ("online", "in_call") or not self.bot.get("owner_known"):
+            return False
+        self._send({"cmd": "dm", "text": short_line(text) if len(text) > 300 else text})
+        return True
 
     def ignore(self, user_id: str, on: bool = True) -> dict:
         if not re.fullmatch(r"[0-9]{5,25}", user_id or ""):

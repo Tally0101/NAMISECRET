@@ -9,6 +9,7 @@ config. Verified against the client_secrets API reference (Dec 2026).
 from __future__ import annotations
 
 from ..scene import REALTIME_TOOLS
+from .own_voice import realtime_voice_field
 
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -49,7 +50,8 @@ def build_session_config(*, model: str, voice: str, instructions: str, vad: str)
                 "transcription": {"model": "gpt-transcribe"},
                 "noise_reduction": {"type": "far_field"},
             },
-            "output": {"voice": voice},
+            # a preset is a plain string ("marin"); her own custom voice is {"id": "voice_..."}
+            "output": {"voice": realtime_voice_field(voice)},
         },
         # Walk around the room / aim the webcam (validated, performed by the app).
         "tools": REALTIME_TOOLS,

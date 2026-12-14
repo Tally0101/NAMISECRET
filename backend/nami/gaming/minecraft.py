@@ -276,6 +276,7 @@ class MinecraftAgent:
         self.record_cost = record_cost
         self.on_playing = on_playing
         self.remember = remember
+        self.notify: Callable[[str], None] | None = None   # phone notification (phone_push.py)
         self._spawn = spawn or self._spawn_node
         self.clock = clock
         self.settings = McSettings()
@@ -558,6 +559,8 @@ class MinecraftAgent:
             # her own jobs: react when they finish (a fail she should own, or a win worth a cheer)
             if not ok and a.get("type"):
                 self._failed[describe_action(a)] = self.clock()
+            if ok and a.get("type") == "build" and m.get("id") != "auto" and self.notify is not None:
+                self.notify("Nami finished the Minecraft build")
             if (a.get("type") in ("collect", "build", "attack", "sleep", "give", "come") and m.get("id") != "auto"
                     and self._chain < MAX_CHAIN):
                 self._chain += 1

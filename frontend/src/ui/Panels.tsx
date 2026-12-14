@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BUILTIN_ROOMS } from "../avatar/rooms";
 import { roomSpots } from "../avatar/customRoom";
 import { placesOf } from "../avatar/locomotion";
-import { api, type MemoryRecord, type SpendTotals, type TtsVoice, type WakeStatus } from "../lib/api";
+import { api, type MemoryRecord, type SpendTotals, type TtsVoice, type TtsVoices, type WakeStatus } from "../lib/api";
 import { BRAIN_LABEL, CLAUDE_MODEL_LABEL, callVia, type BackendConfig, type CallPhase, type CharacterState, type Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
@@ -46,19 +46,22 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
   );
 }
 
-/** Pick the voice Nami reads text-chat replies with; downloads Piper voices on demand. */
+/** Pick the voice Nami reads text-chat replies with; downloads Kokoro/Piper voices on demand. */
 export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) => void; onPreview: (id: string) => void }) {
-  const [voices, setVoices] = useState<TtsVoice[]>([]);
+  const [info, setInfo] = useState<TtsVoices | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api.ttsVoices().then((r) => setVoices(r.voices)).catch((e) => setError((e as Error).message)); }, []);
+  useEffect(() => {
+    api.ttsVoices(props.voice).then(setInfo).catch((e) => setError((e as Error).message));
+  }, [props.voice]);
+  const voices = info?.voices ?? [];
   const current = voices.find((v) => v.id === props.voice);
   const download = async (id: string) => {
     setBusy(id); setError(null);
     try {
-      const r = await api.downloadVoice(id);
-      setVoices(r.voices);
+      await api.downloadVoice(id);
       props.onVoice(id);
+      setInfo(await api.ttsVoices(id));
     } catch (e) { setError((e as Error).message); }
     setBusy(null);
   };
@@ -70,22 +73,35 @@ export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) =
       </optgroup>
     ) : null;
   };
+  const own = info?.own_voice;
   return (
     <>
       <h3>Nami's voice (text chat)</h3>
       <select value={props.voice} onChange={(e) => {
         const v = voices.find((x) => x.id === e.target.value);
-        if (v && !v.installed) void download(v.id); else props.onVoice(e.target.value);
+        if (v && !v.installed && v.engine !== "nami") void download(v.id); else props.onVoice(e.target.value);
       }}>
         {!current && props.voice && <option value={props.voice}>{props.voice}</option>}
+        {group("nami", "Her own voice")}
+        {group("kokoro", "Kokoro (free, runs on this PC)")}
         {group("piper", "Piper (free, runs on this PC)")}
         {group("elevenlabs", "ElevenLabs (paid)")}
         {group("browser", "Built in")}
       </select>
       <button className="pill-btn ghost" disabled={!current?.installed || !!busy} onClick={() => props.onPreview(props.voice)}>test voice</button>
-      {busy && <p className="hint">Downloading {busy.replace("piper:", "")} (about 60 MB)…</p>}
+      {busy && <p className="hint">Downloading {busy.replace(/^(piper|kokoro):/, "")} ({busy.startsWith("kokoro:") ? "about 120 MB, once for all Kokoro voices" : "about 60 MB"})…</p>}
       {error && <p className="hint error">{error}</p>}
+      {info?.speaking && current?.installed && (
+        <p className="hint">Speaking now: <b>{info.speaking.label}</b>{info.speaking.note ? ` (${info.speaking.note})` : ""}.</p>
+      )}
       {current && <p className="hint">{current.description} <span className="muted">Licence: {current.license}.</span></p>}
+      {props.voice === "nami" && !current?.installed && info && (
+        <p className="hint">No free voice on this PC yet: pick a Kokoro or Piper voice once to download it.{!info.kokoro_available && " (Kokoro needs: uv sync --extra kokoro in backend.)"}</p>
+      )}
+      {own && (
+        <p className="hint">Calls: {own.live ? `her own recorded voice` : info?.live_voice_custom ? "a custom voice set in .env" : "OpenAI's preset voice"}.
+          {own.set_up && !own.licensed && <> Her recorded voice is set up but not used yet: {own.problems.join("; ")}.</>}</p>
+      )}
       {!voices.some((v) => v.engine === "elevenlabs") && <p className="hint">Add <code>ELEVENLABS_API_KEY</code> to <code>.env</code> for ElevenLabs voices.</p>}
     </>
   );

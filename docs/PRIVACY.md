@@ -106,6 +106,19 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   things about you in front of friends. The bot token is read only by config.py and passed to the
   bot process's environment; no endpoint returns it.
 
+## Phone notifications and her own voice (2026-12-14)
+- Notifications are off until you turn them on, on the phone, and you pick which kinds in 📱.
+  They go through your phone browser's push service (Google, Apple, Mozilla or Microsoft),
+  end-to-end encrypted to the browser, so the push service can't read them. By default the text
+  is generic ("Your 6:00 PM reminder"). Discord DMs instead go through Discord as normal messages
+  to you only. Data kept on the PC: data/phone/vapid.json (key pair, never sent), push.json
+  (subscriptions), notify.json (settings and today's send times). Removing a phone deletes its
+  subscriptions.
+- HTTPS through Tailscale puts the PC's Tailscale name in the public Certificate Transparency log.
+- Her own recorded voice (when set up) is an OpenAI custom voice and an ElevenLabs voice in the
+  account owner's accounts; what she says goes to them the same way as with stock voices. OpenAI
+  voice creation isn't compatible with Zero Data Retention.
+
 ## Custom companions and the phone page (2026-12-13)
 - Custom companions (👤) are stored in `data/companions/` (git-ignored). An imported VRM is
   copied there and never uploaded; exporting a companion to share it includes only the

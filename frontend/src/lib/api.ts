@@ -9,9 +9,19 @@ export const BASE =
     ? "http://127.0.0.1:8765"
     : "";
 
+/** Which engine is really talking for the picked voice ("nami" resolves to her clone or a free match). */
+export interface TtsSpeaking { voice: string; engine: string; label: string; own_voice: boolean; note: string }
+export interface OwnVoiceStatus {
+  name: string; set_up: boolean; licensed: boolean; live: boolean; replies: boolean; offline_voice: string; problems: string[];
+}
+export interface TtsVoices {
+  voices: TtsVoice[]; default: string; piper_available: boolean; kokoro_available: boolean;
+  speaking: TtsSpeaking; own_voice: OwnVoiceStatus; live_voice_custom: boolean;
+}
+
 export interface TtsVoice {
   id: string;
-  engine: "piper" | "elevenlabs" | "browser";
+  engine: "nami" | "kokoro" | "piper" | "elevenlabs" | "browser";
   name: string;
   description: string;
   license: string;
@@ -244,7 +254,7 @@ export const api = {
   expression: (text: string) => post<{ expression: ExpressionEvent }>("/api/expression", { text }),
   scene: (r: SceneReport) => post<unknown>("/api/scene", r),
   validateAction: (a: SceneAction) => post<{ action: SceneAction | null }>("/api/scene/validate", a),
-  ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
+  ttsVoices: (picked?: string) => call<TtsVoices>(`/api/tts/voices${picked ? `?voice=${encodeURIComponent(picked)}` : ""}`),
   downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
   /** Synthesize speech; returns the encoded audio (wav or mp3). */
   mc: (since = 0) => call<McView>(`/api/minecraft?since=${since}`),

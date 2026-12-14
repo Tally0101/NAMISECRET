@@ -61,6 +61,8 @@ from .life.journal import JOURNAL_TASK
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
 from .personality import CoreCache, build_instructions
+from .phone_push import PhoneNotifier, reminder_line
+from .phone_tls import PhoneTls
 from .phone import (
     PhoneHub,
     PhoneServer,
@@ -84,6 +86,7 @@ from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response
 from .voice.discord_call import DiscordCall, DiscordError
 from .voice.realtime import RealtimeSessionFactory
 from .voice.stt import LocalTranscriber, SttError, Transcriber
+from .voice.own_voice import read_own_voice
 from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
 from .voice.wake import PAUSE_REASONS, WakeService
 from .world import WorldState, load_world, save_world
@@ -404,7 +407,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     scene.extras.append(everyday.describe)
     coach = Coach(settings.data_dir / "coach.json")   # post-game recap, hint-first help, no spoilers
     scene.extras.append(coach.standing_rules)
-    tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
+    own_voice = read_own_voice(settings.core_dir)   # her own licensed voice (docs/VOICE.md)
+    tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice,
+                            own=own_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
     }
@@ -435,9 +440,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     phone_hub = PhoneHub(settings.data_dir / "phone", port=settings.phone_port)
     phone_holder: dict = {}
+    # phone notifications (Web Push or a Discord DM): only what the player set or asked for
+    notifier = PhoneNotifier(settings.data_dir / "phone", contact=settings.push_contact,
+                             sender_name=lambda: persona().name)
+    phone_hub.on_remove.append(notifier.forget_device)
+    phone_tls = PhoneTls(settings.data_dir / "phone")
+    everyday.notify = lambda kind, due_at, text: notifier.notify("reminder", reminder_line(kind, due_at),
+                                                                detail=f"⏰ {text}", tag=f"reminder-{int(due_at)}")
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
+        phone_holder["loop"] = asyncio.get_running_loop()   # for Discord DMs sent from notification threads
         if phone_hub.enabled:  # the player switched the phone on earlier: bring it back
             await phone_holder["server"].start()
         yield
@@ -450,6 +463,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.settings = settings
     app.state.store = store
     app.state.everyday = everyday
+    app.state.notifier = notifier
+    app.state.phone_tls = phone_tls
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
@@ -830,17 +845,27 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return HTTPException(e.status, detail={"engine": e.engine, "message": str(e)})
 
     @app.get("/api/tts/voices")
-    async def tts_voices():
+    async def tts_voices(voice: str | None = None):
+        picked = voice if voice and len(voice) <= 120 else tts.default_voice
         return {"voices": tts.voices(), "default": tts.default_voice,
-                "piper_available": tts.piper.available}
+                "piper_available": tts.piper.available, "kokoro_available": tts.kokoro.available,
+                "speaking": tts.speaking(picked), "own_voice": tts.own.status(),
+                "live_voice_custom": settings.realtime_voice.startswith("voice_")}
 
     @app.post("/api/tts/voices/download")
     async def tts_download(body: TtsDownloadIn):
-        engine, voice = tts.engine(body.voice) if ":" in body.voice else (None, "")
-        if engine is not tts.piper:
-            raise HTTPException(400, "only Piper voices can be downloaded")
         try:
-            await run_in_threadpool(tts.piper.download, voice)
+            engine, voice = tts.engine(body.voice) if ":" in body.voice else (None, "")
+        except TtsError as e:
+            raise tts_error(e) from e
+        if engine is tts.kokoro:
+            job = tts.kokoro.download
+        elif engine is tts.piper:
+            job = lambda: tts.piper.download(voice)  # noqa: E731
+        else:
+            raise HTTPException(400, "only Kokoro and Piper voices can be downloaded")
+        try:
+            await run_in_threadpool(job)
         except TtsError as e:
             raise tts_error(e) from e
         return {"voices": tts.voices()}
@@ -876,17 +901,19 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     @app.post("/api/tts")
     async def speak(body: TtsIn):
-        paid = body.voice.startswith("elevenlabs:")
+        real = tts.resolve(body.voice)   # "nami" -> her clone or the free voice that matches
+        paid = real.startswith("elevenlabs:")
         if paid:
             budget_check()
         try:
-            audio, mime = await run_in_threadpool(tts.synthesize, body.voice, body.text)
+            audio, mime = await run_in_threadpool(tts.synthesize, real, body.text)
         except TtsError as e:
             raise tts_error(e) from e
         if paid:
             ledger.record(costs.per_1k_chars(ELEVENLABS_MODEL, len(body.text)), kind="tts",
                           model=ELEVENLABS_MODEL, session_id=body.session_id)
-        return Response(audio, media_type=mime, headers={"cache-control": "no-store"})
+        return Response(audio, media_type=mime, headers={"cache-control": "no-store",
+                                                         "x-nami-voice-engine": real.partition(":")[0]})
 
     @app.post("/api/tts/timed")
     async def speak_timed(body: TtsIn):
@@ -1242,6 +1269,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                         records_path=settings.data_dir / "mc_challenges.json",
                         skills_path=settings.data_dir / "mc_skills.json", data_dir=settings.data_dir)
     app.state.minecraft = mc
+    mc.notify = lambda line: notifier.notify_soon("build", line, tag="build")
 
     async def mc_shutdown():   # never leave her bot running in someone's world
         await mc.disconnect(quiet=True)
@@ -1356,10 +1384,21 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     dc = DiscordCall(REPO_ROOT, settings.discord_bot_token, get_provider=lambda: holder["provider"],
                      instructions=dc_instructions, transcriber=stt, tts=tts, budget_check=ledger.check,
-                     record_cost=record_dc_cost, voice=settings.tts_voice,
+                     record_cost=record_dc_cost, voice=(getattr(tts, "offline_voice", lambda: None)() or settings.tts_voice),
                      on_call=lambda label: scene.report(SceneReport(playing=label)),
                      remember=remember_call, spawn=discord_spawn)
     app.state.discord = dc
+
+    def dc_dm(text: str) -> bool:
+        """Notification by Discord DM (called from a worker thread): only to the bot's owner."""
+        loop = phone_holder.get("loop")
+        if loop is None or loop.is_closed():
+            return False
+        try:
+            return asyncio.run_coroutine_threadsafe(dc.dm(text), loop).result(timeout=10)
+        except Exception:  # noqa: BLE001
+            return False
+    notifier.discord_dm = dc_dm
 
     async def dc_shutdown():   # never leave her sitting in someone's call
         await dc.stop()
@@ -1609,13 +1648,14 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger=ledger, costs=costs, watch=watch, minecraft=mc))
     # -- weekly "Our week" recap video (nami/play/recap.py) --------------------
     _play = app.state.play
-    _recap_voice = settings.tts_voice if settings.tts_voice.startswith("piper:") else "piper:en_US-hfc_female-medium"
+    _recap_voice = getattr(tts, "offline_voice", lambda: None)() or "piper:en_US-hfc_female-medium"   # free, local: never paid for
     register_recap(app, RecapStore(
         settings.data_dir / "nami.sqlite3", stats_values=_play["stats"].values, unlocked=_play["stats"].unlocked,
         achievements=lambda: {a.id: a.title for a in _play["stats"].achievements},
         clips=lambda: _play["clips"].list(limit=200),
         diary=lambda: [e.to_dict() for e in life.journal.list(limit=21)]),
-        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)))
+        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)),
+        notify=lambda line: notifier.notify_soon("recap", line, tag="recap"))
 
     # -- photo mode + "Playing with Nami" Discord status (nami/play/share_routes.py) --
     app.state.share = register_share(app, settings)
@@ -1714,12 +1754,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     phone_holder["server"] = PhoneServer(
         lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history, me=phone_me,
-                                dist=settings.frontend_dist),
-        settings.phone_port)
-    register_phone(app, phone_hub, phone_holder["server"])
+                                dist=settings.frontend_dist, notifier=notifier),
+        settings.phone_port, tls=phone_tls)
+    register_phone(app, phone_hub, phone_holder["server"], notifier)
     app.state.phone_hub = phone_hub
     app.state.phone_app = lambda: build_phone_app(phone_hub, chat=phone_chat, history=phone_history,
-                                                  me=phone_me, dist=settings.frontend_dist)
+                                                  me=phone_me, dist=settings.frontend_dist, notifier=notifier)
 
     # -- frontend ------------------------------------------------------------
     dist: Path = settings.frontend_dist
