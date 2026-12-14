@@ -73,11 +73,47 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
+## Sharing and coming back (ideas 6-7 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ Room codes (offline long code, visit mode, "get this look" boxes, keep layout) — tested, checked headless (docs/ROOMS.md, ADR-037)
+- 🟡 Friend invites + best friends poster: app side done; ⬜ website endpoints (PR 9 site), ⬜ invite field in the welcome screen, ⬜ `nami://` deep links
+- ✅ "Our week" recap video (offer card, clips + stats + trophies + diary + Piper narration, 30-60 s) — rendered end to end headless; ⬜ heard with a real Piper voice on the PC; ⬜ music / caption templates; ⬜ longer recaps or tag removal for paid plans (no paywalls yet)
+
+## Sharing: photo mode + "Playing with Nami" status (ideas 3 and 5 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ 📸 Photo mode: pause, poses, faces, orbit camera, filters, frames, 4 sizes, Pictures/NAMI, copy picture, PC wallpaper (Windows), tag (docs/PLAY.md, ADR-040) — checked headless with the placeholder avatar
+- ⬜ Check the held poses on the real VRM (the placeholder has no arm bones), and on Windows/WebView2 (copy picture, set wallpaper)
+- ⬜ Sticker packs, more frames; tag removal for paid plans (labels only now, no paywall)
+- ✅ Discord status ("Playing X with Nami", timer, Get NAMI button, off switch + hide game name) — protocol unit-tested against a fake Discord
+- ⬜ Live test with the Discord app on the PC; upload a "nami" Rich Presence art asset; set NAMI_SITE_URL when the site is live
+
+## Chat vs Nami + Minecraft challenges (ideas 1-2 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ Challenges: build-off from a blueprint set, hide and seek (both ways), protect Nami for a night,
+  speedrun buddy with splits, Nami hardcore (game logic unit-tested; API tested with a fake bot)
+- ✅ Chat vs Nami votes, `!nami` requests, mean-request refusals, allow-list, cooldowns (unit + API tested);
+  overlay vote box checked headless
+- ✅ Twitch channel points via the streamer's own public Twitch app (device code sign-in, rewards,
+  EventSub WebSocket, refunds), tested against a fake Twitch only
+- ⬜ Live run on a real Twitch channel (Affiliate/Partner needed for points; twitch hosts blocked from the cloud)
+- ⬜ Challenges in a real Minecraft world (tally's version still unknown)
+- ⬜ Chat vs Nami outside Minecraft beyond emotes (room moves, outfits)
+
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
 - ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)
 - ⬜ ElevenLabs voice in Discord (request PCM output), interrupting her when someone talks over her
 - ⬜ Mirror her Discord lines on the 3D avatar in NAMI (lip sync)
+
+## 10 ideas doc: post-game coach + Creator Workshop (2026-12-14) 🟡
+- [x] Post-game coach: recap card (2 wins + 1 tip), hint-first help, no-spoilers switch (docs/COACH.md)
+- [x] Creator Workshop v1: local `.namipack` import/export with file safety + VRM licence checks
+- [ ] Live test with a real vision model and game on Windows
+- [ ] Online gallery with Report button, then Steam Workshop (design: docs/WORKSHOP.md); paid creator items later
+
+## Offline mode + duo mode (ideas 9 and 4 of the 10-ideas doc, 2026-12-14) 🟡
+- [x] Offline brain on the PC (Ollama / llama.cpp), download + speed test in Settings
+- [ ] Measure speed on Tally's PC (Settings → Offline mode → Test speed) and pick the default model
+- [ ] Offline vision (qwen3.5 reads images) for screen watching without a key
+- [x] Duo mode: second companion beside her, turn-taking, own voices, two-person framing
+- [ ] Measure duo fps on the PC with two VRMs; partner path-finding and sitting together
 
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send

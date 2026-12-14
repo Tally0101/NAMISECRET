@@ -17,6 +17,7 @@
     {"id": "ten_hours", "title": "Ten Hours In", "description": "Play games together for ten hours", "icon": "⌛", "stat": "play_seconds", "goal": 36000, "reward": "outfit:gamer_hoodie", "steam": "ACH_TEN_HOURS"},
     {"id": "first_clip", "title": "Clip It!", "description": "Save your first clip", "icon": "🎬", "stat": "clips_made", "goal": 1, "steam": "ACH_FIRST_CLIP"},
     {"id": "ten_clips", "title": "Highlight Reel", "description": "Save 10 clips", "icon": "📼", "stat": "clips_made", "goal": 10, "reward": "frame:neon_frame", "steam": "ACH_TEN_CLIPS"},
+    {"id": "first_photo", "title": "Say Cheese!", "description": "Save your first photo of Nami", "icon": "📸", "stat": "photos_taken", "goal": 1, "steam": "ACH_FIRST_PHOTO"},
     {"id": "watch_party", "title": "Movie Night", "description": "Watch something together for 30 minutes", "icon": "🍿", "stat": "watch_seconds", "goal": 1800, "steam": "ACH_WATCH_PARTY"},
     {"id": "console_finish", "title": "Backseat Gamer", "description": "Watch Nami play a console game", "icon": "📺", "stat": "finished:console", "goal": 1, "steam": "ACH_CONSOLE"},
     {"id": "cohost", "title": "On Air", "description": "Stream with Nami as your co-host", "icon": "📡", "stat": "cohost_sessions", "goal": 1, "steam": "ACH_COHOST"}
