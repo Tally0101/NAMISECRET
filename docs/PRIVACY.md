@@ -141,3 +141,8 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
   your screen, memories or your name. Off switch: Settings → Discord status (also hides it
   straight away). Your Discord friends can see the status, as with any game.
+- Mods (docs/MODDING.md): a script mod can read chat lines or game moments only if it listed
+  that permission and you OKed it on install. It runs with no network, storage or access to the
+  app, so what it reads can't leave the PC. Safe mode turns every mod off.
+- Language: your language choice is saved in `data/language.json` and only changes what language
+  Nami uses. It is never used to guess where you live.

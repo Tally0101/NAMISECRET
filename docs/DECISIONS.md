@@ -495,3 +495,30 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## ADR-041: One language setting drives replies, listening and the UI (2026-12-14)
+- Context: idea 9 (more languages). Spanish, Brazilian Portuguese and Japanese first.
+- Decision: the backend keeps the language (`data/language.json`, `nami/language.py`). Every
+  prompt ends with a fixed "always reply in …" block, so `nami_core/` stays in English and the
+  same personality works in every language. Free voice switches Whisper from `base.en` to the
+  multilingual `base` and passes the language; live calls pass it to Realtime transcription.
+  The UI uses a tiny in-house `t()` (src/i18n, typed keys, tests for missing keys and
+  placeholders, a pseudo-language for overflow checks), not a library.
+- Voices: Spanish uses Piper `es_ES-sharvard-medium` speaker 1 (female, CC BY 3.0). Piper has no
+  female Brazilian Portuguese voice and only one Japanese voice, so those use the Windows voice.
+- Language is not country: nothing country-based (crisis lines) may be picked from it.
+- Translations are drafts until a native speaker reviews them.
+
+## ADR-042: Mods are pack items; scripts run only in a sandboxed iframe worker (2026-12-14)
+- Context: idea 10 (mod support), on top of the Workshop `.namipack` (ADR-036).
+- Decision: three new item kinds (`game_profile`, `dialogue_pack`, `script`) with a
+  `nami_api` level in the manifest. Data mods are validated with the app's own parsers. Mod
+  text reaches the prompt only flattened, fenced and labelled as not instructions, followed by a
+  ground-rules block that always comes last. Scripts: one `.js` per item, installed only with
+  `allow_scripts` after the player sees the permissions, run in a Worker inside an
+  `<iframe sandbox="allow-scripts">` whose CSP has `connect-src 'none'`. Outputs are checked like
+  model output (closed enums, length limits, plain text) with cooldowns and a rate limit; a
+  watchdog stops stuck workers. Safe mode (switch or `NAMI_SAFE_MODE`) turns all mods off.
+- Not done: Python mods (can't be sandboxed in the backend), a public gallery (needs moderation),
+  CPU/memory accounting finer than the 3 s watchdog (browsers don't expose it for workers).
+- Tauri: the shell's CSP gains `worker-src 'self' blob:` so the sandbox can start its worker.

@@ -245,3 +245,22 @@ Sprint 4.
   FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
+
+## 2026-12-14: languages (idea 9)
+- Piper voices (huggingface.co/rhasspy/piper-voices tree, read 2026-12-14): es_ES has carlfm,
+  davefx, mls_10246, mls_9972, sharvard; es_ES-sharvard-medium MODEL_CARD: 2 speakers (0 male,
+  1 female), dataset CC BY 3.0, needs Piper >= 1.5. pt_BR has cadu, edresson, faber, jeff (all
+  male voices). ja_JP has only hi_fi_captain (medium). piper-tts 1.9.1 in backend/.venv:
+  `PiperVoice.synthesize_wav(text, wav_file, syn_config=SynthesisConfig(speaker_id=…))`.
+  The container can't reach huggingface.co, so the Spanish voice is not played here.
+- faster-whisper 1.2.1: "base" is the multilingual model; `transcribe(..., language="es")`.
+- openai 3.68.0 `types/realtime/audio_transcription_param.py`: `language` (ISO-639-1) on the
+  input transcription config.
+
+## 2026-12-14: mod sandbox (idea 10)
+- Checked in Playwright Chromium (tests/e2e/mods.mjs): a Worker from a blob URL starts inside an
+  `<iframe sandbox="allow-scripts">` whose meta CSP is `default-src 'none'; script-src 'sha256-…'
+  blob:; worker-src blob:; connect-src 'none'`; the worker inherits the CSP, so even
+  `WorkerGlobalScope.prototype.fetch` is blocked; localStorage, document, fetch are undefined.
+- Not checked: WebView2 inside the Tauri build on Windows (Tauri injects its own CSP into HTML it
+  serves; tauri.conf.json now allows `worker-src 'self' blob:`).

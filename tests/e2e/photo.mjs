@@ -15,7 +15,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
 const results = {};
 
-await page.addInitScript(() => localStorage.setItem("nami.onboarded", "99"));   // skip the first-launch welcome
+await page.addInitScript(() => { try { localStorage.setItem("nami.onboarded", "99"); } catch { /* sandboxed mod frames have no storage */ } });   // skip the first-launch welcome
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas");
 await page.waitForTimeout(2500);

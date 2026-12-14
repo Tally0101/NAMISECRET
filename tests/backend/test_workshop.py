@@ -66,7 +66,7 @@ def client(s):
 def test_paths_must_stay_inside_the_pack():
     assert check_path("outfits/a.vrm") == "outfits/a.vrm"
     for bad in ("../evil.vrm", "/etc/x.png", "C:/x.png", "a\\b.png", "a/./b.png", "run.exe", "page.html",
-                "script.js", "a/b/c/d.png", ""):
+                "a/b/c/d.png", ""):
         with pytest.raises(PackError):
             check_path(bad)
 
