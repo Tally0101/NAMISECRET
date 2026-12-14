@@ -60,7 +60,10 @@ from .life import Life, life_router
 from .life.journal import JOURNAL_TASK
 from .memory import ConversationStore
 from .memory.facts import MemoryError_, MemoryStore, format_for_prompt
-from .personality import CoreCache, build_instructions
+from .language import LanguageStore, whisper_model_for
+from .mods import ModStore, register_mods
+from .personality import CoreCache
+from .personality import build_instructions as compose_instructions
 from .phone_push import PhoneNotifier, reminder_line
 from .phone_tls import PhoneTls
 from .phone import (
@@ -118,6 +121,10 @@ def make_moderator(settings: Settings):
         return None
     from .intelligence.providers.openai_moderation import OpenAIModeration
     return OpenAIModeration(settings.openai_api_key)
+
+
+class LanguageIn(BaseModel):
+    language: str = Field(pattern=r"^[a-z]{2}$")
 
 
 class ChatIn(BaseModel):
@@ -352,6 +359,16 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
                discord_spawn=None, wake: WakeService | None = None) -> FastAPI:
     settings = settings or load_settings()
+    language = LanguageStore(settings.data_dir / "language.json")
+    mods = ModStore(settings.data_dir)
+
+    def build_instructions(*args, **kwargs) -> str:
+        """Every prompt gets the player's language rule and (fenced, before the ground rules)
+        the flavour lines of enabled mods."""
+        kwargs.setdefault("language", language.code)
+        kwargs.setdefault("mod_notes", mods.prompt_notes())
+        return compose_instructions(*args, **kwargs)
+
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
     memories = MemoryStore(settings.data_dir / "nami.sqlite3")
@@ -646,7 +663,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
         try:
-            s = await realtime.create(instructions, voice=call_voice())
+            s = await realtime.create(instructions, voice=call_voice(), language=language.code)
         except ProviderError as e:
             raise provider_error(e) from e
         return {"session_id": body.session_id or uuid.uuid4().hex[:12],
@@ -939,7 +956,23 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {"voices": tts.voices()}
 
     # -- free voice calls: local speech-to-text, then the chat provider, then Piper --
-    stt = stt or LocalTranscriber(settings.stt_model, settings.data_dir / "whisper")
+    stt = stt or LocalTranscriber(whisper_model_for(settings.stt_model, language.code),
+                                  settings.data_dir / "whisper", language=language.code)
+    if hasattr(stt, "set_language"):
+        language.on_change(lambda code: stt.set_language(code, whisper_model_for(settings.stt_model, code)))
+
+    # -- language: Nami's replies, speech-to-text, live calls (nami/language.py) --------
+    @app.get("/api/language")
+    async def language_get():
+        return language.view()
+
+    @app.post("/api/language")
+    async def language_set(body: LanguageIn):
+        try:
+            language.set(body.language)
+        except ValueError as e:
+            raise HTTPException(400, detail={"message": str(e)}) from e
+        return language.view()
 
     @app.get("/api/stt")
     async def stt_status():
@@ -1569,7 +1602,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     # -- screen watching: Tally shares a window/screen, Nami watches along --------
     # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once
     # and dropped. Nothing is stored: no chat turns, no memories, nothing on disk.
-    watch = ScreenWatch(profiles=load_reaction_profiles(settings.router_path.parent / "game_reactions.json"))
+    base_profiles = load_reaction_profiles(settings.router_path.parent / "game_reactions.json")
+    watch = ScreenWatch(profiles=base_profiles | {k: v for k, v in mods.game_profiles().items()
+                                                  if k not in base_profiles})
+
+    def mods_changed():
+        """Game-profile mods join the 🎮 list; built-in games win a name clash."""
+        extra = {k: v for k, v in mods.game_profiles().items() if k not in base_profiles}
+        watch.profiles = base_profiles | extra
+        if watch.game not in ("auto", *watch.profiles):
+            watch.game = "auto"
+    mods.on_change(mods_changed)
     looker_holder: dict = {"l": screen_looker}
 
     def screen_note() -> str | None:
@@ -1790,7 +1833,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     # -- Creator Workshop: local .namipack import/export (nami/workshop.py, docs/WORKSHOP.md) --
     register_workshop(app, Workshop(settings.data_dir, settings.avatars_dir, settings.animations_dir,
-                                    settings.rooms_dir, decor_store, companions))
+                                    settings.rooms_dir, decor_store, companions, mods))
+    # -- mods: data mods + sandboxed script mods built on packs (nami/mods.py, docs/MODDING.md) --
+    register_mods(app, mods)
 
     # -- duo mode: a second companion in the room, taking turns -------------------
     def describe_speaker(cid: str) -> dict:

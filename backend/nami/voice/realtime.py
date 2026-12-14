@@ -30,7 +30,8 @@ class SecretMinter(Protocol):
     async def create(self, **kwargs: Any) -> Any: ...
 
 
-def build_session_config(*, model: str, voice: str, instructions: str, vad: str) -> dict:
+def build_session_config(*, model: str, voice: str, instructions: str, vad: str,
+                         language: str | None = None) -> dict:
     turn_detection: dict[str, Any]
     if vad == "server_vad":
         turn_detection = {"type": "server_vad", "silence_duration_ms": 450,
@@ -47,7 +48,8 @@ def build_session_config(*, model: str, voice: str, instructions: str, vad: str)
             "input": {
                 "turn_detection": turn_detection,
                 # Transcribe the user so we can log turns and drive expressions.
-                "transcription": {"model": "gpt-transcribe"},
+                # language = ISO-639-1 (openai 3.68 AudioTranscriptionParam.language)
+                "transcription": {"model": "gpt-transcribe", **({"language": language} if language else {})},
                 "noise_reduction": {"type": "far_field"},
             },
             # a preset is a plain string ("marin"); her own custom voice is {"id": "voice_..."}
@@ -87,14 +89,15 @@ class RealtimeSessionFactory:
                                               timeout=15.0).realtime.client_secrets
         return self._minter
 
-    async def create(self, instructions: str, voice: str | None = None) -> RealtimeSession:
+    async def create(self, instructions: str, voice: str | None = None,
+                     language: str | None = None) -> RealtimeSession:
         import openai
 
         from ..intelligence.providers.base import ProviderError
 
         voice = voice or self.voice
         session = build_session_config(model=self.model, voice=voice,
-                                       instructions=instructions, vad=self.vad)
+                                       instructions=instructions, vad=self.vad, language=language)
         try:
             resp = await self._get_minter().create(
                 expires_after={"anchor": "created_at", "seconds": SECRET_TTL_SECONDS},

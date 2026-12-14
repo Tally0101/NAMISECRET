@@ -99,6 +99,22 @@
   welcome, or Settings). Nothing is sent unless the build also has a Sentry/Aptabase address.
 - If the app window crashes you get a "reload" screen instead of a blank window.
 
+### Added (more languages)
+- NAMI speaks Spanish, Brazilian Portuguese and Japanese. ⚙ Settings → Language (also the first
+  step of the welcome, which starts in your Windows language if it's one of these). Nami replies
+  in that language, the free voice call listens for it, and live calls are told it.
+- Translated so far: top bar, toolbar, welcome, chat, the main Settings headings, Mods and the
+  pack-install permissions. Other panels are still English.
+- Her reply voice switches to one that speaks the language: a free Spanish Piper voice; the
+  Windows voice for Portuguese and Japanese.
+
+### Added (mods)
+- Packs can now hold mods: new games Nami knows when watching, extra lines, and small scripts.
+  👗 → 🧩 Mods lists them; turn each on or off, remove it, or use safe mode to turn all off.
+- Script mods show exactly what they may do before install and need your OK. They run locked
+  away: no internet, files, saved data or access to your keys, and they're stopped if they hang.
+- For creators: docs/MODDING.md, `python -m nami.modkit <folder>` and examples/mods/.
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

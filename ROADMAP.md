@@ -141,6 +141,18 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - [x] Phone notifications: Web Push over Tailscale HTTPS, Discord DM fallback, quiet hours, 6/day
 - [ ] Test notifications on a real Android phone and iPhone, Wi-Fi and mobile data
 
+## More languages + mods (ideas 9-10 of the improvements plan, 2026-12-14) 🟡
+- [x] Language setting (en/es/pt/ja): reply rule in every prompt, multilingual Whisper, Realtime transcription language
+- [x] UI translation system (src/i18n) with key/placeholder tests and a pseudo-language
+- [x] Translated: top bar, toolbar, welcome, chat, Settings headings, Mods, pack permissions
+- [ ] Translate the other panels (Play, Life, Memory, Everyday, Companions, Phone, Discord, Style tabs, Minecraft, desk/phone pages)
+- [ ] Welcome tour headings/texts per language (tour matches English tooltips today; other languages show the tooltip)
+- [ ] Native-speaker review of es/pt/ja, including nami_core voice/jokes and config/game_reactions.json
+- [ ] Per-language viseme tuning and wake word; test Piper es_ES and Windows pt/ja voices on the PC
+- [x] Mods: game_profile, dialogue_pack, sandboxed script mods, permissions screen, safe mode, modkit
+- [ ] Mod kinds decor_item, pet, recipe_book (need .glb licence field and the skill book)
+- [ ] Active mod list in diagnostics once crash reports exist
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

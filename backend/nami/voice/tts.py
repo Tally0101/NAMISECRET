@@ -56,7 +56,13 @@ PIPER_VOICES: dict[str, tuple[str, str, str]] = {
     "en_US-kristin-medium": ("Kristin (US)", "Soft and warm, a bit calmer.", "dataset public domain"),
     "en_US-amy-medium": ("Amy (US)", "Casual and light.", "dataset licence: github.com/MycroftAI/mimic3-voices"),
     "en_GB-jenny_dioco-medium": ("Jenny (UK)", "British, friendly.", "dataset licence: github.com/dioco-group/jenny-tts-dataset"),
+    # Spanish (nami/language.py). Two speakers; speaker 1 is the female one (MODEL_CARD, read 2026-12-14).
+    # No female pt_BR voice exists (cadu, edresson, faber, jeff) and ja_JP has only hi_fi_captain,
+    # so Portuguese and Japanese use the Windows voice.
+    "es_ES-sharvard-medium": ("Sharvard (Spain)", "Spanish. Clear and friendly.", "dataset CC BY 3.0 (credit the sharvard corpus)"),
 }
+# multi-speaker voices: which speaker sounds like Nami
+PIPER_SPEAKER: dict[str, int] = {"es_ES-sharvard-medium": 1}
 DEFAULT_PIPER_VOICE = "en_US-hfc_female-medium"
 
 # A few ElevenLabs premade voices; any voice id from the user's account also works.
@@ -148,7 +154,11 @@ class PiperEngine:
             pv = self._voice(mod, voice)
             buf = io.BytesIO()
             with wave.open(buf, "wb") as wf:
-                pv.synthesize_wav(text, wf)
+                speaker = PIPER_SPEAKER.get(voice)
+                if speaker is not None and hasattr(mod, "SynthesisConfig"):
+                    pv.synthesize_wav(text, wf, syn_config=mod.SynthesisConfig(speaker_id=speaker))
+                else:
+                    pv.synthesize_wav(text, wf)
         return buf.getvalue(), "audio/wav"
 
     def _voice(self, mod, voice: str):

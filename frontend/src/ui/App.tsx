@@ -34,6 +34,9 @@ import { PrivacySettings } from "../safety/PrivacySettings";
 import { AI_BADGE_TITLE, AiReminder } from "../safety/aiReminder";
 import { fpsBucket, safetyApi, track, type AgeStatus } from "../safety/safetyApi";
 import "../safety/safety.css";
+import { t, useLang } from "../i18n";
+import { ModHost } from "../mods/ModHost";
+import { LanguagePicker, useLanguageSync } from "./LanguagePicker";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
 
@@ -50,6 +53,7 @@ function useClock(start: number | null) {
 }
 
 export function App() {
+  useLang();   // re-render everything on a language switch
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
@@ -67,6 +71,7 @@ export function App() {
   const [aiReminder, setAiReminder] = useState<string | null>(null);
   // first-launch welcome (src/onboarding): opens by itself once for a new player, again from Settings
   const [welcome, setWelcome] = useState(false);
+  useLanguageSync(!!nami.config);
   const welcomeChecked = useRef(false);
   useEffect(() => {
     if (welcomeChecked.current || !nami.config || !age || ageBlocked) return;
@@ -236,13 +241,13 @@ export function App() {
     } });
   }, [nami.config, stats, quality]);
   const statusText =
-    nami.backendError ? "backend offline"
-    : nami.status === "connecting" ? "connecting…"
-    : live ? `live ${clock}`
-    : nami.config?.chat_provider === "mock" && !nami.config.realtime_available ? "no AI connected"
-    : "ready";
+    nami.backendError ? t("status.offline")
+    : nami.status === "connecting" ? t("status.connecting")
+    : live ? t("status.live", { clock })
+    : nami.config?.chat_provider === "mock" && !nami.config.realtime_available ? t("status.noAi")
+    : t("status.ready");
   const phaseLabel: Record<string, string> = {
-    listening: "listening", thinking: "thinking…", speaking: "talking", connecting: "", idle: "",
+    listening: t("phase.listening"), thinking: t("phase.thinking"), speaking: t("phase.speaking"), connecting: "", idle: "",
   };
 
   return (
@@ -253,9 +258,9 @@ export function App() {
           <GameOverlay win={overlay.win} onTop={overlay.onTop} stage={stage.current} nami={nami}
             size={overlaySize} onSize={setOverlaySize} onClose={closeOverlay} />
           <div className="overlay-away">
-            <p>Nami is in the game overlay {overlay.onTop ? "(always on top)" : ""}.</p>
-            <p className="hint">Drag it to any corner of your screen; it opens there next time. For games, use borderless or windowed mode: exclusive fullscreen hides every overlay.</p>
-            <button className="pill-btn" onClick={closeOverlay}>bring her back</button>
+            <p>{t("overlay.away")} {overlay.onTop ? t("overlay.onTop") : ""}.</p>
+            <p className="hint">{t("overlay.hint")}</p>
+            <button className="pill-btn" onClick={closeOverlay}>{t("overlay.back")}</button>
           </div>
         </>
       )}
@@ -267,19 +272,19 @@ export function App() {
           <i className="dot" />{statusText}
         </div>
         <div className="privacy">
-          <span className={`indicator ${live && !nami.muted ? "on" : ""}`} title="Microphone">🎙 {live ? (nami.muted ? "muted" : "on") : "off"}</span>
+          <span className={`indicator ${live && !nami.muted ? "on" : ""}`} title={t("privacy.mic")}>🎙 {live ? (nami.muted ? t("privacy.muted") : t("privacy.on")) : t("privacy.off")}</span>
           {wakeDot && (
             <button className={`indicator ${wakeDot.on ? "on wake" : ""}`} title={wakeDot.title}
               onClick={() => void nami.setWake({ enabled: false })}>{wakeDot.text}</button>
           )}
-          <span className="indicator" title="Camera is never used in this build">📷 off</span>
+          <span className="indicator" title={t("privacy.cameraTitle")}>📷 {t("privacy.off")}</span>
           {nami.sharing ? (
             <button className="indicator on watching" onClick={() => nami.stopScreen()}
-              title="Nami is watching the window or screen you picked. Click to stop right away.">
-              🖥 watching · stop
+              title={t("privacy.watchingTitle")}>
+              🖥 {t("privacy.watching")}
             </button>
           ) : (
-            <span className="indicator" title="Nami can't see your screen. Press 🖥 below to share a window or your screen.">🖥 off</span>
+            <span className="indicator" title={t("privacy.screenOffTitle")}>🖥 {t("privacy.off")}</span>
           )}
           {nami.sharing === "game" && <GamePick title={nami.screenGame} onTitle={nami.setScreenGame} />}
           <FocusPill ev={everyday} />
@@ -289,13 +294,13 @@ export function App() {
               🌱 in Luanti
             </span>
           ) : (
-            <span className="indicator on" title="Nami is in your Minecraft world as a player. Leave from the Minecraft panel (🕹).">
-              ⛏ in Minecraft
+            <span className="indicator on" title={t("privacy.inMinecraftTitle")}>
+              ⛏ {t("privacy.inMinecraft")}
             </span>
           ))}
           {gameView && (
-            <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
-              🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
+            <span className="indicator on" title={t("privacy.gameViewTitle")}>
+              🕹 {t("privacy.gameView", { state: nami.gamer?.status === "paused" ? t("privacy.paused") : t("privacy.on") })}
             </span>
           )}
         </div>
@@ -303,8 +308,8 @@ export function App() {
 
       {nami.backendError && (
         <div className="banner">
-          Can’t reach the NAMI backend ({nami.backendError}). Start it with <code>scripts\run.ps1</code> and
-          <button className="pill-btn small" onClick={() => void nami.refreshConfig()}>retry</button>
+          {t("banner.backend", { error: nami.backendError })} <code>scripts\run.ps1</code>{" "}
+          <button className="pill-btn small" onClick={() => void nami.refreshConfig()}>{t("banner.retry")}</button>
         </div>
       )}
 
@@ -332,56 +337,57 @@ export function App() {
 
       <nav className="controls" aria-label="Call controls">
         {inCall && (
-          <button className={`round-btn ${nami.muted ? "off" : ""}`} onClick={() => nami.setMuted(!nami.muted)} title="Mute (M)">
+          <button className={`round-btn ${nami.muted ? "off" : ""}`} onClick={() => nami.setMuted(!nami.muted)} title={t("bar.mute")}>
             {nami.muted ? "🔇" : "🎙"}
           </button>
         )}
-        <button className="round-btn" disabled title="Camera: coming in Sprint 5 (opt-in only)">📷</button>
+        <button className="round-btn" disabled title={t("bar.camera")}>📷</button>
         <button className={`round-btn ${nami.sharing ? "on" : ""}`}
           onClick={() => (nami.sharing ? nami.stopScreen() : void nami.startScreen())}
-          title={nami.sharing ? "Stop sharing your screen" : "Share a window or your screen so Nami can watch along"}>🖥</button>
+          title={nami.sharing ? t("bar.shareStop") : t("bar.shareStart")}>🖥</button>
         {inCall ? (
-          <button className="round-btn end" onClick={nami.endCall} title="End call">✆</button>
+          <button className="round-btn end" onClick={nami.endCall} title={t("bar.endCall")}>✆</button>
         ) : (
           <button
             className="round-btn call"
             onClick={() => void nami.startCall()}
             disabled={callVia(nami.config) === null}
-            title={callVia(nami.config) === "live" ? "Start voice call (OpenAI live voice)"
-              : callVia(nami.config) === "free" ? `Start a voice call (your speech is turned into text on this PC, ${BRAIN_LABEL[nami.config?.chat_provider ?? ""] ?? nami.config?.chat_provider} answers, your reply voice speaks)`
-              : "Voice calls need an AI key in .env (NVIDIA_API_KEY is free)"}
+            title={callVia(nami.config) === "live" ? t("bar.startCall")
+              : callVia(nami.config) === "free" ? t("bar.freeCall", { provider: BRAIN_LABEL[nami.config?.chat_provider ?? ""] ?? nami.config?.chat_provider ?? "" })
+              : t("bar.callNeedsKey")}
           >✆</button>
         )}
-        <button className="round-btn" onClick={nami.interrupt} title="Stop Nami talking (Esc)">✋</button>
-        <button className={`round-btn ${nami.game === "rally" ? "active" : ""}`} title="Play Neon Rally with Nami"
+        <button className="round-btn" onClick={nami.interrupt} title={t("bar.interrupt")}>✋</button>
+        <button className={`round-btn ${nami.game === "rally" ? "active" : ""}`} title={t("bar.rally")}
           onClick={() => (nami.game === "rally" ? nami.closeGame() : (nami.setGame("rally"), stage.current?.setShot("face")))}>🎮</button>
         <button className={`round-btn ${nami.game === "console" || nami.game === "minecraft" ? "active" : gameView || mcPlaying ? "playing" : ""}`}
-          title="Play together: Minecraft with Nami, or let her play a console game while you watch"
+          title={t("bar.playTogether")}
           onClick={() => (nami.game === "console" || nami.game === "minecraft" ? nami.closeGame()
             : nami.setGame(mcPlaying || !gameView ? "minecraft" : "console"))}>🕹</button>
         <button className={`round-btn ${photo ? "active" : ""}`} disabled={!!overlay}
-          title={overlay ? "Bring Nami back from the game overlay to take photos" : "Photo mode: pose Nami, frame the shot, save a picture or wallpaper"}
+          title={overlay ? t("bar.photoOverlay") : t("bar.photo")}
           onClick={() => { if (stage.current) { setPanel(null); setPhoto(true); } }}>📸</button>
         <DeskButton stage={stage} lines={nami.lines} caption={nami.caption} pipOpen={!!overlay} onPip={() => void openOverlay()} />
         <span className="sep" />
         <button className={`round-btn ${panel === "everyday" ? "active" : everyday.ringing.length ? "playing" : ""}`}
-          onClick={() => toggle("everyday")} title="Reminders and alarms, study buddy, music">⏰</button>
-        <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title="Text chat">💬</button>
-        <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title="Mini-games, clips, watch party, stream co-host and trophies">✨</button>
+          onClick={() => toggle("everyday")} title={t("bar.everyday")}>⏰</button>
+        <button className={`round-btn ${panel === "chat" ? "active" : ""}`} onClick={() => toggle("chat")} title={t("bar.chat")}>💬</button>
+        <button className={`round-btn ${panel === "play" ? "active" : ""}`} onClick={() => toggle("play")} title={t("bar.play")}>✨</button>
         <button className={`round-btn ${panel === "life" ? "active" : ""}`} onClick={() => toggle("life")}
-          title={life.life ? `Nami's life: ${life.life.mood.label}, friendship level ${life.life.bond.level}, diary` : "Nami's life: mood, friendship, diary"}>
-          {life.life?.mood.emoji ?? "📔"}{life.life?.story?.news.length ? <i className="news-dot" title="Nami has news" /> : null}</button>
-        <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title="Memory">🧠</button>
-        <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title="Outfits, moves, decorating and her pet">👗</button>
-        <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title="Companions: make your own character">👤</button>
-        <button className={`round-btn ${panel === "phone" ? "active" : ""}`} onClick={() => toggle("phone")} title="Phone: text your companion from your phone">📱</button>
-        <button className={`round-btn ${panel === "discord" ? "active" : ""}`} onClick={() => toggle("discord")} title="Discord: Nami joins your voice calls with friends">🎧</button>
-        <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title="Settings">⚙</button>
+          title={life.life ? t("bar.lifeNow", { mood: life.life.mood.label, level: life.life.bond.level }) : t("bar.life")}>
+          {life.life?.mood.emoji ?? "📔"}{life.life?.story?.news.length ? <i className="news-dot" title={t("bar.news")} /> : null}</button>
+        <button className={`round-btn ${panel === "memory" ? "active" : ""}`} onClick={() => toggle("memory")} title={t("bar.memory")}>🧠</button>
+        <button className={`round-btn ${panel === "style" ? "active" : ""}`} onClick={() => toggle("style")} title={t("bar.style")}>👗</button>
+        <button className={`round-btn ${panel === "companions" ? "active" : ""}`} onClick={() => toggle("companions")} title={t("bar.companions")}>👤</button>
+        <button className={`round-btn ${panel === "phone" ? "active" : ""}`} onClick={() => toggle("phone")} title={t("bar.phone")}>📱</button>
+        <button className={`round-btn ${panel === "discord" ? "active" : ""}`} onClick={() => toggle("discord")} title={t("bar.discord")}>🎧</button>
+        <button className={`round-btn ${panel === "settings" ? "active" : ""}`} onClick={() => toggle("settings")} title={t("bar.settings")}>⚙</button>
       </nav>
 
-      {panel === "chat" && <Drawer title="chat" onClose={() => setPanel(null)}><ChatPanel lines={nami.lines} onSend={(t) => void nami.sendText(t)} live={live} /></Drawer>}
+      {panel === "chat" && <Drawer title={t("drawer.chat")} onClose={() => setPanel(null)}><ChatPanel lines={nami.lines} onSend={(t) => void nami.sendText(t)} live={live} /></Drawer>}
       {panel === "settings" && (
-        <Drawer title="settings" onClose={() => setPanel(null)}>
+        <Drawer title={t("drawer.settings")} onClose={() => setPanel(null)}>
+          <LanguagePicker voice={nami.voice} onVoice={nami.setVoice} />
           <SettingsPanel
             config={nami.config} devices={nami.devices} setDevices={nami.setDevices} inCall={inCall}
             onProvider={(p) => void nami.switchProvider(p)}
@@ -402,19 +408,19 @@ export function App() {
           </section></div>
           <PresenceSettings />
           <PrivacySettings quality={quality} fps={stats?.fps ?? null} brain={nami.config?.chat_provider ?? "none"} />
-          <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>welcome tour</button>
-          <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
+          <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>{t("settings.welcomeTour")}</button>
+          <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>{t("settings.developer")}</button>
         </Drawer>
       )}
       <PlayLayer nami={nami} stage={stage.current} open={panel === "play"} onClose={() => setPanel(null)} />
-      {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
-      {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
-      {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} duo={nami.duo} onDuo={(id) => void nami.setDuo(id)} /></Drawer>}
-      {panel === "phone" && <Drawer title="phone" onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
-      {panel === "discord" && <Drawer title="discord calls" onClose={() => setPanel(null)}><DiscordPanel /></Drawer>}
-      {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
+      {panel === "everyday" && <Drawer title={t("drawer.helper")} onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
+      {panel === "life" && <Drawer title={t("drawer.life")} onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
+      {panel === "companions" && <Drawer title={t("drawer.companions")} onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} duo={nami.duo} onDuo={(id) => void nami.setDuo(id)} /></Drawer>}
+      {panel === "phone" && <Drawer title={t("drawer.phone")} onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
+      {panel === "discord" && <Drawer title={t("drawer.discord")} onClose={() => setPanel(null)}><DiscordPanel /></Drawer>}
+      {panel === "memory" && <Drawer title={t("drawer.memory")} onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}
       {panel === "style" && (
-        <Drawer title="style" onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
+        <Drawer title={t("drawer.style")} onClose={() => { if (stage.current?.decorating) stage.current.stopDecorating(); setPanel(null); }}>
           <StylePanel stage={stage.current} notice={(k, d, f) => void nami.notice(k, d, f)} onDecorating={() => {}} />
         </Drawer>
       )}
@@ -423,6 +429,7 @@ export function App() {
       )}
       {nami.crisis && <CrisisCard text={nami.crisis} onClose={nami.closeCrisis} />}
       {age && ageBlocked && <AgeGate status={age} onStatus={setAge} />}
+      <ModHost express={nami.express} online={!!nami.config} />
       {welcome && <Onboarding nami={nami} onFace={() => stage.current?.setShot("face")} onClose={closeWelcome} />}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>
