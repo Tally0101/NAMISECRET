@@ -266,3 +266,14 @@ Sprint 4.
   `audio_base64` + `alignment` / `normalized_alignment` with `characters`,
   `character_start_times_seconds`, `character_end_times_seconds`. Same price as plain TTS.
   Not called live (no key in the cloud); tested with a fake transport.
+
+## Claude everywhere (2026-12-14)
+- claude-api skill reference (model table cached 2026-11-03): ids `claude-opus-5-5` ($4/$20, cache
+  read $0.20), `claude-sonnet-5-5` ($2/$10, cache read $0.10), `claude-haiku-5-5` ($0.10/$0.50 up to
+  100K-token prompts). Opus 5.5: `thinking` disabled/budget_tokens -> 400, effort default medium,
+  forced tool_choice any/tool -> 400, no prefill; `fallbacks: "default"` with beta
+  `server-side-fallback-2026-07-01`.
+- Images: `{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":...}}` in the
+  user content (Python README). `usage.input_tokens` excludes `cache_read_input_tokens`, so NAMI
+  adds them back before the spend ledger subtracts cached tokens.
+- Installed SDK: anthropic 2.20.0 (backend/uv.lock). No live call made from the cloud container.

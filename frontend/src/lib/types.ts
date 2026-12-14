@@ -32,6 +32,11 @@ export interface BackendConfig {
   available_providers: string[];
   realtime_available: boolean;
   free_voice_available?: boolean;
+  /** What the call button does now: OpenAI live voice, a call with the picked brain, or nothing. */
+  call_via?: "live" | "free" | null;
+  call_mode?: "auto" | "live" | "free";
+  anthropic_model?: string;
+  anthropic_models?: string[];
   keys_set?: { openai: boolean; nvidia: boolean; anthropic: boolean };
   realtime_model: string;
   realtime_voice: string;
@@ -59,3 +64,25 @@ export function toExpression(raw: unknown): ExpressionEvent {
   const n = typeof r.intensity === "number" && isFinite(r.intensity) ? r.intensity : 0.5;
   return { emotion, gesture, intensity: Math.min(1, Math.max(0, n)), source: String(r.source ?? "") };
 }
+
+/** How the call button connects: the backend's answer, or the old rule for an older backend
+ * (OpenAI live voice when there's a key, otherwise a call with the chosen brain). */
+export function callVia(config: BackendConfig | null | undefined): "live" | "free" | null {
+  if (!config) return null;
+  if (config.call_via !== undefined) return config.call_via;
+  if (config.realtime_available) return "live";
+  return config.free_voice_available ? "free" : null;
+}
+
+/** Names for the brains in pickers and hints. */
+export const BRAIN_LABEL: Record<string, string> = {
+  anthropic: "Claude (Anthropic)", openai: "OpenAI", nvidia: "NVIDIA (free key)",
+  local: "offline: on this PC (Ollama)", mock: "placeholder (no AI)",
+};
+
+/** Claude models offered in Settings, with what they cost per 1M tokens in/out (config/pricing.json). */
+export const CLAUDE_MODEL_LABEL: Record<string, string> = {
+  "claude-opus-5-5": "Opus 5.5: smartest ($4 / $20 per 1M tokens)",
+  "claude-sonnet-5-5": "Sonnet 5.5: balanced ($2 / $10)",
+  "claude-haiku-5-5": "Haiku 5.5: cheapest, fastest ($0.10 / $0.50)",
+};

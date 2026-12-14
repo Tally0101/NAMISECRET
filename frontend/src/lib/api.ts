@@ -211,6 +211,9 @@ export interface GamerView {
 export const api = {
   config: () => call<BackendConfig>("/api/config"),
   setProvider: (chat_provider: string) => post<BackendConfig>("/api/config", { chat_provider }),
+  /** Settings picks (brain, Claude model, call mode); the backend remembers them in .env. */
+  setChoices: (body: { chat_provider?: string; anthropic_model?: string; call_mode?: string }) =>
+    post<BackendConfig>("/api/config", body),
   duo: () => call<DuoState>("/api/duo"),
   setDuo: (partner: string | null) => post<DuoState>("/api/duo", { partner }),
   local: () => call<LocalStatus>("/api/local"),

@@ -183,3 +183,9 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU
   idle in a call, < 600 MB RAM total.
 - P-5 (P2) Code-split three-vrm so the placeholder path loads faster.
+
+## Claude as a brain option (2026-12-14) 🟡
+- ✅ Brain picker that sticks (Claude / OpenAI / NVIDIA / offline), Claude model picker, call mode.
+- ✅ Claude vision for game play and screen watching; calls with Claude via speech-to-text.
+- ⬜ Live test on Tally's PC with their Claude key (cloud container makes no real API calls).
+- ⬜ Measure call reply time with Claude (speech-to-text + Claude + Piper); not measured yet.

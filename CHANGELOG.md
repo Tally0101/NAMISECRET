@@ -33,6 +33,18 @@
   frontend tests and build, Minecraft/Discord/overlay tests and the browser tests.
 - The desk, photo and rooms browser tests now fail on page errors and skip the welcome screen.
 
+### Added (Claude as Nami's brain)
+- Settings -> "Nami's brain" lists Claude (Anthropic), OpenAI, NVIDIA and offline; your pick is
+  remembered after a restart. With Claude you can choose Opus 5.5, Sonnet 5.5 or Haiku 5.5.
+- Claude now also looks at your screen and plays emulator games (it reads the picture), so it
+  works everywhere the other brains do: chat, game talk, Minecraft, Discord, coach, duo.
+- Voice calls with Claude: your speech becomes text on your PC, Claude answers, your reply voice
+  speaks. Settings -> Voice call can still pick OpenAI live voice when you have an OpenAI key.
+- Nothing was removed: OpenAI, NVIDIA and offline mode work as before.
+
+### Fixed (Claude costs)
+- Claude's cached prompt tokens were subtracted twice in the spend estimate; they're counted once now.
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).
