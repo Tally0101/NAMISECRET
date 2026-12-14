@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSubmit, MONTHS, yearOptions } from "./ageGate";
+import { canSubmit, MONTHS, yearOptions } from "./ageRules";
 
 describe("age gate", () => {
   it("offers every year without a preselected answer", () => {

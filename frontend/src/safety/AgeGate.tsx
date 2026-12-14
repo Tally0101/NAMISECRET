@@ -3,7 +3,7 @@
  * existed). Under 18: NAMI stops here; only a "refused" flag is stored.
  */
 import { useState } from "react";
-import { canSubmit, MONTHS, yearOptions } from "./ageGate";
+import { canSubmit, MONTHS, yearOptions } from "./ageRules";
 import { safetyApi, type AgeStatus } from "./safetyApi";
 import "./safety.css";
 
