@@ -12,6 +12,7 @@ Doodles are picked here from a closed set of emoji, never by the model.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import json
 import re
 import sqlite3
@@ -196,6 +197,7 @@ class Journal:
             try:
                 result = await writer(day, text_log)
             except Exception:   # noqa: BLE001 - any model/budget problem: fall back to the template
+                logging.getLogger("nami").warning("diary: model entry failed, using the template", exc_info=True)
                 result = None
         late = any(dt.datetime.fromtimestamp(t).hour >= 23 or dt.datetime.fromtimestamp(t).hour < 4
                    for t, _, _ in turns)

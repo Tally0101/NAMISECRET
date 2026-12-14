@@ -525,3 +525,14 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   details (tested).
 - Rule for new code (CLAUDE.md): write "the player", not a person's name. The literal strings can be
   cleaned up file by file later; the boundary keeps buyers safe meanwhile.
+
+## ADR-053: Retry once, then another cloud brain; never fall back to offline silently (2026-12-14)
+
+- Providers already mark errors retryable. `FallbackProvider` (wrapped by the provider holder, so every
+  chat-style call gets it) retries a retryable error once after 1.5 s, then tries the other cloud
+  brains with keys set, in a fixed order. Non-retryable errors (bad key) skip the retry but still
+  fall back, because a player with two keys would rather hear an answer.
+- Not the offline brain: loading a local model can take minutes and the player chooses it on purpose.
+- Not in mock/dev mode (`chat_provider == "mock"`), so tests never reach a real API.
+- Helpers are reported in /api/health but not restarted automatically: restarting the Minecraft or
+  Discord bot would rejoin a server or call without the player asking.

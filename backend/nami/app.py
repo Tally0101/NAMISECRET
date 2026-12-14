@@ -67,6 +67,8 @@ from .play.share_routes import register_share
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .backup import BackupManager, register_backups
+from . import __version__ as APP_VERSION, datastore
+from .intelligence.fallback import RECENT, backups_for
 from .personalize import ProviderHolder, personalize
 from .coach import Coach
 from .workshop import Workshop, register_workshop
@@ -358,8 +360,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return nc.user.name if nc.user and nc.user.name else None
 
     # Every model call says the player's own name, not the developer's (nami/personalize.py).
+    # If a brain fails it retries once, then another brain the player has a key for answers.
     holder: dict[str, ChatProvider] = ProviderHolder(provider or make_provider(settings.chat_provider, settings),
-                                                     player_name)
+                                                     player_name, backups_for(settings))
 
     # -- her life between conversations: moods, routine, diary, friendship, birthdays (backend/nami/life)
     life = Life(core_dir=settings.core_dir, data_dir=settings.data_dir, state=lambda: state,
@@ -431,9 +434,30 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                      "retryable": e.retryable})
 
     # -- status / config ---------------------------------------------------
+    def phone_health() -> dict:
+        srv = phone_holder.get("server")
+        if srv is None:
+            return {"state": "off", "detail": ""}
+        return {"state": "running" if srv.running else ("error" if srv.error else "off"), "detail": srv.error or ""}
+
     @app.get("/api/health")
     async def health():
-        return {"ok": True}
+        """Is everything working? ok stays true while the backend answers (the shell checks it); the rest
+        says which brain is on, its recent failures, and how each helper program is doing."""
+        p = holder["provider"]
+
+        def helper(obj) -> dict:
+            try:
+                snap = obj.snapshot()
+            except Exception as e:   # a broken helper must not break the health check
+                return {"state": "error", "detail": str(e)[:200]}
+            return {"state": snap.get("phase"), "detail": snap.get("reason") or ""}
+
+        return {"ok": True, "version": APP_VERSION,
+                "brain": {"name": p.name, "model": p.model, "recent_failures": list(RECENT)[-5:]},
+                "helpers": {"minecraft": helper(mc), "discord": helper(dc),
+                            "phone": phone_health()},
+                "schema": datastore.versions(settings.data_dir / "nami.sqlite3")}
 
     @app.get("/api/config")
     async def get_config():
@@ -610,6 +634,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "refused_action": refused.model_dump() if refused else None,
             "reminder": reminder,
             "provider": result.provider, "model": result.model,
+            "fallback_from": result.fallback_from,
             "latency_ms": round(result.latency_ms, 1),
             "usage": {"input_tokens": result.usage.input_tokens,
                       "output_tokens": result.usage.output_tokens},

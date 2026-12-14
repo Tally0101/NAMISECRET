@@ -139,6 +139,8 @@ export interface ChatReply {
   state: CharacterState;
   provider: string;
   model: string;
+  /** set when another brain answered because the chosen one failed */
+  fallback_from?: string | null;
   latency_ms: number;
   usage: { input_tokens: number; output_tokens: number };
   cost_usd: number | null;

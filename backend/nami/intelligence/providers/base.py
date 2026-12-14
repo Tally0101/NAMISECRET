@@ -38,6 +38,7 @@ class ChatResult:
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
     action: SceneAction | None = None
+    fallback_from: str | None = None   # set when another brain answered because this one failed
 
 
 class ProviderError(RuntimeError):

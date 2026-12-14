@@ -9,6 +9,7 @@ canned line instead.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -85,6 +86,7 @@ class GameTalk:
         try:
             self.budget_check()
         except Exception:  # noqa: BLE001 - BudgetExceeded / HTTP wrapper
+            logging.getLogger("nami").warning("game talk: budget or brain refused", exc_info=True)
             return TalkResult(None, fallback=True, reason="spending limit")
         self._last[game] = now
         detail = " ".join(detail.split())[:300]

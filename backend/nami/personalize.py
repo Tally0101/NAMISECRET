@@ -70,18 +70,27 @@ class NamedProvider:
 
 
 def unwrap(p) -> ChatProvider:
-    return p.inner if isinstance(p, NamedProvider) else p
+    """The real provider under the wrappers (for isinstance checks)."""
+    from .intelligence.fallback import FallbackProvider
+    while isinstance(p, (NamedProvider, FallbackProvider)):
+        p = p.inner
+    return p
 
 
 class ProviderHolder(dict):
     """app.py's ``holder``: stores the raw provider, hands out a :class:`NamedProvider` for "provider"."""
 
-    def __init__(self, provider: ChatProvider, name: Callable[[], str | None]):
+    def __init__(self, provider: ChatProvider, name: Callable[[], str | None],
+                 backups: Callable[[str], list[ChatProvider]] | None = None):
         super().__init__(provider=provider)
         self._name = name
+        self._backups = backups
 
     def __getitem__(self, key):
         v = super().__getitem__(key)
         if key == "provider" and not isinstance(v, NamedProvider):
+            if self._backups is not None:   # retry, then another brain (intelligence/fallback.py)
+                from .intelligence.fallback import FallbackProvider
+                v = FallbackProvider(v, self._backups)
             return NamedProvider(v, self._name)
         return v

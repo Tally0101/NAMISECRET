@@ -17,6 +17,7 @@ first time the app runs in a week it stores that week's starting values.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import json
 import re
 import subprocess
@@ -324,6 +325,7 @@ class Renderer:
         try:
             audio, mime = self.synth(text)
         except Exception:  # noqa: BLE001 - no voice installed: the cards still show the words
+            logging.getLogger("nami").warning("weekly recap: narration voice failed", exc_info=True)
             return None, 0.0
         if "wav" not in mime:
             return None, 0.0

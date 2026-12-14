@@ -11,6 +11,7 @@ for the prompt and the screen only: never cached, never written to disk.
 
 from __future__ import annotations
 
+import logging
 import json
 import random
 import re
@@ -160,6 +161,7 @@ class TriviaBank:
                     self.save(topic, made)
                     pool, source = made + [q for q in cached if q.q not in {m.q for m in made}], "model"
             except Exception:  # noqa: BLE001 - provider down / budget: fall back below
+                logging.getLogger("nami").warning("trivia: model questions failed, using the built-in ones", exc_info=True)
                 pass
         if len(pool) < n:
             extra = [q for q in self.builtin(topic) if q.q not in {p.q for p in pool}]

@@ -14,6 +14,7 @@ Safety, because this is strangers steering her:
 
 from __future__ import annotations
 
+import logging
 import asyncio
 import json
 import random
@@ -326,6 +327,7 @@ class ChatVote:
             try:
                 await done(ok)
             except Exception:  # noqa: BLE001 - refund/fulfil is best effort
+                logging.getLogger("nami").warning("chat vote: refund/fulfil failed", exc_info=True)
                 pass
 
     async def tick(self) -> None:
@@ -351,6 +353,7 @@ class ChatVote:
             try:
                 await self.tick()
             except Exception:  # noqa: BLE001
+                logging.getLogger("nami").warning("chat vote: loop error", exc_info=True)
                 pass
             await asyncio.sleep(1.0)
 

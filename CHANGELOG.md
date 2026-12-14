@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added (she doesn't just go quiet when something breaks)
+- A brain that fails with a rate limit or network error gets one retry after 1.5 s; if it still
+  fails (or the key is bad), another cloud brain you have a key for answers (OpenAI, then Claude,
+  then NVIDIA). Chat shows a small line saying which one stepped in, and costs count against the
+  model that actually answered. The offline brain is never a silent fallback (it can take minutes
+  to load). backend/nami/intelligence/fallback.py.
+- /api/health now also reports the brain in use, its last few failures (what failed, never the
+  chat), the state of the Minecraft, Discord and phone helpers, and the data schema versions.
+- Eleven places that swallowed errors silently (trivia, chat votes, recap voice, console agent,
+  diary, game talk, photo trophies, clips) now write a warning to the log.
+
 ### Changed (date logic in one place, tested in five time zones)
 - backend/nami/clock.py: a fake clock for tests and the shared local-calendar helpers (day bounds,
   month start, week start, same time tomorrow). Focus stats, spend limits, the diary, the weekly

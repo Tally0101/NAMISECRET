@@ -5,6 +5,8 @@ Kept out of app.py and play/routes.py: create_app() calls register_share() once.
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
@@ -60,6 +62,7 @@ def register_share(app: FastAPI, settings: Settings, *, photos: PhotoStore | Non
                 values, have = stats.values(), stats.unlocked()
                 new = [stats.view(a, values, have) for a in got]
             except Exception:  # noqa: BLE001 - a trophy counter must never lose the picture
+                logging.getLogger("nami").warning("photo share: trophy counter failed", exc_info=True)
                 new = []
         return {**out, "unlocked": new}
 
