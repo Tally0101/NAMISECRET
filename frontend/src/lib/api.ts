@@ -37,6 +37,15 @@ export interface ScreenState {
 }
 export interface ScreenGame { id: string; title: string }
 
+/** A visited room's item this player doesn't have (shown as a "get this look" box). */
+export interface MissingItem extends DecorItem { name: string; how: "invite" | "update" }
+
+export interface RecapStatus {
+  offer: { week: string; label: string; clips: number } | null;
+  this_week: { week: string; label: string; empty: boolean; clips: number };
+  mp4: boolean;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryable = false) {
     super(message);
@@ -210,6 +219,17 @@ export const api = {
   decor: () => call<{ rooms: Record<string, DecorItem[]> }>("/api/decor"),
   saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
+  // room codes + friend invites (idea 6; backend/nami/rooms.py)
+  roomCode: (room: string) => call<{ room: string; code: string; items: number }>(`/api/rooms/code/${encodeURIComponent(room)}`),
+  roomShort: (room: string) => post<{ room: string; short: string }>("/api/rooms/short", { room }),
+  roomVisit: (code: string) => post<{ room: string; items: DecorItem[]; missing: MissingItem[] }>("/api/rooms/visit", { code }),
+  invites: () => call<{ earned: string[]; rewards: Record<string, string>; online: boolean; message: string | null }>("/api/invites"),
+  inviteCreate: () => post<{ code: string; link: string }>("/api/invites", {}),
+  inviteRedeem: (code: string) => post<{ earned: string[]; new: string[] }>("/api/invites/redeem", { code }),
+  // weekly "Our week" recap (idea 7; backend/nami/play/recap.py)
+  recap: () => call<RecapStatus>("/api/recap"),
+  recapMake: (week: "last" | "this") => post<{ file: string; seconds: number; folder: string; label: string }>("/api/recap/make", { week }),
+  recapDismiss: (week: string) => post<{ ok: boolean }>("/api/recap/dismiss", { week }),
   /** A big moment in a game (or a failed room action): her own line, or fallback=true. */
   gameMoment: (m: { game: "rally" | "console" | "room" | "notice" | "trivia" | "rhythm" | "cards" | "knowme" | "watch" | "garden"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),

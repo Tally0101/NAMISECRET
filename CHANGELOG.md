@@ -19,6 +19,16 @@
   checked; personal-only models can't be shared. Installed packs show credit and can be removed.
 - No online gallery or Steam Workshop yet: the plan is in docs/WORKSHOP.md.
 
+### Added (room codes, friend invites, weekly recap)
+- 👗 → Decorate: **room codes**. Share a room's decorations as a code; a friend pastes it to
+  visit a copy with their own Nami. Items they don't have show as gift boxes with "get this
+  look". Nothing is saved while visiting; "use this layout in my room" copies it. docs/ROOMS.md.
+- **Friend invites**: both people get the new best friends poster (decor item, cosmetic only).
+  Short codes and invites call the NAMI website, which isn't live yet: they explain that for now.
+- ✨ → Clips: **Our week**, a 30-60 s recap video of the week's clips, stats, trophies and a diary
+  line, narrated by her Piper voice, made locally with ffmpeg. Offered once a week with a
+  dismissable card; never posted, no streaks.
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.

@@ -73,6 +73,11 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
+## Sharing and coming back (ideas 6-7 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ Room codes (offline long code, visit mode, "get this look" boxes, keep layout) — tested, checked headless (docs/ROOMS.md, ADR-037)
+- 🟡 Friend invites + best friends poster: app side done; ⬜ website endpoints (PR 9 site), ⬜ invite field in the welcome screen, ⬜ `nami://` deep links
+- ✅ "Our week" recap video (offer card, clips + stats + trophies + diary + Piper narration, 30-60 s) — rendered end to end headless; ⬜ heard with a real Piper voice on the PC; ⬜ music / caption templates; ⬜ longer recaps or tag removal for paid plans (no paywalls yet)
+
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
 - ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)

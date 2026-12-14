@@ -494,3 +494,13 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .workshop-item.bad { opacity: .6; }
 .workshop-form { display: grid; gap: 6px; margin: 8px 0; }
 .workshop-form input, .workshop-form select, .workshop-form textarea { width: 100%; }
+
+/* room codes + invites (idea 6), "Our week" recap offer (idea 7) */
+.share-room, .invites, .visiting { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.share-room h4, .invites h4, .visiting h4 { margin: 0 0 4px; font-size: 14px; }
+.room-code code { display: block; word-break: break-all; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .3); user-select: all; }
+.share-room .link-btn { background: none; border: 0; color: var(--lilac); text-decoration: underline; cursor: pointer; padding: 0; font-size: 12px; }
+.get-look .row { justify-content: space-between; align-items: center; }
+.recap-offer { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 40; display: flex; gap: 8px; align-items: center;
+  max-width: min(560px, 92vw); padding: 10px 12px; border-radius: 14px; background: rgba(28, 16, 52, .94); border: 1px solid rgba(255, 110, 199, .5); font-size: 13px; }
+.recap-offer .pill-btn { white-space: nowrap; }

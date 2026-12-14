@@ -415,3 +415,19 @@ documented by Discord and may break with Discord changes. Not tested against rea
 - Consequences: no server, accounts or moderation needed yet; packs work offline. Players can't
   re-share personal-only VRoid/BOOTH models through NAMI.
 
+## ADR-037: Room codes carry the whole layout; weekly recap is a local template video (2026-12-14)
+- Room codes work with no server: the layout is packed into the code (4 bytes an item, CRC-16,
+  Crockford base32). That makes them long (~40-60 chars for a normal room), so short codes are
+  a website lookup on top, not a replacement; until the website is live the long code is the
+  only kind. Kind numbers are append-only (`KIND_CODES`) so shared codes never change meaning,
+  and unknown kinds come back as "get this look" placeholders instead of errors.
+- Visiting never writes decor.json; the stage keeps a `visit` state and any room change ends it.
+- Invite rewards are decor items only, accepted from the server through an allowlist
+  (`REWARDS`). The best friends poster is the first item that is actually gated (everything
+  else stays free), because a gift that everyone already has means nothing.
+- The recap script is a template, not model output: it's cheap, works offline, and can't say
+  anything guilt-shaped. Cards are drawn with Pillow (already a dependency) rather than ffmpeg
+  drawtext, which many Windows ffmpeg builds lack fonts for. Narration uses Piper only, so a
+  recap never spends ElevenLabs money. Weekly stats are differences between snapshots of the
+  all-time counters, taken the first time the app runs in a week (no background job).
+

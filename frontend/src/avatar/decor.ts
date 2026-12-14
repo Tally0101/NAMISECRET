@@ -21,7 +21,7 @@ export interface DecorDef {
   flat?: boolean;
   /** She can sit on it (seat height, m). */
   seat?: number;
-  tier: "free" | "earned" | "seasonal";
+  tier: "free" | "earned" | "seasonal" | "gift";
   emoji: string;
 }
 
@@ -38,7 +38,11 @@ export const DECOR: DecorDef[] = [
   { id: "pet_bed", name: "Pet bed", w: 0.55, d: 0.45, tier: "free", emoji: "🐾" },
   { id: "mini_arcade", name: "Mini arcade cabinet", w: 0.6, d: 0.55, tier: "earned", emoji: "🕹" },
   { id: "holiday_tree", name: "Holiday tree", w: 0.7, d: 0.7, tier: "seasonal", emoji: "🎄" },
+  // invite gift (idea 6): you have it once a friend you invited joins (or you joined with an invite)
+  { id: "friend_poster", name: "Best friends poster", w: 0.6, d: 0.45, tier: "gift", emoji: "🖼" },
 ];
+/** Items you only have once earned (everything else is free). Same list as REWARDS in backend/nami/rooms.py. */
+export const GIFT_ITEMS = new Set(DECOR.filter((d) => d.tier === "gift").map((d) => d.id));
 export const decorDef = (id: string) => DECOR.find((d) => d.id === id);
 
 export interface DecorItem { id: string; kind: string; x: number; z: number; rot: number }
@@ -173,11 +177,41 @@ export function buildDecor(kind: string): THREE.Group {
       part(g, new THREE.OctahedronGeometry(0.07), glowMat(0xfff2a8), 0, 1.45, 0);
       break;
     }
+    case "friend_poster": {
+      // a poster on a little easel: two hearts and a star on pink
+      const wood = lam(0x8a5a3c);
+      for (const s of [-1, 1]) { const leg = part(g, B(0.04, 1.1, 0.04), wood, s * 0.22, 0.55, 0.05); leg.rotation.x = -0.12; }
+      const back = part(g, B(0.04, 1.0, 0.04), wood, 0, 0.5, -0.16); back.rotation.x = 0.3;
+      const board = part(g, B(0.5, 0.64, 0.025), lam(0xffb3d1), 0, 0.88, 0.0); board.rotation.x = -0.12;
+      const heart = (x: number, c: number) => {
+        const h = new THREE.Group();
+        part(h, S(0.06), glowMat(c), -0.04, 0, 0); part(h, S(0.06), glowMat(c), 0.04, 0, 0);
+        const tip = part(h, new THREE.ConeGeometry(0.083, 0.11, 4), glowMat(c), 0, -0.06, 0); tip.rotation.z = Math.PI;
+        h.position.set(x, 0.84, 0.025); h.scale.set(1, 1, 0.3); h.rotation.x = -0.12; g.add(h);
+      };
+      heart(-0.1, 0xff4f6d); heart(0.1, 0x8a5cff);
+      const star = part(g, new THREE.OctahedronGeometry(0.05), glowMat(0xffd36e), 0, 1.06, 0.01); star.scale.z = 0.3;
+      part(g, B(0.42, 0.04, 0.03), lam(0xffffff), 0, 0.64, 0.04);
+      break;
+    }
     default:
       part(g, B(0.3, 0.3, 0.3), lam(0xff00ff), 0, 0.15, 0);
   }
   g.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   g.name = `decor:${kind}`;
+  return g;
+}
+
+/** A visitor's stand-in for an item they don't have yet: a see-through gift box. */
+export function buildPlaceholder(): THREE.Group {
+  const g = new THREE.Group();
+  const glass = new THREE.MeshBasicMaterial({ color: 0xb48cff, transparent: true, opacity: 0.35, depthWrite: false });
+  part(g, new THREE.BoxGeometry(0.4, 0.34, 0.4), glass, 0, 0.17, 0);
+  const ribbon = glowMat(0xff7ad9);
+  part(g, new THREE.BoxGeometry(0.42, 0.05, 0.06), ribbon, 0, 0.345, 0);
+  part(g, new THREE.BoxGeometry(0.06, 0.05, 0.42), ribbon, 0, 0.345, 0);
+  part(g, new THREE.TorusGeometry(0.06, 0.018, 6, 12), ribbon, 0, 0.4, 0);
+  g.name = "decor:placeholder";
   return g;
 }
 
@@ -221,12 +255,23 @@ export class DecorLayer {
     this.group.add(this.marker);
   }
 
+  /** "Get this look" boxes shown while visiting a friend's room (not items: nothing to sit on or bump). */
+  private placeholders: THREE.Object3D[] = [];
+
   /** Replace everything (room change or loading a saved layout). Unknown kinds are skipped. */
-  setItems(items: DecorItem[]) {
-    for (const o of this.objects.values()) { this.group.remove(o); disposeObj(o); }
+  setItems(items: DecorItem[], placeholders: DecorItem[] = []) {
+    for (const o of [...this.objects.values(), ...this.placeholders]) { this.group.remove(o); disposeObj(o); }
     this.objects.clear();
+    this.placeholders = [];
     this.items = [];
     for (const it of items.slice(0, MAX_ITEMS)) if (decorDef(it.kind)) this.spawn({ ...it });
+    for (const it of placeholders.slice(0, MAX_ITEMS)) {
+      const o = buildPlaceholder();
+      o.position.set(it.x, 0, it.z);
+      o.rotation.y = it.rot;
+      this.group.add(o);
+      this.placeholders.push(o);
+    }
   }
 
   private spawn(it: DecorItem) {

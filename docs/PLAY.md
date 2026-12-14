@@ -34,6 +34,18 @@ she waits 4 seconds for the punchline, then saves the last 30 s as `NAMI_<time>_
 "delete". "How often": only the big ones / normal / lots (1-3 min apart, at most 8 an hour).
 No AI calls, nothing is posted for you. Auto-clips don't count toward the clip trophies.
 
+### 🎞 Our week (weekly recap video)
+Once a week, if anything happened, a small card offers **Our week**: a 30-60 second vertical
+video (540x960, like clips) with a title card, up to three of last week's clips (ones you saved
+first, then her auto-clips; the funny one gets its caption on a card), your game stats and new
+trophies, a line from her diary, and a goodbye card. Nami narrates each card in her local Piper
+voice when it's installed (no voice = the cards still show the words; ElevenLabs is never used
+here, so it costs nothing). "No thanks" hides that week's offer for good; nothing nags and there
+are no streaks. The Clips tab can make **last week** or **this week so far** any time. The video
+is saved next to your clips as `NAMI_recap_<monday>.mp4`; nothing is posted for you.
+Needs ffmpeg. Weekly stats are the difference from the start of the week (taken the first time
+the app runs that week), so the first week you use it shows clips and diary but no stats.
+
 ## 🍿 Watch party
 "Start a watch party", pick the browser tab with the video and tick **Share tab audio**. She
 reacts now and then and you can ask her to stay quiet during intense scenes. Netflix/Disney+
