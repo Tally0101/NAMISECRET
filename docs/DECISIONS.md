@@ -496,6 +496,66 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
 
+
+## ADR-058: Selling NAMI: Tauri installer + Cloudflare/Stripe site + licence-key cloud brain (2026-12-13)
+
+**Context.** tally asked to package NAMI as a sellable app and build the website that sells it,
+with higher-priced tiers for stronger AI. Blockers: the default avatar's licence forbids
+redistribution, and piper-tts is GPL-3.0.
+
+**Decision.**
+- Installer: Tauri NSIS. The backend is frozen with PyInstaller (one folder, bundled as a Tauri
+  resource) and started/stopped by the shell; the main window loads `http://127.0.0.1:8765`
+  so the packaged app behaves exactly like the browser version. Player files live in the app-data
+  folder (`NAMI_HOME`), shipped files in the bundle (`REPO_ROOT` = `sys._MEIPASS`).
+- Licences: Piper becomes an opt-in extra (not in the paid build); PyAV is replaced by a stub
+  (its FFmpeg is GPL-built); no `.vrm` ships. A release gate and a notices generator fail the
+  build otherwise (docs/LICENSING.md).
+- Website: static pages + Cloudflare Pages Functions + D1 + R2, Stripe Checkout (hosted) with
+  hand-verified webhook signatures, no SDK. Fulfilment is idempotent and runs from both the
+  webhook and the success page.
+- Accounts: the licence key is the login (no passwords to store). Plans: Plus and Gamer use the
+  `nami-cloud` provider, an OpenAI-compatible proxy that picks the plan's model, keeps the AI key
+  server-side and stops at a per-player monthly **USD budget** (not a raw message count), so
+  margins hold whatever the conversation length. Running out falls back to the player's own
+  key / free mode; plans never touch affection or mood (fairness rules).
+- No DRM in the app: the download is gated, the app isn't.
+- Room short codes and friend invites (ADR-037's contract) live on the same site and D1 database;
+  invites are tied to licence keys, reward cosmetic only.
+
+**Alternatives.** Merchant of record (Paddle/Lemon Squeezy) instead of Stripe: simpler tax, higher
+fees; kept as an owner decision (docs/LAUNCH.md). Supabase accounts: one more service and
+passwords to protect; licence keys cover v1. Sidecar via externalBin: needs a one-file
+PyInstaller build that unpacks on every start; a resource folder starts faster.
+
+**Update (2026-12-14): every paid AI feature runs on the plan.** tally chose "buy AI through the
+site" as the default, with your own key kept as an Advanced option (AI-usage plan doc).
+- One gate (`website/functions/_lib/allowance.ts`) for chat, screen looks, Minecraft and game
+  talk (tagged with `X-NAMI-Purpose`) and live voice: licence → plan → requests per minute →
+  shared-key pause (more than 4 networks a day) → monthly budget → daily share (25%) → voice share
+  (60%). Steam-sold keys (`licenses.channel`) get the smaller `steam_budget_usd`.
+- Live voice: the site mints the provider's client secret and never hands it out; the app's
+  WebRTC offer is relayed (app → local backend → site → provider), so the site learns the call id
+  and can hang up. Minutes are billed by the site's clock, a minute ahead; the app ticks once a
+  minute; a minute before the end Nami is asked to say goodbye. Calls that stop ticking are hung
+  up when the next voice request arrives (no scheduler). One call per key, 20 call starts a day.
+- Screenshots go to the plan as small inline `data:` URLs only (2 per request).
+- Running out never blocks or charges: chat switches to the player's own key or the offline
+  brain (said once), voice switches to the free call, and the website/Settings show what's left in
+  messages and minutes, never dollars. Warnings at 80% and 100%, once per month each.
+- A chargeback (`charge.dispute.created`) revokes the key; refunds are logged for the owner.
+- The welcome screen offers the plan first, the offline brain as the free option, and pasting
+  your own key (NVIDIA free, OpenAI, Anthropic) under Advanced.
+- Top-up packs: not now. The plan puts them in phase 2, after real usage numbers.
+
+Safety and store (2026-12-14, for the v1 checklist): `/api/ai/v1/moderations` (omni-moderation-latest,
+free, own per-minute counter, text never stored) lets the app's crisis check work for plan players;
+checkout requires `adult: true` (MIN_AGE var, default 18) and records it on the Stripe session;
+`safety.html` publishes the protocol; key emails and lost-key recovery use Resend's REST API and
+stay off without `RESEND_API_KEY`. Recovery always gives the same answer and stores only hashes.
+
+Residual risk: a modified app could keep a call open between sweeps; it's bounded by the 60-minute
+provider session limit, one open call per key, the daily call cap and the daily dollar share.
 ## ADR-050: Local API checks the Host header; CI runs every test on each PR (2026-12-14)
 **Context.** The origin guard compared `Origin` with `Host`. A website that points its own domain
 at 127.0.0.1 (DNS rebinding) sends matching `Origin` and `Host`, so it could read

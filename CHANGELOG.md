@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### Added (selling NAMI)
+- Windows installer: the backend is bundled (PyInstaller) and starts and stops with the app;
+  a splash shows while it starts. Your settings, memories and licence live in the app-data
+  folder, so updates never touch them. Build: packaging/README.md.
+- Website (website/): landing page, pricing, Stripe Checkout, licence keys, buyers-only
+  download, account page with Stripe's billing portal, draft legal pages.
+- NAMI plans: Settings → NAMI plan takes the licence key; Plus and Gamer give Nami a cloud brain
+  with no AI key of your own (Gamer uses the stronger model). Monthly allowance per plan.
+- Website side of room short codes and friend invites: short codes for room codes, one invite
+  code per player, invite links with their own page, and the best friends poster for both
+  friends (decoration only). The licence key entered in Settings is used for invites right away.
+- Release gate: builds fail if an avatar/room model, personal file, Piper or GPL FFmpeg is inside.
+- Plans cover everything: live voice calls, watching your screen, playing games and Minecraft run
+  on the plan with no AI key of your own. Settings and the account page show what's left (messages
+  and voice minutes, never dollars); a note at 80% and when it's used up. When it runs out, chat
+  switches to your own key or the offline brain and calls switch to the free voice call; nothing
+  is ever charged extra. A minute before plan voice time ends, Nami says goodbye.
+- Fair-use limits on plans: a daily share, requests per minute, one voice call at a time, and a
+  pause for keys used from many places in one day. Steam-sold keys get a smaller allowance.
+- Website safety and store pages: a public safety protocol page (helplines, AI notices, 18+),
+  an "I'm 18 or older" box at checkout, a product section with requirements, the AI notice and the
+  Minecraft disclaimer, and updated draft terms and privacy pages. Plan players' messages can be
+  checked by the free moderation service through the site (for the crisis check).
+- Licence keys by email after purchase, and "Lost your key?" on the account page (both off until
+  the owner sets up an email service).
+- Welcome screen: the NAMI plan comes first, the offline brain is the free option, and pasting
+  your own AI key moved under Advanced.
+
+### Changed
+- Piper voice is now an optional extra (`uv sync --extra piper`; the start scripts include it).
+  Without Piper the default reply voice is the computer's own voice.
 ### Fixed (see-through overlay)
 - Her mouth moves again in the see-through desk window: timed lip sync sends six mouth numbers
   and the backend only accepted four (every mouth update was rejected).

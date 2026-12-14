@@ -7,6 +7,7 @@ import { BRAIN_LABEL, CLAUDE_MODEL_LABEL, callVia, type BackendConfig, type Call
 import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
+import { PlanSection } from "./PlanSection";
 import { OfflinePanel } from "./OfflinePanel";
 import { t } from "../i18n";
 import { ago, categoryLabel, KIND_LABEL, MEMORY_CATEGORIES, ORIGIN_LABEL, viewMemories } from "./memoryView";
@@ -194,6 +195,7 @@ export function SettingsPanel(props: {
             : "restart NAMI to check"}
         </p>
       </section>
+      <PlanSection />
       <section>
         <h3>{t("settings.audio")}</h3>
         <label>{t("settings.microphone")}

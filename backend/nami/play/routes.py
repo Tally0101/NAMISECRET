@@ -108,8 +108,9 @@ class QuietIn(BaseModel):
 
 def register_play(app: FastAPI, d: PlayDeps) -> dict:
     data_dir: Path = d.settings.data_dir
-    repo = Path(__file__).resolve().parents[3]
-    stats = PlayStats(data_dir / "nami.sqlite3", load_achievements(repo / "config" / "achievements.json"))
+    from ..config import REPO_ROOT  # the shipped files (repo, or the packaged bundle)
+
+    stats = PlayStats(data_dir / "nami.sqlite3", load_achievements(REPO_ROOT / "config" / "achievements.json"))
     clips = d.clips or ClipStore()
     bank = TriviaBank(data_dir / "trivia_cache.json")
 

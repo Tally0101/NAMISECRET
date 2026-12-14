@@ -10,8 +10,8 @@ import { onboardingApi } from "./api";
 import { ConsentChoices } from "../safety/PrivacySettings";
 import { track } from "../safety/safetyApi";
 import {
-  brainSummary, keyHint, looksLikeLicence, nextStep, prevStep, STEPS, tourStops,
-  type BrainChoice, type StepId, type ToolbarButton, type TourStop,
+  brainSummary, defaultBrainChoice, keyHint, looksLikeLicence, planShopUrl, nextStep, prevStep, STEPS, tourStops,
+  type BrainChoice, type OwnProvider, type StepId, type ToolbarButton, type TourStop,
 } from "./steps";
 import "./onboarding.css";
 import { t, useLang } from "../i18n";
@@ -62,8 +62,18 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [choice, setChoice] = useState<BrainChoice | null>(null);
-  const [ownProvider, setOwnProvider] = useState<"openai" | "anthropic">("openai");
+  const [choice, setChoice] = useState<BrainChoice | null>(() => defaultBrainChoice(nami.config));
+  const [ownProvider, setOwnProvider] = useState<OwnProvider>("nvidia");
+  const [shop, setShop] = useState<string | null>(null);
+  const [offlineMissing, setOfflineMissing] = useState(false);
+  useEffect(() => {
+    void onboardingApi.shop().then((u) => {
+      const url = planShopUrl(u);
+      setShop(url);
+      if (!url) setChoice((c) => (c === "plan" ? defaultBrainChoice(nami.config, false) : c));   // demo: no website yet
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [key, setKey] = useState("");
 
   const [stopIdx, setStopIdx] = useState(0);
@@ -120,8 +130,8 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   const saveBrain = async () => {
     setBusy(true); setError(null);
     try {
-      if (choice === "free" || choice === "own") {
-        await onboardingApi.saveKey(choice === "free" ? "nvidia" : ownProvider, key);
+      if (choice === "own") {
+        await onboardingApi.saveKey(ownProvider, key);
         await nami.refreshConfig();
         nami.express({ emotion: "excited", intensity: 0.6, gesture: "victory" });
         nami.sayLine(t("ob.canThink"));
@@ -131,6 +141,12 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
         await nami.refreshConfig();
         nami.express({ emotion: "excited", intensity: 0.6, gesture: "victory" });
         nami.sayLine(t("ob.planOn"));
+      } else if (choice === "offline") {
+        const r = await onboardingApi.tryOffline();
+        if (!r.ok) { setOfflineMissing(true); setBusy(false); return; }
+        await nami.refreshConfig();
+        nami.express({ emotion: "happy", intensity: 0.6, gesture: "nod" });
+        nami.sayLine(t("ob.offlineOn"));
       }
       setKey("");
       next();
@@ -139,9 +155,8 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   };
 
   const already = brainSummary(nami.config);
-  const keyProvider = choice === "free" ? "nvidia" : ownProvider;
-  const hint = (choice === "free" || choice === "own") ? keyHint(keyProvider, key) : null;
-  const canSave = choice === "later" || (choice === "plan" ? looksLikeLicence(key) : key.trim().length >= 16);
+  const hint = choice === "own" ? keyHint(ownProvider, key) : null;
+  const canSave = choice === "later" || choice === "offline" || (choice === "plan" ? looksLikeLicence(key) : key.trim().length >= 16);
 
   const dots = useMemo(() => STEPS.filter((s) => s !== "done"), []);
   const cardStyle = step === "tour" && rect ? tourCardPosition(rect) : undefined;
@@ -203,46 +218,56 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
               ? <p>{t("ob.brainHave", { brain: already })}</p>
               : <p>{t("ob.brainNeed")}</p>}
             <div className="onboard-choices" role="radiogroup">
-              <Choice id="free" cur={choice} set={setChoice} title={t("ob.free")} text={t("ob.freeText")} />
-              <Choice id="own" cur={choice} set={setChoice} title={t("ob.own")} text={t("ob.ownText")} />
-              <Choice id="plan" cur={choice} set={setChoice} title={t("ob.plan")} text={t("ob.planText")} />
+              <Choice id="plan" cur={choice} set={setChoice} disabled={!shop}
+                title={shop ? t("ob.planNew") : t("ob.planSoon")}
+                text={shop ? t("ob.planNewText") : t("ob.planSoonText")} />
+              <Choice id="offline" cur={choice} set={setChoice} title={t("ob.offline")} text={t("ob.offlineText")} />
               <Choice id="later" cur={choice} set={setChoice} title={already ? t("ob.keep") : t("ob.later")} text={already ? t("ob.keepText") : t("ob.laterText")} />
             </div>
 
-            {choice === "free" && (
-              <div className="onboard-key">
-                <ol>
-                  <li>{t("ob.nvidia1")} <a href="https://build.nvidia.com" target="_blank" rel="noreferrer">↗</a></li>
-                  <li>{t("ob.nvidia2")}</li>
-                  <li>{t("ob.nvidia3")}</li>
-                </ol>
-                <KeyInput value={key} onChange={setKey} placeholder="nvapi-…" />
-              </div>
-            )}
-            {choice === "own" && (
-              <div className="onboard-key">
-                <select value={ownProvider} onChange={(e) => setOwnProvider(e.target.value as "openai" | "anthropic")}>
-                  <option value="openai">{t("ob.openaiOption")}</option>
-                  <option value="anthropic">{t("ob.anthropicOption")}</option>
-                </select>
-                <KeyInput value={key} onChange={setKey} placeholder={ownProvider === "openai" ? "sk-…" : "sk-ant-…"} />
-                <p className="hint">{t("ob.billing")}</p>
-              </div>
-            )}
             {choice === "plan" && (
               <div className="onboard-key">
+                <ol>
+                  <li>{t("ob.planStep1")}{shop && <> <a href={shop} target="_blank" rel="noreferrer">↗</a></>}</li>
+                  <li>{t("ob.planStep2")}</li>
+                  <li>{t("ob.nvidia3")}</li>
+                </ol>
                 <input type="text" value={key} placeholder="NAMI-XXXX-XXXX-XXXX-XXXX" onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
-                <p className="hint">{t("ob.planHint")}</p>
+                <p className="hint">{t("ob.planAllowance")}</p>
               </div>
             )}
-            {(choice === "free" || choice === "own") && (
-              <p className="hint">{hint ?? t("ob.keyPrivacy")}</p>
+            {choice === "offline" && (
+              <div className="onboard-key">
+                {offlineMissing ? (
+                  <ol>
+                    <li>{t("ob.offline1")} <a href="https://ollama.com/download" target="_blank" rel="noreferrer">↗</a></li>
+                    <li>{t("ob.offline2")}</li>
+                    <li>{t("ob.offline3")}</li>
+                  </ol>
+                ) : <p className="hint">{t("ob.offlineCheck")}</p>}
+              </div>
             )}
+
+            <details className="onboard-advanced" open={choice === "own"}>
+              <summary>{t("ob.advanced")}</summary>
+              <Choice id="own" cur={choice} set={setChoice} title={t("ob.own")} text={t("ob.ownAnyText")} />
+              {choice === "own" && (
+                <div className="onboard-key">
+                  <select value={ownProvider} onChange={(e) => setOwnProvider(e.target.value as OwnProvider)}>
+                    <option value="nvidia">{t("ob.nvidiaOption")}</option>
+                    <option value="openai">{t("ob.openaiOption")}</option>
+                    <option value="anthropic">{t("ob.anthropicOption")}</option>
+                  </select>
+                  <KeyInput value={key} onChange={setKey} placeholder={ownProvider === "nvidia" ? "nvapi-…" : ownProvider === "openai" ? "sk-…" : "sk-ant-…"} />
+                  <p className="hint">{hint ?? `${t("ob.keyPrivacy")} ${t("ob.billing")}`}</p>
+                </div>
+              )}
+            </details>
 
             <div className="onboard-actions">
               <button className="pill-btn ghost" onClick={() => go(prevStep(step))}>{t("ob.back")}</button>
               {choice && choice !== "later"
-                ? <button className="pill-btn" disabled={busy || !canSave} onClick={() => void saveBrain()}>{busy ? t("ob.checking") : t("ob.useThis")}</button>
+                ? <button className="pill-btn" disabled={busy || !canSave} onClick={() => void saveBrain()}>{busy ? t("ob.checking") : choice === "offline" && offlineMissing ? t("ob.checkAgain") : t("ob.useThis")}</button>
                 : <button className="pill-btn" onClick={next}>{choice === "later" ? t("ob.continue") : t("ob.skip")}</button>}
             </div>
           </>
@@ -285,10 +310,11 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   );
 }
 
-function Choice(props: { id: BrainChoice; cur: BrainChoice | null; set: (c: BrainChoice) => void; title: string; text: string }) {
+function Choice(props: { id: BrainChoice; cur: BrainChoice | null; set: (c: BrainChoice) => void; title: string; text: string; disabled?: boolean }) {
   const on = props.cur === props.id;
   return (
-    <button type="button" role="radio" aria-checked={on} className={`onboard-choice ${on ? "on" : ""}`} onClick={() => props.set(props.id)}>
+    <button type="button" role="radio" aria-checked={on} aria-disabled={props.disabled} disabled={props.disabled}
+      className={`onboard-choice ${on ? "on" : ""} ${props.disabled ? "soon" : ""}`} onClick={() => props.set(props.id)}>
       <b>{props.title}</b><span>{props.text}</span>
     </button>
   );

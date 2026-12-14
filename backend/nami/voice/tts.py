@@ -134,7 +134,7 @@ class PiperEngine:
             raise TtsError(self.name, "not a Piper voice name", 400)
         mod = self._module()
         if mod is None:
-            raise TtsError(self.name, "piper-tts is not installed (run: uv sync in backend)", 503)
+            raise TtsError(self.name, "piper-tts is not installed (run: uv sync --extra piper in backend)", 503)
         from importlib import import_module
 
         dl = import_module(mod.__name__ + ".download_voices")
@@ -147,7 +147,7 @@ class PiperEngine:
     def synthesize(self, voice: str, text: str) -> tuple[bytes, str]:
         mod = self._module()
         if mod is None:
-            raise TtsError(self.name, "piper-tts is not installed (run: uv sync in backend)", 503)
+            raise TtsError(self.name, "piper-tts is not installed (run: uv sync --extra piper in backend)", 503)
         if not _PIPER_NAME.match(voice) or not self.installed(voice):
             raise TtsError(self.name, f"voice {voice} isn't installed", 404)
         with self._lock:

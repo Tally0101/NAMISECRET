@@ -7,13 +7,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
 import { savedPet } from "../avatar/pets";
-import { api, ApiError, type ChatReply, type DuoState, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
+import { api, ApiError, call, type ChatReply, type DuoState, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
 import { partnerPitch } from "../avatar/duo";
 import { loadMcSettings } from "../games/MinecraftPanel";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, callVia, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
+import { planWarning, warnMark, type LicenseView } from "./PlanSection";
+import { ENDED_LINE, GOODBYE_NOTE, isAllowanceCode, planTickStep } from "../voice/planVoice";
 import { WakeStream, onWakeAction, wakePauses } from "../voice/wake";
 import { Chime } from "../everyday/chime";
 import type { WakeStatus } from "../lib/api";
@@ -78,6 +80,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   });
 
   const callRef = useRef<RealtimeCall | null>(null);
+  const endCallRef = useRef<() => void>(() => {});
   const freeRef = useRef<FreeCall | null>(null);   // free call: local speech-to-text + chat provider + Piper
   const sendTextRef = useRef<(t: string, channel?: "text" | "voice") => Promise<void>>(async () => {});
   const speechRef = useRef(new ReplyVoice());
@@ -172,6 +175,20 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     }
   }, []);
   useEffect(() => { void refreshConfig(); }, [refreshConfig]);
+
+  // NAMI plan running low / used up: say so once in the chat (per month and level)
+  useEffect(() => {
+    const check = () => call<LicenseView>("/api/license").then((v) => {
+      const mark = warnMark(v.plan, localStorage.getItem("nami.planWarned"));
+      if (!mark) return;
+      localStorage.setItem("nami.planWarned", mark);
+      addLine("system", planWarning(v.plan)!, "text");
+    }).catch(() => { /* no plan or offline */ });
+    void check();
+    const t = setInterval(check, 30 * 60_000);
+    return () => clearInterval(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // mouth source: realtime audio if in a call, otherwise browser TTS
   useEffect(() => {
@@ -401,12 +418,24 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     setStatus("connecting");
     setPhase("connecting");
     setDebug((d) => ({ ...d, provider: "openai-realtime", latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0, interruptions: 0 }));
+    let warned = false;
     const call = new RealtimeCall({
       sessionId: sessionRef.current,
       inputDeviceId: devices.input,
       outputDeviceId: devices.output,
       onAction,
       onLog: logDebug,
+      onPlanTick: (t) => {
+        const step = planTickStep(t, warned);
+        if (step === "goodbye") {
+          warned = true;
+          call.sendSystemNote(GOODBYE_NOTE);
+          addLine("system", "About a minute of plan voice time left.", "voice");
+        } else if (step === "end") {
+          addLine("system", ENDED_LINE, "voice");
+          endCallRef.current();
+        }
+      },
     });
     callRef.current = call;
     try {
@@ -416,6 +445,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     } catch (e) {
       call.stop();
       callRef.current = null;
+      if (e instanceof ApiError && isAllowanceCode(e.code) && config?.free_voice_available) {
+        // the plan's voice time is used up: the free call (local speech + text brain) takes over
+        addLine("system", `${e.message.replace(/^nami-cloud: /, "")}. Switching to the free voice call.`, "voice");
+        return startFreeCall();
+      }
       const msg = e instanceof DOMException && e.name === "NotAllowedError"
         ? "Microphone permission was denied."
         : e instanceof ApiError ? e.message : (e as Error).message;
@@ -438,6 +472,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     setPhase("idle");
     stage.current?.director.express({ emotion: "happy", intensity: 0.5, gesture: "wave" });
   }, [setPhase, stage]);
+  endCallRef.current = endCall;
 
   useEffect(() => () => { callRef.current?.stop(); freeRef.current?.stop(); speechRef.current.cancel(); }, []);
 
@@ -577,6 +612,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       }
       if (r.duo) playDuo(r, channel, rest);
       else addLine("assistant", r.reply, channel);
+      if (r.plan_notice) addLine("system", r.plan_notice, channel);
       if (!r.duo) express(r.expression);
       setCharState(r.state);
       if (r.action && r.action.type !== "none") {

@@ -247,6 +247,45 @@ Sprint 4.
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
 
 
+## 2026-12-13: packaging and the sales site
+- Stripe webhooks (docs.stripe.com/webhooks, read 2026-12-13): `Stripe-Signature` has `t` and one
+  or more `v1` entries plus unsigned debug entries (`v0`, `secret`, `destination`, `payload`) in any
+  order; signed payload = `<t>.<raw body>`, HMAC-SHA256 with the `whsec_` secret, constant-time
+  compare, libraries default to 5 minutes tolerance. Duplicate deliveries: track event ids.
+- Stripe Checkout Sessions create (docs.stripe.com/api/checkout/sessions/create, 2026-12-13): form
+  encoded, `mode` payment|subscription, `line_items[i][price|quantity]`, `success_url`,
+  `cancel_url`, `client_reference_id`, `customer`, `customer_creation` (payment mode only),
+  `subscription_data`, `metadata`, `allow_promotion_codes`, `automatic_tax`. Example header
+  `Stripe-Version: 2026-11-18.endive` (pinned in wrangler.toml). Subscription period end read from
+  the subscription or, on newer versions, its first item.
+- Tauri 2 resources (v2.tauri.app/develop/resources): object form maps source → target;
+  `"dir/"` copies recursively; resolve with `app.path().resolve(.., BaseDirectory::Resource)`.
+  Sidecar page (v2.tauri.app/develop/sidecar) read; not used (one-folder backend instead).
+- Cloudflare Pages Functions config (developers.cloudflare.com/pages/functions/wrangler-configuration):
+  `pages_build_output_dir`, `[[d1_databases]]` binding, `[vars]`; local `wrangler pages dev`
+  with local D1. wrangler 4.x installed from npm; e2e run locally 2026-12-13 (10 checks).
+- Python licences of the frozen backend listed from package metadata: all permissive except
+  piper-tts (GPL-3.0, excluded) and PyAV's bundled FFmpeg (libx264/libx265 in `av.libs`, GPL;
+  replaced by a stub, faster-whisper only uses it for files).
+
+## 2026-12-14: plan voice relay and caps
+- OpenAI Realtime client secrets (developers.openai.com API reference, read 2026-12-14):
+  `POST /v1/realtime/client_secrets` body `{expires_after: {anchor: "created_at", seconds 10–7200},
+  session}`, answers `{value, expires_at, session}`; realtime sessions accept `max_output_tokens`
+  (1–4096 or "inf"). The website mints these and keeps `value` server-side.
+- `POST /v1/realtime/calls/{call_id}/hangup` (API reference, 2026-12-14) ends a SIP or WebRTC call;
+  for WebRTC the call id comes from the `Location` header of `POST /v1/realtime/calls`. That's why
+  the site relays the SDP offer: it learns the id without trusting the app.
+- Realtime guide ("Realtime conversations", 2026-12-14): "The maximum duration of a Realtime
+  session is 60 minutes." The site caps billing per call at 60 minutes.
+- Voice cost per minute ($0.03 for gpt-realtime-2.1-mini incl. transcription) is an estimate from
+  the AI-usage plan, not measured; LAUNCH.md asks to check it against the first bill.
+- website e2e: 16 checks (screen look with a picture, plan voice mint/relay/tick/hang-up, rate
+  limit, chargeback revoke) on the local Cloudflare runtime.
+- Resend send email (resend.com/docs/api-reference/emails/send-email, read 2026-12-14): `POST
+  https://api.resend.com/emails`, Bearer key, JSON `from`, `to`, `subject`, `text`/`html`;
+  `Idempotency-Key` header (24 h). OpenAI moderation guide (2026-12-14): `POST /v1/moderations`
+  `{model: "omni-moderation-latest", input}`, free to use.
 ## 2026-12-14: wake word, timed lip sync
 - livekit-wakeword 2.1.4 on PyPI (Apache-2.0, Python >= 3.11; core deps numpy + onnxruntime;
   `[listener]` adds PyAudio, `[train]` adds torch etc.). Read the installed package:

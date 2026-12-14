@@ -27,7 +27,7 @@ Kind numbers come from `KIND_CODES`, which only ever grows: a kind's number is i
 already shared. A number this copy doesn't know comes back as a placeholder ("newer NAMI"), so
 old apps can still open new codes. A test keeps `KIND_CODES` in step with `DecorKind`.
 
-## Website contract (stub until the sales site is live)
+## Website contract (built in website/functions/api/rooms and /invites, PR 9)
 The app calls `NAMI_CLOUD_URL` (https only; the `nami.example` placeholder counts as not live).
 Requests carry `Authorization: Bearer <licence key>` once the app has one (PR 9); no other
 personal data. The sales site (website/, Cloudflare Pages Functions + D1) should add:
@@ -45,7 +45,12 @@ Suggested D1 tables: `room_codes(short PK, code, created_at)` (rate limit per IP
 used_at)`. A licence can redeem one invite, never its own. The app ignores any reward id that
 isn't in `REWARDS`, so a server bug can't grant anything else.
 
+As built (website/migrations/0002_rooms_invites.sql): the same long code always gets the same
+short code; at most 30 new short codes per IP an hour (the IP is kept only as a SHA-256 hash);
+one invite code per licence; redeeming the same invite again is harmless, a second different
+invite is refused (409), and so is your own. `/i/<code>` links land on `invite.html`, which shows
+the code and how to use it. Invite rewards are cosmetic only: `friend_poster`.
+
 ## Not done yet
-- Website side of the table above (belongs with PR 9's website/).
 - Deep link (`nami://room/<code>`) so a link opens the app straight into a visit.
 - Paid decor packs: "get this look" would point at the shop; there's no shop (no paywalls built).

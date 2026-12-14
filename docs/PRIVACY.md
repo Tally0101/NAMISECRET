@@ -131,6 +131,28 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   and can be removed at once. Phone texts are stored with your other chats in
   `data/nami.sqlite3` and can be deleted in 🧠. Plain HTTP on the LAN: see docs/PHONE.md.
 
+## NAMI plans and the packaged app (2026-12-13)
+- With a Plus/Gamer licence key, text chat goes to the NAMI website's `/api/ai/v1` (instead of
+  straight to an AI provider), which forwards it to the plan's AI provider. The site stores only
+  the licence, plan status and a monthly message count and cost per key; it doesn't log message
+  content. The app sends the key only to `NAMI_CLOUD_URL`; no API endpoint returns it (Settings
+  shows the last four characters).
+- Since 2026-12-14 the plan also carries live voice, screen looks, game play and Minecraft. Screen
+  pictures (only while you share a window, with the 🖥 indicator on) go to the site and on to the
+  plan's AI provider, like text; the site doesn't keep them. Voice audio still flows directly
+  between the app and the provider over WebRTC; only the call setup passes through the site.
+  For fair use the site also keeps, per key: cost per day and per feature, requests per minute,
+  voice call start/end times and the provider's call id, and salted SHA-256 hashes of the
+  networks (IP addresses) a key was used from that day. Chargebacks and refunds are logged.
+- Website moderation route (plan players' crisis check): the text goes to the provider's free
+  moderation model and back; the site doesn't store or log it. Licence-key emails go to the
+  checkout email (via Resend, once set up); "lost your key" requests keep only hashed email and
+  hashed network, for rate limiting. Checkout records that the buyer confirmed 18+.
+- Packaged app: everything personal (settings, memories, history, licence, the player's avatars
+  and rooms) lives in the app-data folder; the installer and updates never include or overwrite it.
+- Website: no analytics or ad cookies; the account page remembers the key in the browser's local
+  storage. Stripe handles card details on its own pages.
+
 ## Welcome screen (2026-12-13)
 - A key pasted on the welcome screen is saved only in NAMI's `.env` file on this PC and sent only
   to that AI company when Nami thinks. No screen or endpoint shows it again.
@@ -154,6 +176,9 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
   your screen, memories or your name. Off switch: Settings → Discord status (also hides it
   straight away). Your Discord friends can see the status, as with any game.
+- Room short codes and invites (website): the site stores the room code (item layout only), a
+  SHA-256 hash of the sender's IP for rate limiting, invite codes, and which licence redeemed
+  which invite. Nothing else about the player.
 
 ## "Hey Nami" wake word (2026-12-14)
 - Off by default; turned on in Settings → "Hey Nami". While on, a 👂 dot sits in the top bar

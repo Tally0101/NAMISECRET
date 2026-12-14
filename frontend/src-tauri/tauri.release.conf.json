@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../../build/backend/nami-backend/": "backend/",
+      "../../build/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    }
+  }
+}

@@ -9,11 +9,47 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import sys
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# Where the shipped files are (nami_core/, config/, frontend/dist). In a source checkout
+# that's the repo; in the packaged app (PyInstaller, see packaging/) it's the unpacked
+# bundle. NAMI_RESOURCE_DIR overrides both.
+FROZEN = bool(getattr(sys, "frozen", False))
+_BUNDLE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+REPO_ROOT = Path(os.environ.get("NAMI_RESOURCE_DIR") or (_BUNDLE if FROZEN else Path(__file__).resolve().parents[2]))
+
+
+def user_root() -> Path:
+    """Where the player's own files live: .env, data/, license, their avatars and rooms.
+
+    Source checkout: the repo (as before). Packaged app: NAMI_HOME (the desktop shell sets
+    it to the app-data folder) or %APPDATA%/NAMI, so an update never touches personal data.
+    """
+    home = os.environ.get("NAMI_HOME")
+    if home:
+        return Path(home)
+    if not FROZEN:
+        return REPO_ROOT
+    base = os.environ.get("APPDATA") or str(Path.home() / ".local" / "share")
+    return Path(base) / "NAMI"
+
+
+def prepare_user_root(root: Path) -> None:
+    """Packaged app, first run: make the user folders and an editable copy of nami_core/
+    (personal files such as user_profile.json are never shipped; players add their own)."""
+    if root == REPO_ROOT:
+        return
+    for sub in ("data", "avatars", "rooms", "animations"):
+        (root / sub).mkdir(parents=True, exist_ok=True)
+    core = root / "nami_core"
+    if not core.is_dir() and (REPO_ROOT / "nami_core").is_dir():
+        # never copy a developer's personal files, even when running from a checkout
+        shutil.copytree(REPO_ROOT / "nami_core", core, ignore=shutil.ignore_patterns(
+            "user_profile.json", "shared_memories.json", "conversation_history.json"))
 
 
 def load_dotenv(path: Path) -> None:
@@ -36,6 +72,8 @@ class Settings(BaseModel):
     anthropic_api_key: str | None = None
     nvidia_api_key: str | None = None
     elevenlabs_api_key: str | None = None
+    # NAMI Plus / Gamer plan: the licence key from the website (sent only to cloud_url)
+    nami_license_key: str | None = None
     # Stream co-host: read YouTube live chat (Twitch chat needs no key)
     youtube_api_key: str | None = None
     # Discord voice calls: Nami's own bot account (Developer Portal -> Bot -> Reset Token)
@@ -126,12 +164,19 @@ class Settings(BaseModel):
             out.append("openai")
         if self.nvidia_api_key:
             out.append("nvidia")
+        if self.nami_license_key and self.cloud_url:
+            out.append("nami-cloud")
         out.append("local")  # offline mode needs no key (the app checks the local server is running)
         return out
 
     @property
+    def plan_voice_available(self) -> bool:
+        """Live voice through the NAMI plan (the website holds the voice key)."""
+        return bool(self.nami_license_key and self.cloud_url)
+
+    @property
     def realtime_available(self) -> bool:
-        return bool(self.openai_api_key)
+        return bool(self.openai_api_key) or self.plan_voice_available
 
     def call_via(self, brain: str) -> str | None:
         """How the call button connects: "live" (OpenAI Realtime), "free" (speech-to-text ->
@@ -143,6 +188,8 @@ class Settings(BaseModel):
             return "free"
         if brain == "openai" and live_ok:
             return "live"
+        if brain == "nami-cloud" and self.plan_voice_available:
+            return "live"   # the plan includes live voice
         if free_ok:
             return "free"
         return "live" if live_ok else None
@@ -228,14 +275,19 @@ def save_api_key(settings: Settings, provider: str, key: str) -> None:
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
-    env_file = env_file or REPO_ROOT / ".env"
+    home = user_root()
+    prepare_user_root(home)
+    env_file = env_file or home / ".env"
     load_dotenv(env_file)
+    from .licensing import read_license_key  # local import: licensing imports nothing from here
+
     s = Settings(
         openai_api_key=_env("OPENAI_API_KEY"),
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
         nvidia_api_key=_env("NVIDIA_API_KEY"),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         youtube_api_key=_env("YOUTUBE_API_KEY"),
+        nami_license_key=_env("NAMI_LICENSE_KEY"),
         env_path=env_file,
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_app_id=_env("NAMI_DISCORD_APP_ID"),
@@ -244,6 +296,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
         sentry_dsn=_env("NAMI_SENTRY_DSN"),
         aptabase_key=_env("NAMI_APTABASE_KEY"),
     )
+    if home != REPO_ROOT:  # packaged app: personal files live in the user folder
+        s = s.model_copy(update={
+            "core_dir": home / "nami_core", "state_defaults_path": home / "nami_core" / "character_state.json",
+            "data_dir": home / "data", "avatars_dir": home / "avatars",
+            "rooms_dir": home / "rooms", "animations_dir": home / "animations"})
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),
         "anthropic_model": _env("NAMI_ANTHROPIC_MODEL"),
@@ -316,6 +373,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         if getattr(s, key) == "off":
             setattr(s, key, None)
     s.data_dir = Path(s.data_dir)
+    if not s.nami_license_key:  # entered in Settings → NAMI plan
+        s.nami_license_key = read_license_key(s.data_dir / "license.json")
     s.port = int(s.port)
     s.phone_port = int(s.phone_port)
     s.local_ctx = int(s.local_ctx)
@@ -326,6 +385,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
         # with a key (Claude, OpenAI, NVIDIA in that order). The player's pick in Settings wins.
         order = [chat.provider] + [p for p in ("anthropic", "openai", "nvidia") if p != chat.provider]
         s.chat_provider = next(
-            (p for p in order if p in s.available_providers and p not in ("local", "mock")), "mock"
+            (p for p in ["nami-cloud", *order] if p in s.available_providers and p not in ("local", "mock")), "mock"
         )
     return s

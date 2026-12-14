@@ -1457,7 +1457,6 @@ dependencies = [
     { name = "livekit-wakeword" },
     { name = "openai" },
     { name = "pillow" },
-    { name = "piper-tts", extra = ["alignment"] },
     { name = "pydantic" },
     { name = "pywebpush" },
     { name = "sentry-sdk" },
@@ -1470,10 +1469,14 @@ dependencies = [
 kokoro = [
     { name = "kokoro-onnx" },
 ]
+piper = [
+    { name = "piper-tts", extra = ["alignment"] },
+]
 
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
+    { name = "piper-tts", extra = ["alignment"] },
     { name = "pytest" },
 ]
 
@@ -1487,7 +1490,7 @@ requires-dist = [
     { name = "livekit-wakeword", specifier = ">=2.1.4" },
     { name = "openai", specifier = ">=3.68" },
     { name = "pillow", specifier = ">=11.0" },
-    { name = "piper-tts", extras = ["alignment"], specifier = ">=1.9.1" },
+    { name = "piper-tts", extras = ["alignment"], marker = "extra == 'piper'", specifier = ">=1.9.1" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pywebpush", specifier = ">=2.5.0" },
     { name = "sentry-sdk", specifier = ">=3.1" },
@@ -1495,11 +1498,12 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.56" },
     { name = "websockets", specifier = ">=15" },
 ]
-provides-extras = ["kokoro"]
+provides-extras = ["kokoro", "piper"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.29" },
+    { name = "piper-tts", extras = ["alignment"], specifier = ">=1.9.1" },
     { name = "pytest", specifier = ">=9.2" },
 ]
 

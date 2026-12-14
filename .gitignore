@@ -38,4 +38,5 @@ nami_core/user_profile.json
 nami_core/shared_memories.json
 nami_core/conversation_history.json
 minecraft-server/
+build/
 luanti/nami_buddy/link.conf

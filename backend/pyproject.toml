@@ -10,10 +10,6 @@ dependencies = [
     "anthropic>=2.20",
     "openai>=3.68",
     "httpx>=0.28",
-    # Local text-to-speech for chat replies. GPL-3.0 (OHF-Voice/piper1-gpl): fine for personal use;
-    # keep it an installed dependency, don't copy its code into NAMI.
-    # [alignment] adds onnx so Piper can report when each sound is spoken (timed lip sync).
-    "piper-tts[alignment]>=1.9.1",
     # Game play: capture the emulator window (ImageGrab) and send small JPEG frames to the vision model.
     "pillow>=11.0",
     # Free voice calls: local speech-to-text on the CPU (MIT; CTranslate2 Whisper models).
@@ -35,8 +31,14 @@ kokoro = [
     "kokoro-onnx>=0.6.1",
 ]
 
+# Local text-to-speech for chat replies. piper-tts is GPL-3.0 (OHF-Voice/piper1-gpl), so it is an
+# opt-in extra: the source checkout installs it (scripts/run.*), the paid packaged app does NOT
+# bundle it (docs/LICENSING.md). Never copy its code into NAMI.
+piper = ["piper-tts[alignment]>=1.9.1"]  # [alignment]: timed lip sync (onnx)
+
 [dependency-groups]
 dev = [
+    "piper-tts[alignment]>=1.9.1",  # tests cover the Piper path; the packaged app is built without the dev group
     "pytest>=9.2",
     "httpx>=0.29",
 ]

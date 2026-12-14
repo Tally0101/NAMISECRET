@@ -86,7 +86,7 @@ export interface WakeStatus {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public retryable = false) {
+  constructor(public status: number, message: string, public retryable = false, public code?: string) {
     super(message);
   }
 }
@@ -113,13 +113,15 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let msg = res.statusText;
     let retryable = res.status >= 500;
+    let code: string | undefined;
     try {
       const body = await res.json();
       const d = body.detail;
       msg = typeof d === "string" ? d : d?.message ?? JSON.stringify(d);
       retryable = d?.retryable ?? retryable;
+      code = typeof d?.code === "string" ? d.code : undefined;
     } catch { /* non-JSON error */ }
-    throw new ApiError(res.status, msg, retryable);
+    throw new ApiError(res.status, msg, retryable, code);
   }
   return res.json() as Promise<T>;
 }
@@ -149,7 +151,12 @@ export interface RealtimeSessionInfo {
   model: string;
   voice: string;
   calls_url: string;
+  /** Live voice on the NAMI plan: the website bills minutes; the app ticks once a minute. */
+  plan?: boolean;
+  minutes_left?: number;
 }
+
+export interface PlanTick { ended: boolean; minutes_left: number; end_in_seconds: number | null }
 
 export interface ChatReply {
   reply: string;
@@ -166,6 +173,8 @@ export interface ChatReply {
   action?: SceneAction | null;
   /** An action she picked that this room can't do (not performed). */
   refused_action?: SceneAction | null;
+  /** Once, when the NAMI plan ran out and a free brain answered instead. */
+  plan_notice?: string | null;
   /** Duo mode: both companions' lines, in the order they speak. */
   duo?: { order: DuoRole[]; lead: DuoLine | null; partner: DuoLine | null };
   /** Safety: the player said something that sounded like a crisis; `reply` is the fixed helpline text. */
@@ -244,6 +253,8 @@ export const api = {
   benchLocal: () => post<LocalBench>("/api/local/bench", {}),
   realtimeSession: (session_id: string) =>
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
+  planTick: (nami_call: string, ended = false) =>
+    post<PlanTick>("/api/realtime/plan/minutes", { nami_call, ended }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
   turn: (session_id: string, role: "user" | "assistant", text: string, channel: "voice" | "text") =>
     post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null;

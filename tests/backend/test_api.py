@@ -38,7 +38,7 @@ def test_realtime_requires_key(settings, tmp_path):
     s = settings.model_copy(update={"openai_api_key": None})
     c = TestClient(create_app(s, provider=MockProvider()))
     r = c.post("/api/realtime/session", json={})
-    assert r.status_code == 400 and "OPENAI_API_KEY" in r.text
+    assert r.status_code == 400 and "OpenAI key" in r.text
 
 
 def test_chat_roundtrip_logs_turns_and_updates_state(client):

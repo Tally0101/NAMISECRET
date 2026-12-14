@@ -23,7 +23,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .companions import BUILTIN_ID, CompanionStore, personality_for, register_companions
-from .duo import DuoStore, Speaker, duo_history, duo_note, follow_up_note, register_duo, who_first
 from .config import (
     ANTHROPIC_MODELS,
     REPO_ROOT,
@@ -35,6 +34,7 @@ from .config import (
 )
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
+from .duo import DuoStore, Speaker, duo_history, duo_note, follow_up_note, register_duo, who_first
 from .desk import register_desk
 from .everyday import Everyday
 from .everyday import make_router as everyday_router
@@ -54,8 +54,10 @@ from .intelligence.providers import (
 )
 from .intelligence.providers.anthropic_vision import AnthropicLook, AnthropicPolicy
 from .intelligence.providers.nvidia_vision import NvidiaLook, NvidiaPolicy
+from .intelligence.providers.nami_cloud_vision import CloudLook, CloudPolicy
 from .intelligence.providers.openai_vision import OpenAILook, OpenAIPolicy
 from .intelligence.router import Router
+from .licensing import masked, normalize_key, plan_status, write_license_key
 from .life import Life, life_router
 from .life.journal import JOURNAL_TASK
 from .memory import ConversationStore
@@ -93,7 +95,8 @@ from .telemetry.routes import register_telemetry
 from .telemetry.usage import UsageCounter
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.discord_call import DiscordCall, DiscordError
-from .voice.realtime import RealtimeSessionFactory
+from .voice.plan_voice import PlanVoice
+from .voice.realtime import RealtimeSessionFactory, build_session_config
 from .voice.stt import LocalTranscriber, SttError, Transcriber
 from .voice.own_voice import read_own_voice
 from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
@@ -202,6 +205,13 @@ class ConfigIn(BaseModel):
     call_mode: str | None = None  # auto | live | free
 
 
+class PlanTickIn(BaseModel):
+    nami_call: str = Field(pattern=r"^vc_[A-Za-z0-9]{8,40}$")
+    ended: bool = False
+
+
+class LicenseIn(BaseModel):
+    key: str = Field(max_length=64)
 class ApiKeyIn(BaseModel):
     provider: str = Field(max_length=20)
     key: str = Field(max_length=300)
@@ -357,7 +367,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
                stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
-               discord_spawn=None, wake: WakeService | None = None) -> FastAPI:
+               discord_spawn=None, wake: WakeService | None = None, plan_http=None) -> FastAPI:
     settings = settings or load_settings()
     language = LanguageStore(settings.data_dir / "language.json")
     mods = ModStore(settings.data_dir)
@@ -613,6 +623,39 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             log.warning("couldn't save the Settings picks to .env; they last until restart")
         return await get_config()
 
+    # -- NAMI plan (Plus / Gamer): licence key from the website ------------------
+    license_path = settings.data_dir / "license.json"
+    # room short codes + invites use the same website and licence key (docs/ROOMS.md)
+    room_cloud = CloudClient(settings.cloud_url, settings.nami_license_key)
+
+    @app.get("/api/license")
+    async def get_license():
+        key = settings.nami_license_key
+        out = {"set": bool(key), "key_hint": masked(key), "cloud_url": settings.cloud_url,
+               "active_brain": holder["provider"].name == "nami-cloud"}
+        if key:
+            out["plan"] = (await plan_status(settings.cloud_url, key) if settings.cloud_url
+                           else {"ok": False, "error": "The NAMI website isn't set up in this copy of NAMI yet."})
+        return out
+
+    @app.post("/api/license")
+    async def set_license(body: LicenseIn):
+        key = normalize_key(body.key)
+        if not key:
+            raise HTTPException(400, "That doesn't look like a NAMI licence key (NAMI-XXXX-XXXX-XXXX-XXXX).")
+        write_license_key(license_path, key)
+        settings.nami_license_key = room_cloud.licence = key
+        holder["provider"] = make_provider("nami-cloud", settings)  # paying for the plan = use it
+        return await get_license()
+
+    @app.delete("/api/license")
+    async def clear_license():
+        write_license_key(license_path, None)
+        settings.nami_license_key = room_cloud.licence = None
+        if holder["provider"].name == "nami-cloud":
+            fallback = next((p for p in ("openai", "anthropic", "nvidia") if p in settings.available_providers), "mock")
+            holder["provider"] = make_provider(fallback, settings)
+        return await get_license()
     # -- welcome screen: the player's name and their own AI key ---------------
     @app.post("/api/keys")
     async def set_api_key(body: ApiKeyIn):
@@ -654,7 +697,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     @app.post("/api/realtime/session")
     async def realtime_session(body: SessionIn):
         if not settings.realtime_available:
-            raise HTTPException(400, "Voice calls need OPENAI_API_KEY in .env")
+            raise HTTPException(400, "Voice calls need a NAMI plan or your own OpenAI key (Settings)")
         budget_check()
         pins = [m for m in memories.pinned() if m.origin != "core"]
         recent = pins + sorted((m for m in memories.list(status="approved") if m.origin != "core" and not m.pinned),
@@ -662,6 +705,18 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         instructions = build_instructions(persona(), mode="voice", mood=state.mood_summary(),
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
+        if not settings.openai_api_key:   # no own key: live voice runs on the NAMI plan
+            session = build_session_config(model="plan", voice=call_voice(), instructions=instructions,
+                                           vad=settings.realtime_vad, language=language.code)
+            try:
+                c = await plan_voice().start(session)
+            except ProviderError as e:
+                raise plan_error(e) from e
+            return {"session_id": body.session_id or uuid.uuid4().hex[:12],
+                    "client_secret": c.nami_call, "expires_at": c.expires_at,
+                    "model": f"plan:{c.model}", "voice": c.voice or call_voice(),
+                    "calls_url": f"/api/realtime/plan/calls?nami_call={c.nami_call}",
+                    "plan": True, "minutes_left": c.minutes_left}
         try:
             s = await realtime.create(instructions, voice=call_voice(), language=language.code)
         except ProviderError as e:
@@ -669,6 +724,39 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {"session_id": body.session_id or uuid.uuid4().hex[:12],
                 "client_secret": s.client_secret, "expires_at": s.expires_at,
                 "model": s.model, "voice": s.voice, "calls_url": s.calls_url}
+
+    def plan_voice() -> PlanVoice:
+        return PlanVoice(settings.cloud_url or "", settings.nami_license_key or "", client=plan_http)
+
+    def plan_error(e: ProviderError) -> HTTPException:
+        code = getattr(e, "code", None)
+        if code:  # allowance used up: the app switches to the free call if it can
+            return HTTPException(429, detail={"provider": e.provider, "message": str(e), "code": code})
+        return provider_error(e)
+
+    @app.post("/api/realtime/plan/calls")
+    async def plan_call_connect(nami_call: str, request: Request):
+        """The app's WebRTC offer for a plan call, relayed to the website (same-origin for the app)."""
+        if not settings.plan_voice_available:
+            raise HTTPException(400, "No NAMI plan on this PC")
+        sdp = (await request.body()).decode("utf-8", "replace")
+        if not sdp.startswith("v=0") or len(sdp) > 20_000:
+            raise HTTPException(400, "Expected an SDP offer")
+        try:
+            answer = await plan_voice().connect(nami_call, sdp)
+        except ProviderError as e:
+            raise plan_error(e) from e
+        return Response(answer, status_code=201, media_type="application/sdp")
+
+    @app.post("/api/realtime/plan/minutes")
+    async def plan_call_tick(body: PlanTickIn):
+        """Once a minute during a plan call (and at hang-up): the website bills and may end it."""
+        if not settings.plan_voice_available:
+            raise HTTPException(400, "No NAMI plan on this PC")
+        try:
+            return await plan_voice().tick(body.nami_call, body.ended)
+        except ProviderError as e:
+            raise plan_error(e) from e
 
     # -- text conversation -------------------------------------------------
     def situation(session_id: str, via: str = "pc") -> str:
@@ -788,7 +876,16 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                       "output_tokens": result.usage.output_tokens},
             "cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
             "memories_used": [{"id": m.id, "text": m.text, "kind": m.kind} for m in used],
+            "plan_notice": take_plan_notice(),
         }
+
+    def take_plan_notice() -> str | None:
+        """Once, when the plan ran out and a free brain answered instead (the app shows a note)."""
+        p = holder["provider"]
+        note = getattr(p, "notice", None)
+        if note:
+            p.notice = None
+        return note
 
     async def run_duo_chat(body: ChatIn, partner_id: str) -> dict:
         """Duo mode: the one the player addressed answers first, then the other adds a short line."""
@@ -1141,10 +1238,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     def vision_provider() -> str | None:
         """Who looks at the game and the screen: the brain picked in Settings when it can see
-        (Claude, OpenAI, NVIDIA), else the first of those with a key (offline/mock brains can't)."""
+        (Claude, OpenAI, NVIDIA, the NAMI plan), else the first of those with a key (offline/mock brains can't)."""
         keys = {"anthropic": settings.anthropic_api_key, "openai": settings.openai_api_key,
                 "nvidia": settings.nvidia_api_key}
         brain = holder["provider"].name
+        if brain == "nami-cloud" and settings.nami_license_key and settings.cloud_url:
+            return "nami-cloud"   # the NAMI plan looks too (no key of the player's own needed)
         if keys.get(brain):
             return brain
         return next((p for p in ("anthropic", "openai", "nvidia") if keys[p]), None)
@@ -1160,6 +1259,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                                  settings.anthropic_effort)
         elif want == "nvidia":
             policy_holder["p"] = NvidiaPolicy(settings.nvidia_api_key, settings.nvidia_vision_model)
+        elif want == "nami-cloud":
+            policy_holder["p"] = CloudPolicy(settings.nami_license_key, settings.cloud_url)
         elif want == "openai":
             route = Router.load(settings.router_path).route("gaming")
             policy_holder["p"] = OpenAIPolicy(settings.openai_api_key, route.model)
@@ -1190,7 +1291,12 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger.record(cost, kind="game_talk", model=result.model)
         return cost
 
-    talk = GameTalk(lambda: holder["provider"], talk_instructions, ledger.check, record_talk_cost)
+    def provider_for(purpose: str):
+        """The chat brain, counted on the plan as `purpose` (Minecraft, game talk)."""
+        p = holder["provider"]
+        return p.tagged(purpose) if hasattr(p, "tagged") else p
+
+    talk = GameTalk(lambda: provider_for("game"), talk_instructions, ledger.check, record_talk_cost)
 
     def remember_game(text: str) -> None:
         memories.add(text, category="gaming", kind="fact", origin="game",
@@ -1364,7 +1470,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         ledger.record(cost, kind="minecraft", model=result.model)
         return cost
 
-    mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
+    mc = MinecraftAgent(REPO_ROOT, lambda: provider_for("minecraft"), mc_instructions, ledger.check, record_mc_cost,
                         on_playing=lambda label: scene.report(SceneReport(playing=label)),
                         remember=remember_game, spawn=minecraft_spawn,
                         records_path=settings.data_dir / "mc_challenges.json",
@@ -1635,6 +1741,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                                settings.anthropic_effort)
         elif want == "nvidia":
             looker_holder["l"] = NvidiaLook(settings.nvidia_api_key, settings.nvidia_vision_model)
+        elif want == "nami-cloud":
+            looker_holder["l"] = CloudLook(settings.nami_license_key, settings.cloud_url)
         elif want == "openai":
             looker_holder["l"] = OpenAILook(settings.openai_api_key, Router.load(settings.router_path).route("gaming").model)
         else:
@@ -1806,7 +1914,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {"room": room, "items": decor_store.put(room, body)}
 
     # -- room codes + friend invites (nami/rooms.py, docs/ROOMS.md) -------------
-    register_rooms(app, decor_store, settings.data_dir, CloudClient(settings.cloud_url))
+    register_rooms(app, decor_store, settings.data_dir, room_cloud)
 
     # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
     anims_dir = settings.animations_dir

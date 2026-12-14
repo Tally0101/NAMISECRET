@@ -207,13 +207,21 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - G-1 Game-window capture, game detection (✅ 2026-12-13: reaction profiles + auto-detect, ADR-029), spoiler-safe advice toggle,
   contextual reactions with rate limits.
 
-## Sprint 7 — Production release
-- DONE (2026-12-13): first-launch welcome (name, voice, AI brain incl. pasting a key, toolbar
-  tour), skippable, reopen from Settings (ADR-033). Next: try it on Tally's PC as a new player.
-- R-2 Bundle backend as a Tauri sidecar (PyInstaller/uv), start/stop with
-  the window. R-3 Store keys in Windows Credential Manager instead of .env.
-  R-4 NSIS installer + updater. R-5 CI (pytest, vitest, build, cargo check,
-  smoke). R-6 Security review. R-7 Module docs.
+## Sprint 7 — Production release 🟡
+- ✅ R-2 Backend frozen with PyInstaller, bundled in the installer, started/stopped by the shell
+  (packaging/, ADR-058). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
+- ✅ Sales site (website/): Stripe Checkout, licence keys, gated download, account page,
+  Plus/Gamer cloud brain with monthly budgets. ✅ Licence gate (docs/LICENSING.md).
+- ✅ Plans cover voice, screen looks, game play and Minecraft, with daily/voice shares, rate and
+  sharing limits, balance + warnings, free-brain fallback, plan-first welcome (ADR-058 update).
+  Phase 2: top-up packs after a month of real usage.
+- Open: test the installer on Windows (mic permission, first start); code signing; original
+  default avatar; tally's account steps (docs/LAUNCH.md); legal pages filled in.
+- R-3 Store keys in Windows Credential Manager instead of .env. R-4b auto-updater.
+  R-5 CI on pull requests (pytest, vitest, build, cargo check, smoke). R-6 Security review.
+  Lost-key email recovery. Steam build (Steam checkout for plans).
+- ✅ First-launch welcome (name, voice, AI brain incl. pasting a key, toolbar tour), skippable,
+  reopen from Settings (ADR-033). Next: try it on Tally's PC as a new player.
 
 ## Performance backlog
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU

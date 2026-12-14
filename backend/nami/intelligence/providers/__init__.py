@@ -24,6 +24,15 @@ def make_provider(name: str, settings) -> ChatProvider:
 
         return NvidiaProvider(settings.nvidia_api_key, settings.nvidia_chat_model,
                               settings.nvidia_reasoning_effort)
+    if name == "nami-cloud":
+        if not settings.nami_license_key:
+            raise ProviderError("nami-cloud", "no NAMI plan licence key entered")
+        if not settings.cloud_url:
+            raise ProviderError("nami-cloud", "the NAMI website address (NAMI_CLOUD_URL) isn't set")
+        from .nami_cloud_provider import NamiCloudProvider
+
+        return NamiCloudProvider(settings.nami_license_key, settings.cloud_url,
+                                 fallback=lambda: free_brain(settings))
     if name == "local":  # offline: a model on this PC (Ollama / llama.cpp), no key
         from .local_provider import LocalProvider
 
@@ -33,7 +42,16 @@ def make_provider(name: str, settings) -> ChatProvider:
     raise ProviderError(name, "unknown provider")
 
 
+def free_brain(settings) -> ChatProvider | None:
+    """Who answers when the plan's allowance runs out: the player's own key, else the offline
+    brain (it errors politely if no local model is running). Never another paid plan call."""
+    for name in ("openai", "anthropic", "nvidia"):
+        if name in settings.available_providers:
+            return make_provider(name, settings)
+    return make_provider("local", settings)
+
+
 __all__ = [
     "ChatMessage", "ChatProvider", "ChatResult", "MockProvider", "ProviderError", "Usage",
-    "make_provider",
+    "free_brain", "make_provider",
 ]

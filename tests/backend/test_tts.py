@@ -88,3 +88,14 @@ def test_elevenlabs_tts_is_budgeted_and_recorded(settings, tmp_path):
     assert r.status_code == 200
     spend = c.get("/api/spend").json()
     assert abs(spend["today_usd"] - 0.04) < 1e-6
+
+
+def test_without_piper_the_default_voice_is_the_computers_own(tmp_path, monkeypatch):
+    """The paid packaged app ships without Piper (GPL-3.0, docs/LICENSING.md)."""
+    from nami.voice.tts import KokoroEngine, PiperEngine
+
+    monkeypatch.setattr(PiperEngine, "_module", staticmethod(lambda: None))
+    monkeypatch.setattr(KokoroEngine, "_module", staticmethod(lambda: None))
+    svc = TtsService(tmp_path / "voices", None)
+    assert svc.resolve("nami") == "browser"
+    assert not [v for v in svc.voices() if v["id"].startswith("piper:")]
