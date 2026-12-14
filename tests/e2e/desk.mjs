@@ -24,11 +24,12 @@ const st = await (await fetch(`${base}/api/desk/status`)).json();
 console.log("listeners:", st.listeners);
 // she talks in the app: mouth open there must open it on the desk page
 await app.evaluate(() => { window.namiStage.debug.setMouth({ open: 0.8, aa: 0.7, oh: 0.3, ee: 0 }); window.namiStage.world.dispatch({ type: "set_phase", phase: "speaking" }); });
-await desk.waitForTimeout(800);
+// poll instead of a fixed wait: GPU-less CI runners draw slowly, so the mirrored mouth can take a while
+await desk.waitForFunction(() => window.namiStage.lastMouth.open >= 0.3, null, { timeout: 15000 }).catch(() => {});
 const open = await desk.evaluate(() => window.namiStage.lastMouth.open);
 console.log("desk mouth open while app talks:", open.toFixed(2));
 await app.evaluate(() => { window.namiStage.debug.setMouth(null); window.namiStage.world.dispatch({ type: "set_phase", phase: "idle" }); });
-await desk.waitForTimeout(800);
+await desk.waitForFunction(() => window.namiStage.lastMouth.open < 0.05, null, { timeout: 15000 }).catch(() => {});
 console.log("desk mouth after:", (await desk.evaluate(() => window.namiStage.lastMouth.open)).toFixed(2));
 // a chat reply shows in the desk bubble
 await app.click('button[title="Text chat"]');

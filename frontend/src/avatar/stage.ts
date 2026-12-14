@@ -39,6 +39,15 @@ export const BUILTIN_ROOM = "neon";
 export function savedRoom(): string {
   try { return localStorage.getItem(ROOM_KEY) || BUILTIN_ROOM; } catch { return BUILTIN_ROOM; }
 }
+const FPS_CAP_KEY = "nami.maxFps";
+/** Optional frame cap for slow or battery-powered PCs (and GPU-less test runners): 0 = no cap. */
+export function parseFrameCap(raw: string | null): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 240 ? n : 0;
+}
+export function savedFrameCap(): number {
+  try { return parseFrameCap(localStorage.getItem(FPS_CAP_KEY)); } catch { return 0; }
+}
 export function savedQuality(): RoomQuality {
   try { return localStorage.getItem(QUALITY_KEY) === "low" ? "low" : "high"; } catch { return "high"; }
 }
@@ -184,7 +193,7 @@ export class Stage {
 
   constructor(private host: HTMLElement, opts: { transparent?: boolean; fps?: number } = {}) {
     this.transparent = !!opts.transparent;
-    this.baseCap = this.frameCap = opts.fps ?? 0;
+    this.baseCap = this.frameCap = opts.fps ?? savedFrameCap();
     if (this.transparent) this.quality = "low";   // bloom/post-processing would paint over the alpha
     this.homeHost = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default", alpha: this.transparent });
