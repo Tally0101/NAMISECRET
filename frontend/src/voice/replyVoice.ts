@@ -13,6 +13,9 @@ export const VOICE_KEY = "nami.ttsVoice";
 export class ReplyVoice {
   readonly browser = new BrowserSpeech();
   voice = "browser";
+  /** Playback pitch/speed (1 = normal). Duo mode raises the partner's when both share a voice. */
+  get pitch() { return this.browser.pitch; }
+  set pitch(v: number) { this.browser.pitch = v; }
   onError: (message: string) => void = () => {};
   private ctx: AudioContext | null = null;
   private lip: AnalyserLipSync | null = null;
@@ -79,6 +82,7 @@ export class ReplyVoice {
         if (token !== this.token) return; // cancelled while loading
         const src = lip.ctx.createBufferSource();
         src.buffer = buf;
+        src.playbackRate.value = this.pitch;
         src.connect(lip.analyser);
         src.onended = () => {
           if (this.source !== src) return;

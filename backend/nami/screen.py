@@ -116,7 +116,7 @@ class Look:
 class ScreenWatch:
     """Runtime-only state of one sharing session."""
 
-    clock: Callable[[], float] = time.monotonic
+    clock: Callable[[], float] = lambda: time.monotonic()   # looked up per call (tests patch it)
     active: bool = False
     recent: deque = field(default_factory=lambda: deque(maxlen=4))
     last_look: float = -1e9

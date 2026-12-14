@@ -10,9 +10,9 @@ import json
 import logging
 import re
 import time
-from typing import Literal
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -22,16 +22,19 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .avatar_release import OFFICIAL_NAME
-from .companions import CompanionStore, personality_for, register_companions
+from .companions import BUILTIN_ID, CompanionStore, personality_for, register_companions
+from .duo import DuoStore, Speaker, duo_history, duo_note, follow_up_note, register_duo, who_first
 from .config import REPO_ROOT, BadKeyError, Settings, load_settings, save_api_key
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
+from .desk import register_desk
 from .everyday import Everyday
 from .everyday import make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
 from .gaming.minecraft import McSettings, MinecraftAgent, MinecraftError
+from .gaming.reactions import load_profiles as load_reaction_profiles
 from .gaming.talk import GameTalk
 from .gaming.winapi import desktop as windows_desktop
 from .intelligence.providers import (
@@ -55,11 +58,17 @@ from .phone import (
     continuity_note,
     register_phone,
 )
+from .play.recap import RecapStore, Renderer, register_recap
 from .play.routes import PlayDeps, register_play
-from .desk import register_desk
+from .rooms import CloudClient, register_rooms
+
+from .offline import register_offline
+
+from .play.share_routes import register_share
 from .scene import SceneReport, SceneStatus, validate_action
-from .gaming.reactions import load_profiles as load_reaction_profiles
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
+from .coach import Coach
+from .workshop import Workshop, register_workshop
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
 from .voice.discord_call import DiscordCall, DiscordError
@@ -219,6 +228,13 @@ class McDoIn(BaseModel):
     command: str = Field(min_length=1, max_length=80)
 
 
+class McChallengeIn(BaseModel):
+    op: str = Field(pattern="^(start|end|tally_done|split|finished|found)$")
+    kind: str | None = Field(default=None, pattern="^(blueprint|hide_seek|protect|speedrun|hardcore)$")
+    blueprint: str | None = Field(default=None, max_length=20)
+    role: str | None = Field(default=None, pattern="^(nami_hides|nami_seeks)$")
+
+
 class DcJoinIn(BaseModel):
     channel_id: str | None = Field(default=None, pattern=r"^[0-9]{5,25}$")
 
@@ -244,6 +260,11 @@ class ScreenStartIn(BaseModel):
 
 class ScreenGameIn(BaseModel):
     game: str = Field(pattern="^[a-z0-9_]{2,30}$")
+
+
+class CoachSettingsIn(BaseModel):
+    recap: bool | None = None
+    no_spoilers: bool | None = None
 
 
 class SessionIn(BaseModel):
@@ -278,6 +299,27 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         c = companions.active_companion()
         return personality_for(c, nc) if c else nc.personality
 
+    duo = DuoStore(settings.data_dir / "companions")
+
+    def persona_of(cid: str):
+        """Personality of Nami or of one companion (duo mode needs both, not just the active one)."""
+        nc = current_core()
+        c = companions.get(cid) if cid != BUILTIN_ID else None
+        return personality_for(c, nc) if c else nc.personality
+
+    def speaker_of(cid: str) -> Speaker:
+        c = companions.get(cid) if cid != BUILTIN_ID else None
+        if c:
+            return Speaker(c.id, c.name, c.tagline)
+        return Speaker(BUILTIN_ID, current_core().personality.name, "the original NAMI companion")
+
+    def duo_partner() -> str | None:
+        """The second companion on stage, if duo mode is on and still makes sense."""
+        pid = duo.partner()
+        if not pid or pid == companions.active():
+            return None
+        return pid if pid == BUILTIN_ID or companions.get(pid) else None
+
     def call_voice() -> str | None:
         c = companions.active_companion()
         return c.realtime_voice if c else None
@@ -303,6 +345,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     scene = SceneStatus()
     everyday = Everyday(settings.data_dir / "nami.sqlite3", start_thread=True)  # reminders, focus, music
     scene.extras.append(everyday.describe)
+    coach = Coach(settings.data_dir / "coach.json")   # post-game recap, hint-first help, no spoilers
+    scene.extras.append(coach.standing_rules)
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
     holder: dict[str, ChatProvider] = {
         "provider": provider or make_provider(settings.chat_provider, settings)
@@ -341,6 +385,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             await phone_holder["server"].start()
         yield
         await phone_holder["server"].stop()
+        share = getattr(_app.state, "share", None)
+        if share:
+            share["presence"].close()
 
     app = FastAPI(title="NAMI backend", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
@@ -490,15 +537,34 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         p = holder["provider"]
         if p.name != "mock":
             budget_check()
-        history = [ChatMessage(t.role, t.text)
-                   for t in store.recent(body.session_id, limit=HISTORY_TURNS)]
-        history.append(ChatMessage("user", body.text))
+        partner = duo_partner() if via == "pc" else None
+        if partner:
+            return await run_duo_chat(body, partner)
+        recent = store.recent(body.session_id, limit=HISTORY_TURNS)
+        me = companions.active()
+        if any(t.speaker and t.speaker != me for t in recent):
+            # this chat had a duo earlier: the other companion's lines aren't hers
+            nc0 = current_core()
+            others = {t.speaker: speaker_of(t.speaker).name for t in recent if t.speaker}
+            history = duo_history(recent, speaker_of(me), others, default_speaker=me,
+                                  user_name=nc0.user.name if nc0.user and nc0.user.name else "the user")
+            if history and history[-1].role == "user":
+                history[-1] = ChatMessage("user", history[-1].content + "\n" + body.text)
+            else:
+                history.append(ChatMessage("user", body.text))
+        else:
+            history = [ChatMessage(t.role, t.text) for t in recent]
+            history.append(ChatMessage("user", body.text))
         store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
         reminder = everyday.on_user_text(body.text)   # "remind me at 6 to ..." sets it before she answers
         life.on_user_turn("text")
         used = memories.retrieve(body.text)
+        now_note = situation(body.session_id, via)
+        help_rule = coach.chat_rule(body.session_id, body.text)   # "how do I beat this?": hint first
+        if help_rule:
+            now_note += "\n" + help_rule
         instructions = build_instructions(persona(), mode="text", mood=state.mood_summary(),
-                                          memories=format_for_prompt(used), situation=situation(body.session_id, via))
+                                          memories=format_for_prompt(used), situation=now_note)
         try:
             result = await p.respond(instructions, history)
         except ProviderError as e:
@@ -517,7 +583,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             result.action = None
         store.add(session_id=body.session_id, role="assistant", text=result.text,
                   channel="text", provider=result.provider, model=result.model,
-                  personality_version=persona().version, expression=expr.model_dump())
+                  personality_version=persona().version, expression=expr.model_dump(), speaker=me)
         cost = costs.estimate(UsageReport(
             model=result.model,
             text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
@@ -537,6 +603,83 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                       "output_tokens": result.usage.output_tokens},
             "cost_usd": cost, "session_cost_usd": session_costs.get(body.session_id),
             "memories_used": [{"id": m.id, "text": m.text, "kind": m.kind} for m in used],
+        }
+
+    async def run_duo_chat(body: ChatIn, partner_id: str) -> dict:
+        """Duo mode: the one the player addressed answers first, then the other adds a short line."""
+        p = holder["provider"]
+        nc = current_core()
+        user_name = nc.user.name if nc.user and nc.user.name else "the user"
+        lead, partner = speaker_of(companions.active()), speaker_of(partner_id)
+        names = {lead.id: lead.name, partner.id: partner.name}
+        store.add(session_id=body.session_id, role="user", text=body.text, channel="text")
+        reminder = everyday.on_user_text(body.text)
+        life.on_user_turn("text")
+        used = memories.retrieve(body.text)
+        first = who_first(body.text, lead, partner)
+        order = [partner, lead] if first == "partner" else [lead, partner]
+        out: dict[str, dict] = {}
+        total_cost, total_in, total_out, latency = 0.0, 0, 0, 0.0
+        for i, me in enumerate(order):
+            other = partner if me is lead else lead
+            turns = store.recent(body.session_id, limit=HISTORY_TURNS + 2)
+            history = duo_history(turns, me, names, default_speaker=lead.id, user_name=user_name)
+            situation_text = situation(body.session_id) + "\n\n" + duo_note(me, other, user_name)
+            if i == 1:
+                situation_text += "\n\n" + follow_up_note(order[0], user_name)
+            instructions = build_instructions(persona_of(me.id), mode="text", mood=state.mood_summary(),
+                                              memories=format_for_prompt(used), situation=situation_text)
+            try:
+                result = await p.respond(instructions, history)
+            except ProviderError as e:
+                if i == 0:
+                    raise provider_error(e) from e
+                break   # the second voice is a bonus: the first answer still stands
+            expr = validate_expression(result.expression.model_dump(), source=result.expression.source)
+            if me is lead:
+                state.apply(expr)
+                state.save(state_path)
+            else:
+                result.action = None   # only the lead walks around the room
+            refused = None
+            if result.action is not None and not scene.allows(result.action):
+                refused = result.action
+                scene.report(SceneReport(event={"type": refused.type, "target": refused.target, "ok": False,
+                                                "detail": "not possible in this room"}))
+                result.action = None
+            store.add(session_id=body.session_id, role="assistant", text=result.text, channel="text",
+                      provider=result.provider, model=result.model, personality_version=persona_of(me.id).version,
+                      expression=expr.model_dump(), speaker=me.id)
+            cost = costs.estimate(UsageReport(
+                model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+                text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+            ledger.record(cost, kind="chat", model=result.model, session_id=body.session_id)
+            total_cost += cost or 0.0
+            total_in += result.usage.input_tokens
+            total_out += result.usage.output_tokens
+            latency += result.latency_ms
+            out["lead" if me is lead else "partner"] = {
+                "id": me.id, "name": me.name, "reply": result.text, "expression": expr.model_dump(),
+                "action": result.action.model_dump() if result.action else None,
+                "refused_action": refused.model_dump() if refused else None,
+                "provider": result.provider, "model": result.model}
+            if i == 0 and p.name != "mock":
+                try:
+                    ledger.check()   # the second line only if the budget still allows it
+                except BudgetExceeded:
+                    break
+        if total_cost:
+            session_costs[body.session_id] = session_costs.get(body.session_id, 0.0) + total_cost
+        main = out.get("lead") or out["partner"]
+        return {
+            "reply": main["reply"], "expression": main["expression"], "state": state.snapshot(),
+            "action": main["action"], "refused_action": main["refused_action"], "reminder": reminder,
+            "provider": main["provider"], "model": main["model"], "latency_ms": round(latency, 1),
+            "usage": {"input_tokens": total_in, "output_tokens": total_out},
+            "cost_usd": total_cost or None, "session_cost_usd": session_costs.get(body.session_id),
+            "memories_used": [{"id": m.id, "text": m.text, "kind": m.kind} for m in used],
+            "duo": {"order": [("lead" if sp is lead else "partner") for sp in order if ("lead" if sp is lead else "partner") in out],
+                    "lead": out.get("lead"), "partner": out.get("partner")},
         }
 
     # -- voice turn logging + expression -------------------------------------
@@ -979,7 +1122,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
                         on_playing=lambda label: scene.report(SceneReport(playing=label)),
-                        remember=remember_game, spawn=minecraft_spawn)
+                        remember=remember_game, spawn=minecraft_spawn,
+                        records_path=settings.data_dir / "mc_challenges.json")
     app.state.minecraft = mc
 
     async def mc_shutdown():   # never leave her bot running in someone's world
@@ -1015,6 +1159,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def mc_talk(body: McTalkIn):
         try:
             return await mc.talk(body.text)
+        except MinecraftError as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/minecraft/challenge")
+    async def mc_challenge(body: McChallengeIn):
+        try:
+            if body.op == "start":
+                return mc.challenge_start(body.kind or "", {"blueprint": body.blueprint, "role": body.role})
+            if body.op == "end":
+                return mc.challenge_end()
+            return mc.challenge_mark(body.op)
         except MinecraftError as e:
             raise mc_error(e) from e
 
@@ -1163,11 +1318,16 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             watch.start(body.mode if body else "game", body.game if body else None)
         except ScreenError as e:
             raise HTTPException(400, detail={"message": str(e)}) from e
+        if watch.mode == "game":
+            coach.begin()            # notes for the post-game recap (RAM only)
+        else:
+            coach.forget()
         return screen_view()
 
     @app.post("/api/screen/stop")
     async def screen_stop():
         watch.stop()
+        coach.end()
         return screen_view()
 
     @app.post("/api/screen/look")
@@ -1192,17 +1352,72 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return {"skipped": True, **screen_view()}
         if not watch.active:  # Tally stopped sharing while she was looking: say nothing
             return {"skipped": True, **screen_view()}
+        if watch.mode == "game":
+            coach.note(look.seen, watch.game_title())
         cost = costs.estimate(UsageReport(model=look.model, text_in=look.input_tokens, text_out=look.output_tokens))
         ledger.record(cost, kind="screen", model=look.model, session_id=body.session_id)
         expr = classify_text(look.line).model_dump() if look.speak else None
         return {"skipped": False, "speak": look.speak, "line": look.line, "expression": expr,
                 "cost_usd": cost, **screen_view()}
 
+    # -- post-game coach: recap after a game session (docs/COACH.md) -----------
+    @app.get("/api/coach")
+    async def coach_status():
+        return coach.view()
+
+    @app.post("/api/coach/settings")
+    async def coach_settings(body: CoachSettingsIn):
+        coach.set(recap=body.recap, no_spoilers=body.no_spoilers)
+        return coach.view()
+
+    @app.post("/api/coach/forget")
+    async def coach_forget():
+        coach.forget()
+        return coach.view()
+
+    @app.post("/api/coach/recap")
+    async def coach_recap(body: SessionIn):
+        why = coach.ready()
+        if why is not None:
+            return {"recap": None, "reason": why, **coach.view()}
+        p = holder["provider"]
+        text, cost = None, 0.0
+        if p.name != "mock":
+            try:
+                ledger.check()
+                instructions = build_instructions(persona(), mode="text", mood=state.mood_summary())
+                result = await p.respond(instructions, [ChatMessage("user", coach.recap_prompt())])
+                text = result.text
+                cost = costs.estimate(UsageReport(
+                    model=result.model, text_in=result.usage.input_tokens - result.usage.cached_input_tokens,
+                    text_cached_in=result.usage.cached_input_tokens, text_out=result.usage.output_tokens))
+                ledger.record(cost, kind="coach", model=result.model, session_id=body.session_id)
+            except (ProviderError, BudgetExceeded):
+                text = None              # offline or over budget: the kind template below
+        recap = coach.build(text)
+        if body.session_id:
+            store.add(session_id=body.session_id, role="assistant", text=recap.line, channel="text",
+                      personality_version=persona().version)
+        return {"recap": recap.view(), "expression": classify_text(recap.line).model_dump(),
+                "cost_usd": cost, **coach.view()}
+
     # -- play together: clips, stream co-host, mini-games, watch party, stats (nami/play) --
     app.state.play = register_play(app, PlayDeps(
         settings=settings, provider=lambda: holder["provider"], personality=persona,
         mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
-        ledger=ledger, costs=costs, watch=watch))
+        ledger=ledger, costs=costs, watch=watch, minecraft=mc))
+    # -- weekly "Our week" recap video (nami/play/recap.py) --------------------
+    _play = app.state.play
+    _recap_voice = settings.tts_voice if settings.tts_voice.startswith("piper:") else "piper:en_US-hfc_female-medium"
+    register_recap(app, RecapStore(
+        settings.data_dir / "nami.sqlite3", stats_values=_play["stats"].values, unlocked=_play["stats"].unlocked,
+        achievements=lambda: {a.id: a.title for a in _play["stats"].achievements},
+        clips=lambda: _play["clips"].list(limit=200),
+        diary=lambda: [e.to_dict() for e in life.journal.list(limit=21)]),
+        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)))
+
+    # -- photo mode + "Playing with Nami" Discord status (nami/play/share_routes.py) --
+    app.state.share = register_share(app, settings)
     # -- Nami on the game: see-through overlay window mirrors the app (nami/desk.py) --
     register_desk(app, Path(settings.frontend_dist), REPO_ROOT / "desk-overlay")
     # -- everyday helper: reminders and alarms, study buddy, music -------------
@@ -1236,6 +1451,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             raise HTTPException(400, "bad room name")
         return {"room": room, "items": decor_store.put(room, body)}
 
+    # -- room codes + friend invites (nami/rooms.py, docs/ROOMS.md) -------------
+    register_rooms(app, decor_store, settings.data_dir, CloudClient(settings.cloud_url))
+
     # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
     anims_dir = settings.animations_dir
     if anims_dir.is_dir():
@@ -1258,6 +1476,26 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     # -- custom companions (character creator) --------------------------------
     register_companions(app, companions, lambda: core.get().personality.name)
+
+    # -- Creator Workshop: local .namipack import/export (nami/workshop.py, docs/WORKSHOP.md) --
+    register_workshop(app, Workshop(settings.data_dir, settings.avatars_dir, settings.animations_dir,
+                                    settings.rooms_dir, decor_store, companions))
+
+    # -- duo mode: a second companion in the room, taking turns -------------------
+    def describe_speaker(cid: str) -> dict:
+        c = companions.get(cid) if cid != BUILTIN_ID else None
+        if c is None:
+            return {"id": BUILTIN_ID, "name": current_core().personality.name, "builtin": True,
+                    "voice": None, "has_avatar": True, "updated_at": 0}
+        return {"id": c.id, "name": c.name, "builtin": False, "voice": c.voice,
+                "has_avatar": c.avatar is not None, "updated_at": c.updated_at}
+
+    register_duo(app, duo, lambda cid: cid == BUILTIN_ID or companions.get(cid) is not None,
+                 companions.active, describe_speaker)
+
+    # -- offline mode: a model on this PC (Ollama), measured on this PC ---------
+    register_offline(app, settings, holder, lambda: build_instructions(
+        persona(), mode="text", mood=state.mood_summary(), situation=scene.describe()))
 
     # -- phone companion: separate home-network server, off by default (docs/PHONE.md) --
     def phone_me() -> dict:

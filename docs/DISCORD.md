@@ -48,6 +48,11 @@ with a BOT tag like any other Discord bot.
 - Discord calls use end-to-end encryption (DAVE); her bot supports it (@discordjs/voice + davey).
 - Tell your friends before you bring her in, and respect anyone who doesn't want her there.
 
+## "Playing with Nami" status
+The same Discord app also gives you the profile status ("Playing Minecraft with Nami"). See
+docs/PLAY.md → "Playing with Nami" on Discord. It needs only the Discord app open on your PC, not
+the bot in a call.
+
 ## Troubleshooting
 
 - **"Discord rejected the bot token"**: reset the token in the Developer Portal, update `.env`, restart.

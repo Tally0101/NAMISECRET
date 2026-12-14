@@ -7,9 +7,10 @@
  *  - 📡 Stream co-host: settings for the OBS overlay page (/overlay) that reads chat.
  *  - 🏆 Trophies: stats and achievements (earned only).
  */
+import { CoachTab } from "../coach/CoachTab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Stage } from "../avatar/stage";
-import type { GamerStatus } from "../lib/api";
+import { api, type GamerStatus, type RecapStatus } from "../lib/api";
 import { Drawer } from "../ui/Panels";
 import { playBus } from "./bus";
 import { isClipCommand } from "./clip";
@@ -19,10 +20,13 @@ import { CardGame } from "./games/CardGame";
 import { GardenGame } from "./games/GardenGame";
 import { QuizGame } from "./games/QuizGame";
 import { RhythmGame } from "./games/RhythmGame";
+import { ChatVotePanel } from "./ChatVotePanel";
 import { playApi, type AchievementView, type ClipInfo, type CoHostView, type GameName, type PlayNami, type PlayStatsView } from "./playApi";
 import { TabListener } from "./watchParty";
+import { photoApi } from "../photo/photoApi";
+import { shareText } from "../photo/photo";
 
-type Tab = "games" | "clips" | "watch" | "cohost" | "trophies";
+type Tab = "games" | "clips" | "watch" | "cohost" | "trophies" | "coach";
 type MiniGame = "trivia" | "knowme" | "rhythm" | "cards" | "garden";
 
 export interface PlayHost extends Omit<PlayNami, "sessionId"> {
@@ -220,6 +224,30 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
     } catch (e) { toast(`📡 ${(e as Error).message}`); }
   };
 
+  // ---- 🎞 "Our week" recap (idea 7): offered once a week, made on this PC, never posted ----
+  const [recap, setRecap] = useState<RecapStatus | null>(null);
+  const [offerShown, setOfferShown] = useState(true);
+  const [making, setMaking] = useState<"" | "last" | "this">("");
+  const [made, setMade] = useState<{ file: string; seconds: number; label: string } | null>(null);
+  useEffect(() => { api.recap().then(setRecap).catch(() => {}); }, []);
+  const makeRecap = async (week: "last" | "this") => {
+    if (making) return;
+    setMaking(week);
+    try {
+      const r = await api.recapMake(week);
+      setMade(r);
+      setOfferShown(false);
+      toast(`🎞 "Our week" is ready (${Math.round(r.seconds)} s). It's only on your PC until you share it.`,
+        { label: "watch", run: () => window.open(playApi.clipUrl(r.file), "_blank") }, 12_000);
+      api.recap().then(setRecap).catch(() => {});
+    } catch (e) { toast(`🎞 Couldn't make the recap: ${(e as Error).message}`); }
+    finally { setMaking(""); }
+  };
+  const noThanks = () => {
+    setOfferShown(false);
+    if (recap?.offer) api.recapDismiss(recap.offer.week).catch(() => {});
+  };
+
   // ---- 🏆 trophies ------------------------------------------------------------------
   const [stats, setStats] = useState<PlayStatsView | null>(null);
   useEffect(() => {
@@ -253,6 +281,13 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
           🎬 <span>{saving ? "saving…" : `clip ${Math.min(30, Math.round(buffered))}s`}</span>
         </button>
       )}
+      {recap?.offer && offerShown && !made && (
+        <div className="recap-offer" role="status">
+          <span>🎞 Our week ({recap.offer.label}) is ready to make: a short video of your clips and stats, narrated by Nami.</span>
+          <button className="pill-btn small" disabled={!!making || !recap.mp4} onClick={() => void makeRecap("last")}>{making === "last" ? "making…" : "make it"}</button>
+          <button className="pill-btn ghost small" onClick={noThanks}>no thanks</button>
+        </div>
+      )}
       <div className="play-toasts" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className="play-toast">
@@ -265,10 +300,12 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
       {props.open && (
         <Drawer title="play together" onClose={props.onClose}>
           <div className="play-tabs" role="tablist">
-            {([["games", "🎲 games"], ["clips", "🎬 clips"], ["watch", "🍿 watch"], ["cohost", "📡 stream"], ["trophies", "🏆 trophies"]] as [Tab, string][]).map(([k, l]) => (
+            {([["games", "🎲 games"], ["clips", "🎬 clips"], ["watch", "🍿 watch"], ["cohost", "📡 stream"], ["trophies", "🏆 trophies"], ["coach", "🎓 coach"]] as [Tab, string][]).map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={`play-tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>
             ))}
           </div>
+
+          {tab === "coach" && <CoachTab />}
 
           {tab === "games" && (
             <div className="play-list">
@@ -297,6 +334,14 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
                 </label>
               )}
               <p className="hint">She listens for laughing, hype words, big game moments (wins, deaths, diamonds, long rallies) and her own reactions, waits a few seconds for the punchline, then saves the last 30 s with a caption and hashtags ready to post. At most one every 1–3 minutes and 8 an hour; only while the clip buffer is on. Nothing is posted for you.</p>
+              <h4>🎞 Our week</h4>
+              <p className="hint">A 30–60 second video of the week: your best clips, game stats, new trophies and a line from her diary, with Nami narrating (her Piper voice, if it's installed). It's made on this PC and saved with your clips; nothing is posted unless you share it.</p>
+              <div className="row">
+                <button className="pill-btn ghost small" disabled={!!making || recap?.mp4 === false} onClick={() => void makeRecap("last")}>{making === "last" ? "making…" : "last week"}</button>
+                <button className="pill-btn ghost small" disabled={!!making || recap?.mp4 === false} onClick={() => void makeRecap("this")}>{making === "this" ? "making…" : "this week so far"}</button>
+              </div>
+              {recap?.mp4 === false && <p className="hint">Recaps need ffmpeg (the same one MP4 clips use).</p>}
+              {made && <p className="hint">Made <a href={playApi.clipUrl(made.file)} target="_blank" rel="noreferrer">{made.file}</a> ({made.label}, {Math.round(made.seconds)} s)</p>}
               {clips && <p className="hint">Saved to <code>{clips.folder}</code>{clips.mp4 ? "" : " · ffmpeg not found: clips are saved as WebM"}</p>}
               <button className="pill-btn ghost small" onClick={() => void playApi.openClips().then((r) => { if (!r.opened) toast(`Folder: ${r.folder}`); })}>open the clips folder</button>
               <ul className="clip-list">
@@ -306,6 +351,9 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
                     {c.caption && <p className="clip-caption">{c.caption}</p>}
                     <span className="clip-actions">
                       {c.caption && <button className="pill-btn ghost small" onClick={() => void navigator.clipboard?.writeText(c.caption!).then(() => toast("📋 Caption copied"))}>copy caption</button>}
+                      <button className="pill-btn ghost small" title="Copy a line with a link to NAMI, to paste when you post the clip"
+                        onClick={() => void photoApi.site().then((site) => navigator.clipboard?.writeText(c.caption ? `${c.caption} · ${shareText("clip", site)}` : shareText("clip", site)))
+                          .then(() => toast("🔗 Share text copied"))}>copy share text</button>
                       <button className="pill-btn ghost small" onClick={() => removeClip(c.file)}>delete</button>
                     </span>
                   </li>
@@ -358,11 +406,12 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
                     </form>
                   )}
                   <ul className="feed">
-                    {cohost.feed.slice(-6).reverse().map((f) => <li key={f.id}><b>{f.kind === "thanks" ? "💖" : "💬"}</b> {f.about && <i>“{f.about}” → </i>}{f.text}</li>)}
+                    {cohost.feed.slice(-6).reverse().map((f) => <li key={f.id}><b>{f.kind === "thanks" ? "💖" : f.kind === "vote" ? "🗳" : "💬"}</b> {f.about && <i>“{f.about}” → </i>}{f.text}</li>)}
                   </ul>
                 </>
               )}
-              <p className="hint">Not built yet: Twitch follower alerts (need Twitch sign-in), a co-host plan limit.</p>
+              <ChatVotePanel open={props.open && tab === "cohost"} cohostOn={!!cohost?.active} toast={toast} />
+              <p className="hint">Not built yet: Twitch follower alerts, a co-host plan limit.</p>
             </div>
           )}
 

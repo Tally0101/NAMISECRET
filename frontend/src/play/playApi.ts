@@ -21,10 +21,25 @@ export interface CoHostSettings {
   twitch_channel: string; youtube_video_id: string; reply_every_s: number;
   mods_only: boolean; thank_events: boolean; blocklist: string[];
 }
-export interface CoHostFeedItem { id: number; kind: "reply" | "thanks"; text: string; to: string | null; about: string; expression: ExpressionEvent | null }
+export interface CoHostFeedItem { id: number; kind: "reply" | "thanks" | "vote"; text: string; to: string | null; about: string; expression: ExpressionEvent | null }
 export interface CoHostView {
   active: boolean; settings: CoHostSettings; status: string[]; youtube_ready: boolean; dropped: number; queued: number;
   chat: { user: string; text: string; platform: string }[]; feed: CoHostFeedItem[];
+}
+
+export interface ChatVoteSettings {
+  vote_s: number; auto_every_s: number; options: number; cooldown_s: number; allowed: string[]; free_requests: boolean;
+  points_enabled: boolean; points_keys: string[]; points_cost: number; points_ask: boolean; twitch_client_id: string;
+  rewards: Record<string, string>;
+}
+export interface ChatVoteView {
+  enabled: boolean; settings: ChatVoteSettings; queued: number;
+  catalog: Record<string, { label: string; command: string; mc_only: boolean }>;
+  round: { id: number; options: { key: string; label: string }[]; counts: number[]; seconds_left: number } | null;
+  last: { round: number; key: string | null; label: string | null; votes: number; counts: number[]; tie?: boolean } | null;
+  history: { key: string | null; label: string | null; who: string; via: string; result: string; at: number }[];
+  twitch: { connected: boolean; login: string | null; status: string; listening: boolean;
+    pending: { user_code: string; verification_uri: string; expires_at: number } | null };
 }
 
 export interface ClipInfo { file: string; bytes: number; at: number; auto?: boolean; caption?: string | null }
@@ -45,6 +60,13 @@ export const playApi = {
   cohostStart: () => post<CoHostView & Unlocked>("/api/cohost/start", {}),
   cohostStop: () => post<CoHostView>("/api/cohost/stop", {}),
   cohostTest: (text: string, user = "test_viewer", kind = "message") => post<CoHostView & { kept: boolean }>("/api/cohost/test", { text, user, kind }),
+  chatVote: () => call<ChatVoteView>("/api/chatvote"),
+  chatVoteSettings: (s: Partial<ChatVoteSettings>) => put<ChatVoteView>("/api/chatvote/settings", s),
+  chatVoteOn: (on: boolean) => post<ChatVoteView>(on ? "/api/chatvote/start" : "/api/chatvote/stop", {}),
+  chatVoteRound: () => post<ChatVoteView>("/api/chatvote/round", {}),
+  twitchSignIn: () => post<ChatVoteView>("/api/twitch/signin", {}),
+  twitchSignOut: () => post<ChatVoteView>("/api/twitch/signout", {}),
+  twitchRewards: () => post<ChatVoteView>("/api/twitch/rewards", {}),
   watchQuiet: (quiet: boolean) => post<{ quiet: boolean }>("/api/play/watch/quiet", { quiet }),
 };
 

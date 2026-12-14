@@ -1,6 +1,6 @@
 // Character creator (feature 19): make your own companion, pick who's active.
 import { useEffect, useState } from "react";
-import { api, type TtsVoice } from "../lib/api";
+import { api, type DuoState, type TtsVoice } from "../lib/api";
 import {
   BUILTIN_ID, applyArchetype, blankCompanion, companionsApi, formOf, parseInterests, sliderWords,
   type Companion, type CompanionForm, type CompanionLicense, type CompanionList,
@@ -10,7 +10,9 @@ const RELATIONSHIP_LABEL: Record<string, string> = {
   friend: "Close friend", partner: "Partner (romantic, adults)", gaming_buddy: "Gaming buddy", rival: "Friendly rival",
 };
 
-export function CompanionPanel(props: { onActivated: (c: Companion | null) => void }) {
+export function CompanionPanel(props: {
+  onActivated: (c: Companion | null) => void; duo: DuoState | null; onDuo: (partnerId: string | null) => void;
+}) {
   const [list, setList] = useState<CompanionList | null>(null);
   const [editing, setEditing] = useState<Companion | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +86,30 @@ export function CompanionPanel(props: { onActivated: (c: Companion | null) => vo
           <input type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
         </label>
       </div>
+      <DuoPicker list={list} duo={props.duo} onDuo={props.onDuo} />
       {error && <p className="hint error">{error}</p>}
     </div>
+  );
+}
+
+/** Duo mode: a second companion in the room. Two at most, to keep frame time low on integrated graphics. */
+function DuoPicker(props: { list: CompanionList; duo: DuoState | null; onDuo: (id: string | null) => void }) {
+  const { list, duo } = props;
+  const others = [{ id: BUILTIN_ID, name: list.builtin.name }, ...list.companions.map((c) => ({ id: c.id, name: c.name }))]
+    .filter((x) => x.id !== list.active);
+  const leadName = list.active === BUILTIN_ID ? list.builtin.name : list.companions.find((c) => c.id === list.active)?.name;
+  return (
+    <section className="duo-picker">
+      <h3>Duo mode</h3>
+      <p className="hint">Bring a second companion into the room. You talk to both: whoever you name answers first, the other adds a line. Each uses their own voice; replies use the AI twice per message. Voice calls on OpenAI Realtime stay one-on-one.</p>
+      <label>With {leadName ?? "your companion"}:
+        <select value={duo?.on ? duo.partner_id ?? "" : ""} onChange={(e) => props.onDuo(e.target.value || null)} disabled={others.length === 0}>
+          <option value="">nobody (solo)</option>
+          {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      </label>
+      {others.length === 0 && <p className="hint">Make a second companion first (+ new companion).</p>}
+    </section>
   );
 }
 

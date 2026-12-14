@@ -36,6 +36,21 @@ Then in NAMI: **🕹 > ⛏ minecraft**, press **Install Minecraft parts** once, 
   NAMI does too.
 - When a session lasts a few minutes she remembers a one-line summary (shown in 🧠 Memory).
 
+## Challenges (🏆 in the panel while she's in your world)
+- **Build-off:** pick a blueprint (or random). She builds it next to her; you build the same
+  thing and press "I finished mine" when you're done. First one wins. 15-minute limit.
+- **Hide and seek:** "Nami hides": she runs off 20-35 blocks (behind leaves if she can) and
+  crouches; walk up to her (3 blocks) or press "found her". 5 minutes. "Nami seeks": she stays
+  put counting to 30, then searches in a widening spiral and only finds you if she can really
+  see you (within 12 blocks, nothing solid in between).
+- **Protect Nami:** she crouches in place and won't fight, even when hit. If it's day she waits
+  for night; survive until the sun comes up. If she dies, it's just a rematch.
+- **Speedrun buddy:** timer and splits. Splits happen on their own from what she carries (first
+  wood, crafting table, pickaxes, iron, blaze rods, eyes of ender) and when she enters the Nether
+  or the End; press "split" for your own and "we beat it" at the end. Best time is kept.
+- **Nami hardcore:** she has one life; the panel keeps her longest run.
+- Records (best times and counts only) are in `data/mc_challenges.json`.
+
 ## What she handles on her own
 - **Following:** she keeps up when you run, picks you up again after you respawn or teleport,
   says so if she loses you, and goes back to following/guarding after every job.
