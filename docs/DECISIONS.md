@@ -495,3 +495,20 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## ADR-051: Schema steps per store, zip backups, restore at next start (2026-12-14)
+
+- Problem: nine stores share data/nami.sqlite3, each with CREATE TABLE IF NOT EXISTS and ad-hoc
+  ALTERs. Once the auto-updater ships, the first table change could break or wipe a buyer's memories.
+- Versions live in a `schema_versions(component, version)` table, not `PRAGMA user_version`, because
+  the stores share one file. Each store lists `MIGRATIONS`; step 1 is its old CREATE script, later
+  steps are idempotent (`add_column`), so installs from before versioning replay everything safely.
+  All steps of one store run in one transaction. A version higher than the build knows is refused.
+- One `datastore.connect()` for everyone: WAL (safer on sudden close), 5 s busy timeout.
+- Backups are zips (one file the player can download = "export my data"); databases are copied with
+  SQLite's online backup API so they're consistent while the app writes. Kept: newest 7.
+- Restore is staged (restore-pending.json) and applied at the next start, before any store opens the
+  database: swapping files under open connections is unsafe, and the Tauri shell restarts the backend
+  anyway. A "before-restore" backup is made first, so a restore can be undone.
+- Left out on purpose: tokens/keys (twitch_token.json, *.pem/*.key), downloaded models and voices,
+  media (clips, photos), avatar files. They are big, replaceable, or secrets.

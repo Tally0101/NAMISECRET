@@ -141,3 +141,10 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
   your screen, memories or your name. Off switch: Settings → Discord status (also hides it
   straight away). Your Discord friends can see the status, as with any game.
+
+## Backups (data/backups/)
+
+Once a day, and before updates, NAMI zips its databases, settings files and your personal nami_core
+files into data/backups/ and keeps the newest 7. They stay on this computer and are never uploaded.
+Tokens and keys are never included. "Forget everything" deletes the backups too unless you untick
+"also delete backups". A downloaded backup is your data export.

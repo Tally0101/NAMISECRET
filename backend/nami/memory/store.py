@@ -13,6 +13,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from .. import datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS turns (
@@ -29,6 +30,12 @@ CREATE TABLE IF NOT EXISTS turns (
 );
 CREATE INDEX IF NOT EXISTS turns_session ON turns(session_id, created_at);
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [
+    SCHEMA,
+    datastore.add_column("turns", "speaker", "TEXT"),  # duo mode; older logs just have no speaker
+]
 
 
 @dataclass
@@ -51,12 +58,8 @@ class ConversationStore:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        cols = {r[1] for r in self._db.execute("PRAGMA table_info(turns)").fetchall()}
-        if "speaker" not in cols:  # added for duo mode; older logs just have no speaker
-            self._db.execute("ALTER TABLE turns ADD COLUMN speaker TEXT")
-        self._db.commit()
+        self._db = datastore.connect(path)
+        datastore.migrate(self._db, "turns", MIGRATIONS)
 
     def add(self, *, session_id: str, role: str, text: str, channel: str,
             provider: str | None = None, model: str | None = None,

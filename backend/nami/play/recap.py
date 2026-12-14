@@ -28,6 +28,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from .. import datastore
 
 W, H = 540, 960                  # same 9:16 size as clips (light on integrated GPUs)
 FPS = 30
@@ -45,6 +46,9 @@ CREATE TABLE IF NOT EXISTS recap_weeks (
     dismissed INTEGER NOT NULL DEFAULT 0
 );
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
 
 
 class RecapError(Exception):
@@ -179,9 +183,8 @@ class RecapStore:
                  diary: Callable[[], list[dict]], clock=time.time):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "recap", MIGRATIONS)
         self.stats_values, self.unlocked, self.achievements = stats_values, unlocked, achievements
         self.clips, self.diary, self.clock = clips, diary, clock
 

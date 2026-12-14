@@ -66,6 +66,7 @@ from .offline import register_offline
 from .play.share_routes import register_share
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
+from .backup import BackupManager, register_backups
 from .coach import Coach
 from .workshop import Workshop, register_workshop
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
@@ -136,6 +137,7 @@ class ForgetAllIn(BaseModel):
     confirm: Literal["forget everything"]
     keep_pinned: bool = False
     conversation_log: bool = False
+    backups: bool = True   # old backups would bring the memories back, so they go too unless kept
 
 
 class LimitsIn(BaseModel):
@@ -276,6 +278,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
                discord_spawn=None) -> FastAPI:
     settings = settings or load_settings()
+    # Backups first: a restore the player asked for is applied before anything opens the data.
+    backups = BackupManager(settings.data_dir, settings.core_dir)
+    restored = backups.apply_pending_restore()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
     memories = MemoryStore(settings.data_dir / "nami.sqlite3")
@@ -394,6 +399,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.everyday = everyday
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
+
+    register_backups(app, backups, restored)
+    backups.start()   # one backup a day while the app runs (first check after 90 s)
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
@@ -814,7 +822,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def forget_all_memories(body: ForgetAllIn):
         deleted = memories.forget_all(keep_pinned=body.keep_pinned)
         turns = store.clear() if body.conversation_log else 0
-        return {"deleted": deleted, "turns_deleted": turns,
+        gone = backups.clear() if body.backups else 0
+        return {"deleted": deleted, "turns_deleted": turns, "backups_deleted": gone,
                 "kept_core": len(memories.list(origin="core"))}
 
     @app.patch("/api/memories/{mem_id}")

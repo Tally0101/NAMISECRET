@@ -15,6 +15,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from .. import datastore
 
 MAX_TEXT = 120
 MAX_PENDING = 50
@@ -32,6 +33,9 @@ CREATE TABLE IF NOT EXISTS reminders (
 );
 CREATE INDEX IF NOT EXISTS reminders_due ON reminders(status, due_at);
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
 
 
 @dataclass
@@ -192,9 +196,8 @@ class ReminderStore:
     def __init__(self, path: Path, clock=time.time):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(path)
+        datastore.migrate(self._db, "reminders", MIGRATIONS)
         self._clock = clock
 
     def _rows(self, sql: str, args: tuple = ()) -> list[Reminder]:

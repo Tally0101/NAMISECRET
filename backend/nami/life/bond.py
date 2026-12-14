@@ -15,6 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from .. import datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bond_log (
@@ -26,6 +27,9 @@ CREATE TABLE IF NOT EXISTS bond_log (
 );
 CREATE INDEX IF NOT EXISTS bond_day ON bond_log(day);
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
 
 
 @dataclass(frozen=True)
@@ -72,9 +76,8 @@ class Bond:
         self.rules = rules
         self._lock = threading.Lock()
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "bond", MIGRATIONS)
 
     def total(self) -> int:
         with self._lock:

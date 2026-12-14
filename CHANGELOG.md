@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added (protect her data: backups, restore, export)
+- Every database store now has a schema version and numbered upgrade steps (backend/nami/datastore.py),
+  so an update that changes a table upgrades old data instead of breaking or wiping it. Data from a
+  newer NAMI is refused rather than overwritten. The database runs in WAL mode with a busy timeout.
+- Backups: once a day while NAMI runs (and on demand), a zip of the databases, settings files and
+  the personal nami_core files goes to data/backups/, keeping the newest 7. Tokens, keys, voices,
+  speech models, clips, photos and avatar files are left out. Nothing leaves the computer.
+- 🧠 memory panel → backups: back up now, download a backup (this is "export my data"), or roll back.
+  A restore runs the next time NAMI starts, after first backing up what you have now.
+- "Forget everything" also deletes the backups (a tickbox, on by default), so an old copy can't bring
+  the memories back.
+- API: GET/POST /api/backups, GET /api/backups/file/{name}, POST/DELETE /api/backups/restore.
+  The updater should POST {"reason": "before-update"} before installing (wired when PR 40 merges).
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

@@ -19,7 +19,15 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from .. import datastore
 
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [
+    "CREATE TABLE IF NOT EXISTS spend ("
+    " id INTEGER PRIMARY KEY, created_at REAL NOT NULL, kind TEXT NOT NULL,"
+    " model TEXT, usd REAL NOT NULL, session_id TEXT);",
+]
 
 class BudgetExceeded(RuntimeError):
     def __init__(self, scope: str, spent: float, limit: float):
@@ -50,14 +58,8 @@ class SpendLedger:
         self.limits = limits or Limits()
         self._clock = clock
         self._lock = threading.Lock()
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS spend ("
-            " id INTEGER PRIMARY KEY, created_at REAL NOT NULL, kind TEXT NOT NULL,"
-            " model TEXT, usd REAL NOT NULL, session_id TEXT)"
-        )
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "spend", MIGRATIONS)
 
     def record(self, usd: float | None, *, kind: str, model: str | None = None,
                session_id: str | None = None) -> None:

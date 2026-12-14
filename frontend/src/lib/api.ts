@@ -103,6 +103,14 @@ export const post = <T>(path: string, body: unknown) =>
 export const put = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "PUT", body: JSON.stringify(body) });
 
+export interface BackupInfo {
+  name: string; created_at: number; reason: string; size: number; files: number; app_version: string;
+}
+export interface BackupList {
+  backups: BackupInfo[]; keep: number; pending_restore: string | null; restored_at_start: string | null;
+  schema: Record<string, number>;
+}
+
 export interface MemoryRecord {
   id: string; text: string; category: string; kind: "fact" | "inference" | "joke_or_fiction";
   origin: "core" | "import" | "conversation" | "user" | "game"; source: string;
@@ -313,9 +321,14 @@ export const api = {
     call<{ memory: MemoryRecord }>(`/api/memories/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteMemory: (id: string) => call<{ deleted: string }>(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** Wipes every memory except the core file's. The phrase is the server-side guard. */
-  forgetAllMemories: (opts: { keep_pinned: boolean; conversation_log: boolean }) =>
-    post<{ deleted: number; turns_deleted: number; kept_core: number }>("/api/memories/forget-all",
+  forgetAllMemories: (opts: { keep_pinned: boolean; conversation_log: boolean; backups: boolean }) =>
+    post<{ deleted: number; turns_deleted: number; backups_deleted?: number; kept_core: number }>("/api/memories/forget-all",
       { confirm: "forget everything", ...opts }),
+  backups: () => call<BackupList>("/api/backups"),
+  makeBackup: () => post<BackupInfo>("/api/backups", { reason: "manual" }),
+  backupFileUrl: (name: string) => BASE + "/api/backups/file/" + encodeURIComponent(name),
+  restoreBackup: (name: string) => post<{ name: string; restart_required: boolean }>("/api/backups/restore", { name }),
+  cancelRestore: () => call<{ cancelled: boolean }>("/api/backups/restore", { method: "DELETE" }),
   spend: () => call<SpendTotals>("/api/spend"),
   setLimits: (daily_usd: number | null, monthly_usd: number | null) => post<SpendTotals>("/api/spend/limits", { daily_usd, monthly_usd }),
   saveWorld: (w: PersistentWorld) => put<PersistentWorld>("/api/world", w),

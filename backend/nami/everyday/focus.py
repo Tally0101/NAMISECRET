@@ -13,6 +13,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from .. import datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS focus_sessions (
@@ -23,14 +24,16 @@ CREATE TABLE IF NOT EXISTS focus_sessions (
 );
 """
 
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
+
 
 class FocusLog:
     def __init__(self, path: Path, clock=time.time):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(path)
+        datastore.migrate(self._db, "focus", MIGRATIONS)
         self._clock = clock
         # runtime status (not persisted)
         self.phase = "off"          # off | focus | break

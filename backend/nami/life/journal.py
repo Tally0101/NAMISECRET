@@ -20,6 +20,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from .. import datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS journal (
@@ -32,6 +33,9 @@ CREATE TABLE IF NOT EXISTS journal (
     deleted INTEGER NOT NULL DEFAULT 0
 );
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
 
 DOODLES = ("💖", "⭐", "🎮", "🏆", "😤", "🎂", "🎃", "🎄", "🎆", "🌙", "🎵", "📖", "☕", "🐱", "✨")
 _KEYWORDS = [
@@ -106,9 +110,8 @@ class Journal:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "journal", MIGRATIONS)
 
     # -- reading the day's conversation (the turns table, written by memory/store.py)
     def _day_range(self, day: str) -> tuple[float, float]:
