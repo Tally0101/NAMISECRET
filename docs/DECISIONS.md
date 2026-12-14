@@ -504,6 +504,8 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   stripped first) works offline. With an OpenAI key, omni-moderation-latest runs on every user
   message (awaited before the model call, a few hundred ms) and decides; if it fails, the local
   list decides. Soft hits never show the card without moderation, to keep gamer talk working.
+  No OpenAI key but a NAMI plan: the same SDK call goes to the website's OpenAI-compatible
+  /api/ai/v1/moderations (licence as bearer), resolved on every check so a plan activated later counts.
 - Only a monthly counter is stored. The triggering message is not stored in the chat history,
   so it can't resurface as a memory; the fixed reply is, so the next turn has context. The next
   10 prompts carry a "calm and gentle" rule.
