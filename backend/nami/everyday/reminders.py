@@ -9,13 +9,12 @@ offline/free mode too. Times are this PC's local time (the backend runs on it).
 from __future__ import annotations
 
 import re
-import sqlite3
 import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from .. import datastore
+from .. import clock as clk, datastore
 
 MAX_TEXT = 120
 MAX_PENDING = 50
@@ -260,7 +259,7 @@ class ReminderStore:
             elif action == "done" and r.repeat == "daily":
                 nxt = r.due_at
                 while nxt <= now:
-                    nxt = (datetime.fromtimestamp(nxt) + timedelta(days=1)).timestamp()
+                    nxt = clk.same_time_next_day(nxt)
                 self._db.execute("UPDATE reminders SET status = 'pending', due_at = ? WHERE id = ?", (nxt, rid))
             elif action == "done":
                 self._db.execute("UPDATE reminders SET status = 'done' WHERE id = ?", (rid,))

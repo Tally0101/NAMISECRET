@@ -20,7 +20,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from .. import datastore
+from .. import clock as clk, datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS journal (
@@ -116,8 +116,7 @@ class Journal:
     # -- reading the day's conversation (the turns table, written by memory/store.py)
     def _day_range(self, day: str) -> tuple[float, float]:
         d = dt.date.fromisoformat(day)
-        start = dt.datetime.combine(d, dt.time()).timestamp()   # local midnight
-        end = dt.datetime.combine(d + dt.timedelta(days=1), dt.time()).timestamp()
+        start, end = clk.day_bounds(d)   # local midnight to midnight (23/25 h on DST days)
         return start, end
 
     def turns_on(self, day: str) -> list[tuple[float, str, str]]:

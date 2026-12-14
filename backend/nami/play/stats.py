@@ -9,7 +9,6 @@ only, never sold, and never go away.
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 import time
 from dataclasses import dataclass

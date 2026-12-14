@@ -19,7 +19,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -28,7 +27,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from .. import datastore
+from .. import clock as clk, datastore
 
 W, H = 540, 960                  # same 9:16 size as clips (light on integrated GPUs)
 FPS = 30
@@ -57,12 +56,8 @@ class RecapError(Exception):
         self.status = status
 
 
-def week_of(day: dt.date) -> dt.date:
-    return day - dt.timedelta(days=day.weekday())
-
-
-def _ts(day: dt.date) -> float:
-    return dt.datetime.combine(day, dt.time()).timestamp()
+week_of = clk.week_start   # Monday of the week (nami/clock.py)
+_ts = clk.day_start
 
 
 @dataclass
@@ -189,7 +184,7 @@ class RecapStore:
         self.clips, self.diary, self.clock = clips, diary, clock
 
     def today(self) -> dt.date:
-        return dt.datetime.fromtimestamp(self.clock()).date()
+        return clk.local_date(self.clock())
 
     def _row(self, week: str):
         with self._lock:

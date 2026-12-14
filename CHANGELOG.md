@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed (date logic in one place, tested in five time zones)
+- backend/nami/clock.py: a fake clock for tests and the shared local-calendar helpers (day bounds,
+  month start, week start, same time tomorrow). Focus stats, spend limits, the diary, the weekly
+  recap and daily reminders use them.
+- tests/backend/test_clock.py runs the date logic at local midnight, on every daylight-saving change
+  of 2027, and at month and year ends, in New York, London, Sydney, Kolkata and Auckland. No new bugs
+  turned up; the tests are there so the next one can't slip in like the midnight focus bug did.
+
 ### Fixed (she calls every player by their own name)
 - Prompts, tool descriptions and app notes said "Tally" (the developer) hundreds of times, so a
   buyer's Nami would have called them Tally. Everything sent to a model now goes through

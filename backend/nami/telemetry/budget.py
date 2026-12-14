@@ -13,13 +13,11 @@ the source of truth.
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
-from .. import datastore
+from .. import clock as clk, datastore
 
 
 # Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
@@ -43,14 +41,8 @@ class Limits:
     warn_ratio: float = 0.8
 
 
-def _month_start(ts: float) -> float:
-    d = datetime.fromtimestamp(ts)
-    return datetime(d.year, d.month, 1).timestamp()
-
-
-def _day_start(ts: float) -> float:
-    d = datetime.fromtimestamp(ts)
-    return datetime(d.year, d.month, d.day).timestamp()
+_month_start = clk.month_start_of   # local calendar month (nami/clock.py)
+_day_start = clk.day_start_of
 
 
 class SpendLedger:
