@@ -68,9 +68,10 @@ def build_activity(kind: str, *, title: str | None = None, minigame: str | None 
     """The activity object for SET_ACTIVITY. `details` is what friends see in the member list
     ("Playing <details>", status_display_type 2)."""
     kind = kind if kind in ACTIVITIES else "hangout"
+    block = "Luanti" if kind == "minecraft" and title == "Luanti" else "Minecraft"   # which block game
     title = clean_title(title) if show_game else None
     details, state = {
-        "minecraft": ("Minecraft with Nami", "building and exploring together"),
+        "minecraft": (f"{block} with Nami", "building and exploring together"),
         "rally": ("Neon Rally with Nami", "racing her"),
         "console": (f"{title} with Nami" if title else "a retro game with Nami", "she's playing, I'm cheering"),
         "game": (f"{title} with Nami" if title else "games with Nami", "she's watching and reacting"),

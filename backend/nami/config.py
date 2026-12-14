@@ -63,8 +63,14 @@ class Settings(BaseModel):
     # Free voice calls: local speech-to-text (faster-whisper model name, CPU int8)
     stt_model: str = "base.en"
 
-    # Voice for text-chat replies: "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
-    tts_voice: str = "piper:en_US-hfc_female-medium"
+    # Voice for text-chat replies: "nami" (her own voice, best engine available: docs/VOICE.md),
+    # "kokoro:<voice>", "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
+    tts_voice: str = "nami"
+
+    # Voice calls: "auto" (OpenAI live voice when the brain is OpenAI, otherwise a call with the
+    # chosen brain: speech-to-text -> brain -> reply voice), "live" (always OpenAI live voice when
+    # there's a key) or "free" (always the brain's call). Picked in Settings.
+    call_mode: str = "auto"
 
     # Realtime speech-to-speech
     realtime_model: str = "gpt-realtime-2.1-mini"
@@ -78,6 +84,8 @@ class Settings(BaseModel):
     pricing_path: Path = Field(default=REPO_ROOT / "config" / "pricing.json")
     data_dir: Path = Field(default=REPO_ROOT / "data")
     avatars_dir: Path = Field(default=REPO_ROOT / "assets" / "avatars")
+    # "Hey Nami" wake word model (LiveKit WakeWord .onnx, trained once; docs/WAKE_WORD.md)
+    wake_model: Path = Field(default=REPO_ROOT / "assets" / "wake" / "hey_nami.onnx")
     # extra rooms (user-supplied 3D models, may carry their own licences; git-ignored)
     rooms_dir: Path = Field(default=REPO_ROOT / "assets" / "rooms")
     animations_dir: Path = Field(default=REPO_ROOT / "assets" / "animations")
@@ -94,10 +102,20 @@ class Settings(BaseModel):
     # NAMI website (room short codes, friend invites; docs/ROOMS.md). None = not live yet.
     cloud_url: str | None = None
 
+    # Safety and diagnostics (docs/SAFETY_PROTOCOL.md, docs/PRIVACY.md)
+    # 18+ gate on first launch. NAMI_AGE_GATE=off is for developers running from source only.
+    age_gate: bool = True
+    # Where crash reports / anonymous usage counts go IF the player opts in. Not secrets (they're
+    # public ingest ids), set by whoever ships the build. None = nothing is ever sent.
+    sentry_dsn: str | None = None
+    aptabase_key: str | None = None
+
     host: str = "127.0.0.1"
     port: int = 8765
     # Phone companion server (off until switched on in the app; home network only)
     phone_port: int = 8766
+    # Web Push "sub" contact (RFC 8292): push services may use it to reach whoever runs the server.
+    push_contact: str = "mailto:nami-push@example.com"
 
     @property
     def available_providers(self) -> list[str]:
@@ -115,10 +133,30 @@ class Settings(BaseModel):
     def realtime_available(self) -> bool:
         return bool(self.openai_api_key)
 
+    def call_via(self, brain: str) -> str | None:
+        """How the call button connects: "live" (OpenAI Realtime), "free" (speech-to-text ->
+        the chosen brain -> reply voice) or None (no way to call)."""
+        live_ok, free_ok = self.realtime_available, brain != "mock"
+        if self.call_mode == "live" and live_ok:
+            return "live"
+        if self.call_mode == "free" and free_ok:
+            return "free"
+        if brain == "openai" and live_ok:
+            return "live"
+        if free_ok:
+            return "free"
+        return "live" if live_ok else None
+
 
 def _env(name: str, default: str | None = None) -> str | None:
     value = os.environ.get(name)
     return value if value not in (None, "") else default
+
+
+# Claude models the Settings picker offers (claude-api reference, 2026-12-14): best -> cheapest
+ANTHROPIC_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
+CALL_MODES = ("auto", "live", "free")
+CHAT_PROVIDERS = ("anthropic", "openai", "nvidia", "local", "mock")
 
 
 # Keys the player can paste in the app (welcome screen): provider -> .env name
@@ -152,6 +190,30 @@ def _set_env_lines(path: Path, values: dict[str, str]) -> None:
     tmp.replace(path)
 
 
+def save_choices(settings: Settings, *, chat_provider: str | None = None,
+                 anthropic_model: str | None = None, call_mode: str | None = None) -> None:
+    """Remember what the player picked in Settings (brain, Claude model, call mode) in .env,
+    so it is still picked after a restart. Only these NAMI_* lines change; keys are untouched."""
+    values: dict[str, str] = {}
+    if chat_provider is not None:
+        if chat_provider not in CHAT_PROVIDERS:
+            raise ValueError(f"unknown provider '{chat_provider}'")
+        values["NAMI_CHAT_PROVIDER"] = chat_provider
+        settings.chat_provider = chat_provider
+    if anthropic_model is not None:
+        if anthropic_model not in ANTHROPIC_MODELS:
+            raise ValueError(f"unknown Claude model '{anthropic_model}'")
+        values["NAMI_ANTHROPIC_MODEL"] = anthropic_model
+        settings.anthropic_model = anthropic_model
+    if call_mode is not None:
+        if call_mode not in CALL_MODES:
+            raise ValueError(f"unknown call mode '{call_mode}'")
+        values["NAMI_CALL_MODE"] = call_mode
+        settings.call_mode = call_mode
+    if values:
+        _set_env_lines(env_file_of(settings), values)
+
+
 def save_api_key(settings: Settings, provider: str, key: str) -> None:
     """Store a key the player pasted in the app: in .env (git-ignored, read only by this module)
     and in the running settings, and make that provider the chat brain. Never echoed back."""
@@ -178,6 +240,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_app_id=_env("NAMI_DISCORD_APP_ID"),
         site_url=_env("NAMI_SITE_URL"),
+        age_gate=(_env("NAMI_AGE_GATE") or "on").strip().lower() not in ("off", "0", "no", "false"),
+        sentry_dsn=_env("NAMI_SENTRY_DSN"),
+        aptabase_key=_env("NAMI_APTABASE_KEY"),
     )
     overrides = {
         "chat_provider": _env("NAMI_CHAT_PROVIDER"),
@@ -193,6 +258,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "local_api": _env("NAMI_LOCAL_API"),
         "local_ctx": _env("NAMI_LOCAL_CTX"),
         "tts_voice": _env("NAMI_TTS_VOICE"),
+        "wake_model": _env("NAMI_WAKE_MODEL"),
+        "call_mode": _env("NAMI_CALL_MODE"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),
         "realtime_vad": _env("NAMI_REALTIME_VAD"),
@@ -200,6 +267,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
         "phone_port": _env("NAMI_PHONE_PORT"),
+        "push_contact": _env("NAMI_PUSH_CONTACT"),
         "cloud_url": _env("NAMI_CLOUD_URL"),
     }
     # Model choices come from config/router.json unless .env overrides them.
@@ -229,6 +297,12 @@ def load_settings(env_file: Path | None = None) -> Settings:
     )
 
     vc = read_voice_config(s.core_dir)
+    # Her own licensed voice (own_voice in voice_config.json) beats the stock preset for calls.
+    from .voice.own_voice import read_own_voice
+
+    own_live = read_own_voice(s.core_dir).live_voice()
+    if overrides["realtime_voice"] is None and own_live:
+        overrides["realtime_voice"] = own_live
     for key, value in (("realtime_model", vc.realtime_model), ("realtime_voice", vc.voice),
                        ("realtime_vad", vc.turn_detection)):
         if overrides[key] is None and value:
@@ -245,9 +319,13 @@ def load_settings(env_file: Path | None = None) -> Settings:
     s.port = int(s.port)
     s.phone_port = int(s.phone_port)
     s.local_ctx = int(s.local_ctx)
+    if s.call_mode not in CALL_MODES:
+        s.call_mode = "auto"
     if s.chat_provider not in s.available_providers:
-        # Requested provider has no key: fall back to the best available one.
+        # The picked provider has no key: use the router's default if it has one, else any provider
+        # with a key (Claude, OpenAI, NVIDIA in that order). The player's pick in Settings wins.
+        order = [chat.provider] + [p for p in ("anthropic", "openai", "nvidia") if p != chat.provider]
         s.chat_provider = next(
-            (p for p in ("openai", "anthropic", "nvidia") if p in s.available_providers), "mock"
+            (p for p in order if p in s.available_providers and p not in ("local", "mock")), "mock"
         )
     return s

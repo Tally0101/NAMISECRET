@@ -19,7 +19,10 @@ export default defineConfig({
     // the small phone page (served only by the phone server)
     rollupOptions: { input: { main: resolve(__dirname, "index.html"), overlay: resolve(__dirname, "overlay.html"),
                               phone: resolve(__dirname, "phone.html"),
-                              desk: resolve(__dirname, "desk.html") } },
+                              desk: resolve(__dirname, "desk.html"),
+                              // the phone page's service worker: a fixed name at the root, so its scope is "/"
+                              "phone-sw": resolve(__dirname, "src/phone/sw.ts") },
+                     output: { entryFileNames: (c) => (c.name === "phone-sw" ? "phone-sw.js" : "assets/[name]-[hash].js") } },
   },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
 });

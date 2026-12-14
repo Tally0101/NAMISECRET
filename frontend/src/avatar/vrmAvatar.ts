@@ -154,6 +154,8 @@ export class VrmAvatar implements AvatarRig {
     this.setExpr("aa", p.mouth.aa);
     this.setExpr("oh", p.mouth.oh);
     this.setExpr("ee", p.mouth.ee);
+    this.setExpr("ih", p.mouth.ih ?? 0);
+    this.setExpr("ou", p.mouth.ou ?? 0);
 
     const h = this.vrm.humanoid;
     const head = h.getNormalizedBoneNode("head");
@@ -178,7 +180,8 @@ export class VrmAvatar implements AvatarRig {
     set(chest, ch[0] - (p.breath - 0.5) * 0.02, ch[1], ch[2]);
     this.root.position.set(this.basePos.x, this.basePos.y + p.bounce, this.basePos.z);
 
-    // Eye contact: look at the camera, offset by the director's gaze.
+    // Eye contact: look at the camera, offset by the director's gaze (gaze.ts: habits, saccades,
+    // and in the desk overlay a bias toward the middle of the screen where the viewer is).
     camera.getWorldPosition(this.lookTarget.position);
     this.lookTarget.position.x += p.gaze.x * 0.25;
     this.lookTarget.position.y += p.gaze.y * 0.2;

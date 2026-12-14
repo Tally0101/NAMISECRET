@@ -44,6 +44,9 @@ test("a turn drops clicks and silence, keeps speech, and caps its length", () =>
 
 test("only known, well-formed commands from the backend are accepted", () => {
   assert.deepEqual(parseCommand('{"cmd":"join"}'), { cmd: "join", channel_id: null });
+  assert.deepEqual(parseCommand('{"cmd":"dm","text":"Nami: your 6:00 PM reminder"}'), { cmd: "dm", text: "Nami: your 6:00 PM reminder" });
+  assert.equal(parseCommand('{"cmd":"dm","text":"  "}'), null);
+  assert.equal(parseCommand('{"cmd":"dm","text":"x".repeat(999)}'.replace('"x".repeat(999)', JSON.stringify("x".repeat(999))))?.text.length, 300);
   assert.deepEqual(parseCommand('{"cmd":"join","channel_id":"123456789012345678"}'), { cmd: "join", channel_id: "123456789012345678" });
   assert.equal(parseCommand('{"cmd":"join","channel_id":"../x"}'), null);
   assert.equal(parseCommand('{"cmd":"eval","code":"x"}'), null);

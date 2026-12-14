@@ -10,10 +10,13 @@ import { savedPet } from "../avatar/pets";
 import { api, ApiError, type ChatReply, type DuoState, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
 import { partnerPitch } from "../avatar/duo";
 import { loadMcSettings } from "../games/MinecraftPanel";
-import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
+import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, callVia, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
 import { RealtimeCall } from "../voice/realtimeCall";
 import { FreeCall } from "../voice/freeCall";
+import { WakeStream, onWakeAction, wakePauses } from "../voice/wake";
+import { Chime } from "../everyday/chime";
+import type { WakeStatus } from "../lib/api";
 import { ScreenShare } from "./screenShare";
 import { forgetScreenGame, savedScreenGame } from "./GamePick";
 import { playBus } from "../play/bus";
@@ -113,6 +116,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, []);
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
+  // safety (src/safety): the fixed helpline card after something that sounded like a crisis
+  const [crisis, setCrisis] = useState<string | null>(null);
+  const crisisRef = useRef<(text: string) => void>(() => {});
 
   const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"], who?: string) => {
     setLines((l) => [...l.slice(-199), { id: ++lineId, role, text, channel, who }]);
@@ -216,9 +222,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       const saved = loadMcSettings();
       try {
         const cur = await api.mc();
-        if (cur.phase === "playing") res = { ok: true, detail: "you're already in Tally's Minecraft world" };
-        else if (!cur.installed || !saved.owner) res = { ok: false, detail: "the Minecraft panel is open; Tally needs to finish setup and press 'Let Nami join'" };
-        else { await api.mcConnect(saved); res = { ok: true, detail: `joining ${saved.host}:${saved.port} as ${saved.username}; you'll say hi in game when you're in` }; }
+        const lt = saved.game === "luanti";
+        const gameName = lt ? "Luanti" : "Minecraft";
+        if (cur.phase === "playing") res = { ok: true, detail: `you're already in Tally's ${cur.settings.game === "luanti" ? "Luanti" : "Minecraft"} world` };
+        else if ((!lt && !cur.installed) || (lt && !cur.luanti?.linked) || !saved.owner) res = { ok: false, detail: `the ${gameName} panel is open; Tally needs to finish setup${lt ? ", open their Luanti world" : ""} and press 'Let Nami join'` };
+        else { await api.mcConnect(saved); res = { ok: true, detail: lt ? `joining Tally's Luanti world as ${saved.username}; you'll say hi in game when you're in` : `joining ${saved.host}:${saved.port} as ${saved.username}; you'll say hi in game when you're in` }; }
       } catch (e) {
         res = { ok: false, detail: `couldn't join: ${(e as Error).message}. The Minecraft panel is open for Tally` };
       }
@@ -277,6 +285,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         setStatus("live");
         setCallStart(Date.now());
         logDebug("realtime session live");
+        addLine("system", "Voice call with Nami. She's an AI, not a real person.", "voice");
         break;
       case "phase":
         setPhase(a.phase);
@@ -297,6 +306,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         addLine("user", a.text, "voice");
         if (gamerRef.current?.status === "asking") void api.gamerAnswer(a.text).then(setGamer).catch(() => {});
         api.turn(sessionRef.current, "user", a.text, "voice").then((r) => {
+          if (r.crisis && r.reply) { crisisRef.current(r.reply); return; }
           // "remind me at 6 to ..." said out loud: the app set it; let her confirm it
           if (r.reminder) callRef.current?.sendSystemNote(`[app] Reminder set for Tally: "${r.reminder.text}" at ${r.reminder.due_local}${r.reminder.repeat === "daily" ? " (every day)" : ""}. Confirm it briefly.`);
         }).catch(() => {});
@@ -372,6 +382,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       setStatus("live");
       setCallStart(Date.now());
       setPhase("listening");
+      addLine("system", "Voice call with Nami. She's an AI, not a real person.", "voice");
     } catch (e) {
       call.stop();
       freeRef.current = null;
@@ -388,7 +399,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const startCall = useCallback(async () => {
     if (callRef.current || freeRef.current) return;
     speechRef.current.cancel();
-    if (!config?.realtime_available && config?.free_voice_available) return startFreeCall();
+    if (callVia(config) === "free") return startFreeCall();
     sessionRef.current = newSessionId();
     setStatus("connecting");
     setPhase("connecting");
@@ -432,6 +443,23 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   }, [setPhase, stage]);
 
   useEffect(() => () => { callRef.current?.stop(); freeRef.current?.stop(); speechRef.current.cancel(); }, []);
+
+  /** Something sounded like a crisis: stop the call and any game, calm face, show the helplines. */
+  crisisRef.current = (text: string) => {
+    if (callRef.current || freeRef.current) {
+      callRef.current?.stop(); callRef.current = null;
+      freeRef.current?.stop(); freeRef.current = null;
+      setStatus("idle"); setCallStart(null);
+    }
+    speechRef.current.cancel();
+    partnerSpeechRef.current.cancel();
+    setCaption("");
+    setPhase("idle");
+    setGame((g) => (g === "rally" ? null : g));
+    addLine("system", text, "text");
+    stage.current?.director.express({ emotion: "concerned", intensity: 0.35, gesture: "none" });
+    setCrisis(text);
+  };
 
   const interrupt = useCallback(() => {
     callRef.current?.interrupt();
@@ -523,7 +551,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     if (mcRef.current?.phase === "playing" && !(callRef.current && status === "live")) {
       // she's in Minecraft: her in-game self answers (the line arrives through the game feed)
       setPhase("thinking");
-      try { await api.mcTalk(t); } catch (e) { pushError((e as Error).message); }
+      try {
+        const r = await api.mcTalk(t);
+        if (r.crisis && r.reply) crisisRef.current(r.reply);
+      } catch (e) { pushError((e as Error).message); }
       rest();
       return;
     }
@@ -531,7 +562,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       callRef.current.sendText(t);
       setPhase("thinking");
       expressedThisTurn.current = false;
-      api.turn(sessionRef.current, "user", t, "text").catch(() => {});
+      api.turn(sessionRef.current, "user", t, "text")
+        .then((r) => { if (r.crisis && r.reply) crisisRef.current(r.reply); }).catch(() => {});
       return;
     }
     // Text mode: provider chat + browser voice.
@@ -541,6 +573,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const started = performance.now();
     try {
       const r = await api.chat(sessionRef.current, t);
+      if (r.crisis) {   // fixed helpline text, not her words: no voice, no action, the card stays up
+        crisisRef.current(r.reply);
+        rest();
+        return;
+      }
       if (r.fallback_from) addLine("system", `${brainLabel(r.fallback_from)} had a problem, so ${brainLabel(r.provider)} answered this time.`, channel);
       if (r.duo) playDuo(r, channel, rest);
       else addLine("assistant", r.reply, channel);
@@ -602,6 +639,15 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const switchProvider = useCallback(async (name: string) => {
     try {
       const c = await api.setProvider(name);
+      setConfig(c);
+      setDebug((d) => ({ ...d, provider: c.chat_provider, model: c.chat_model }));
+    } catch (e) { pushError((e as Error).message); }
+  }, []);
+
+  /** Claude model or call mode picked in Settings. */
+  const setChoices = useCallback(async (body: { anthropic_model?: string; call_mode?: string }) => {
+    try {
+      const c = await api.setChoices(body);
       setConfig(c);
       setDebug((d) => ({ ...d, provider: c.chat_provider, model: c.chat_model }));
     } catch (e) { pushError((e as Error).message); }
@@ -810,14 +856,56 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
   }, []);
 
+  // ---- "Hey Nami" wake word (opt-in; the backend listens, see voice/wake.ts) ----
+  const [wake, setWakeState] = useState<WakeStatus | null>(null);
+  const wakeChime = useRef<Chime | null>(null);
+  const onWakeRef = useRef<() => void>(() => {});
+  onWakeRef.current = () => {
+    if (onWakeAction({ inCall: !!(callRef.current || freeRef.current), connecting: status === "connecting" }) === "ignore") return;
+    logDebug("wake word heard: starting a call");
+    try { (wakeChime.current ??= new Chime()).ding([784, 1175], 0.12, 0.18); } catch { /* no audio */ }
+    stage.current?.director.lookAtYou(2);
+    stage.current?.director.express({ emotion: "happy", intensity: 0.5, gesture: "none" });
+    void startCall();
+  };
+  useEffect(() => {
+    api.wake().then(setWakeState).catch(() => {});
+    const ws = new WakeStream((e) => {
+      if (e.type === "wake") onWakeRef.current();
+      else {
+        const { type: _t, ...rest } = e;   // first event is the full status, later ones only "listening"
+        setWakeState((w) => ("enabled" in rest ? { ...(w ?? {}), ...rest } as WakeStatus : w ? { ...w, ...rest } : w));
+      }
+    });
+    ws.open();
+    return () => ws.close();
+  }, []);
+  const setWake = useCallback(async (s: { enabled?: boolean; sensitivity?: number }) => {
+    const r = await api.setWake(s);
+    setWakeState(r);
+    return r;
+  }, []);
+  // pause the listener while she talks and during calls, so she never wakes herself up
+  const pauses = wakePauses(phase, status);
+  useEffect(() => {
+    if (wake?.enabled) api.wakePause("speaking", pauses.speaking).catch(() => {});
+  }, [pauses.speaking, wake?.enabled]);
+  useEffect(() => {
+    if (wake?.enabled) api.wakePause("call", pauses.call).catch(() => {});
+  }, [pauses.call, wake?.enabled]);
+  // watching the shared screen: her eyes go to the game (avatar/gaze.ts)
+  useEffect(() => { if (stage.current) stage.current.director.watching = !!sharing; }, [sharing, stage]);
+
   return {
+    wake, setWake, refreshWake: () => api.wake().then(setWakeState).catch(() => {}),
     game, setGame, onGameReact, onGameScore, onGameEnd, closeGame, gamer, setGamer,
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
-    callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
+    callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider, setChoices,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
     sharing, startScreen, stopScreen, screenGame, recap, closeRecap: () => setRecap(null), setScreenGame, setClockWindow, mcView, setMcView, notice,
 
     duo, setDuo, refreshDuo,
+    crisis, closeCrisis: () => setCrisis(null),
     say, runAction, sessionId: sessionRef.current,
     // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
     express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),

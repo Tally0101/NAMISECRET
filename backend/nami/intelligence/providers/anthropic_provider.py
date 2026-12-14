@@ -69,15 +69,17 @@ class AnthropicProvider:
             text, expr = parse_structured_reply(raw)
             action = parse_action(raw)
         u = resp.usage
+        # Claude's input_tokens leaves out cache reads; the rest of NAMI counts them inside input.
+        cached = getattr(u, "cache_read_input_tokens", 0) or 0
         return ChatResult(
             text=text,
             expression=expr or classify_text(text),
             provider=self.name,
             model=getattr(resp, "model", self.model),
             usage=Usage(
-                input_tokens=u.input_tokens or 0,
+                input_tokens=(u.input_tokens or 0) + cached,
                 output_tokens=u.output_tokens or 0,
-                cached_input_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
+                cached_input_tokens=cached,
             ),
             latency_ms=latency,
             action=action,

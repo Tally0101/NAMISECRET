@@ -9,16 +9,29 @@ export const BASE =
     ? "http://127.0.0.1:8765"
     : "";
 
+/** Which engine is really talking for the picked voice ("nami" resolves to her clone or a free match). */
+export interface TtsSpeaking { voice: string; engine: string; label: string; own_voice: boolean; note: string }
+export interface OwnVoiceStatus {
+  name: string; set_up: boolean; licensed: boolean; live: boolean; replies: boolean; offline_voice: string; problems: string[];
+}
+export interface TtsVoices {
+  voices: TtsVoice[]; default: string; piper_available: boolean; kokoro_available: boolean;
+  speaking: TtsSpeaking; own_voice: OwnVoiceStatus; live_voice_custom: boolean;
+}
+
 export interface TtsVoice {
   id: string;
-  engine: "piper" | "elevenlabs" | "browser";
+  engine: "nami" | "kokoro" | "piper" | "elevenlabs" | "browser";
   name: string;
   description: string;
   license: string;
   installed: boolean;
 }
 
-export interface McSettings { host: string; port: number; owner: string; username: string; version: string | null }
+export type BlockGame = "minecraft" | "luanti";
+export interface McSettings { host: string; port: number; owner: string; username: string; version: string | null; game: BlockGame }
+/** Luanti: where her mod is installed and whether the game is talking to NAMI right now. */
+export interface LuantiView { folder: string | null; mod_installed: boolean; linked: boolean }
 export interface McEvent { id: number; t: number; kind: "say" | "chat" | "info" | "action" | "error"; text: string; expression: ExpressionEvent | null }
 export interface McStatus {
   health?: number; food?: number; pos?: number[]; day?: boolean; gamemode?: string; holding?: string | null;
@@ -37,10 +50,17 @@ export interface McChallengeView {
   run: McChallengeRun | null;
   records: { best: Record<string, number>; played: Record<string, number>; won: Record<string, number> };
 }
+export interface McRecipe {
+  id: string; goal: string; text: string; wins: number; tries: number; rate: number; source: "mine" | "shared";
+  learned_at: number; last_used: number;
+}
+export interface McSkillsView { recipes: McRecipe[]; sharing: boolean; sync_live: boolean; goals_tracked: number }
 export interface McView {
   phase: "off" | "starting" | "connecting" | "playing" | "ended" | "error"; reason: string; settings: McSettings;
   status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
   challenge?: McChallengeView;
+  skills?: { count: number; sharing: boolean };
+  luanti?: LuantiView;
 }
 
 export interface ScreenState {
@@ -57,6 +77,12 @@ export interface RecapStatus {
   offer: { week: string; label: string; clips: number } | null;
   this_week: { week: string; label: string; empty: boolean; clips: number };
   mp4: boolean;
+}
+
+export interface WakeStatus {
+  enabled: boolean; listening: boolean; available: boolean; reason: string | null; error: string | null;
+  paused: string[]; sensitivity: number; threshold: number; peak: number; hits: number;
+  cpu_ms_per_s: number | null; model: string | null;
 }
 
 export class ApiError extends Error {
@@ -154,6 +180,8 @@ export interface ChatReply {
   refused_action?: SceneAction | null;
   /** Duo mode: both companions' lines, in the order they speak. */
   duo?: { order: DuoRole[]; lead: DuoLine | null; partner: DuoLine | null };
+  /** Safety: the player said something that sounded like a crisis; `reply` is the fixed helpline text. */
+  crisis?: boolean;
 }
 
 // ---- duo mode: two companions in the room, taking turns --------------------------
@@ -217,6 +245,9 @@ export interface GamerView {
 export const api = {
   config: () => call<BackendConfig>("/api/config"),
   setProvider: (chat_provider: string) => post<BackendConfig>("/api/config", { chat_provider }),
+  /** Settings picks (brain, Claude model, call mode); the backend remembers them in .env. */
+  setChoices: (body: { chat_provider?: string; anthropic_model?: string; call_mode?: string }) =>
+    post<BackendConfig>("/api/config", body),
   duo: () => call<DuoState>("/api/duo"),
   setDuo: (partner: string | null) => post<DuoState>("/api/duo", { partner }),
   local: () => call<LocalStatus>("/api/local"),
@@ -227,7 +258,8 @@ export const api = {
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
   turn: (session_id: string, role: "user" | "assistant", text: string, channel: "voice" | "text") =>
-    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null }>("/api/turns", {
+    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null;
+      crisis?: boolean; reply?: string }>("/api/turns", {
       session_id, role, text, channel,
     }),
   usage: (session_id: string, model: string, usage: unknown) =>
@@ -237,14 +269,20 @@ export const api = {
   expression: (text: string) => post<{ expression: ExpressionEvent }>("/api/expression", { text }),
   scene: (r: SceneReport) => post<unknown>("/api/scene", r),
   validateAction: (a: SceneAction) => post<{ action: SceneAction | null }>("/api/scene/validate", a),
-  ttsVoices: () => call<{ voices: TtsVoice[]; default: string; piper_available: boolean }>("/api/tts/voices"),
+  ttsVoices: (picked?: string) => call<TtsVoices>(`/api/tts/voices${picked ? `?voice=${encodeURIComponent(picked)}` : ""}`),
   downloadVoice: (voice: string) => post<{ voices: TtsVoice[] }>("/api/tts/voices/download", { voice }),
   /** Synthesize speech; returns the encoded audio (wav or mp3). */
   mc: (since = 0) => call<McView>(`/api/minecraft?since=${since}`),
   mcInstall: () => post<McView>("/api/minecraft/install", {}),
   mcConnect: (s: McSettings) => post<McView>("/api/minecraft/connect", s),
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
-  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
+  luantiInstall: (folder: string | null) => post<McView & { install?: { mod_dir: string; conf_changed: boolean } }>(
+    "/api/luanti/install", { folder }),
+  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string; crisis?: boolean; reply?: string }>("/api/minecraft/talk", { text }),
+  mcSkills: () => call<McSkillsView>("/api/minecraft/skills"),
+  mcSkillForget: (id: string) => call<McSkillsView>(`/api/minecraft/skills/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  mcSkillsForgetAll: () => call<McSkillsView>("/api/minecraft/skills", { method: "DELETE" }),
+  mcSkillsSharing: (on: boolean) => post<McSkillsView>("/api/minecraft/skills/sharing", { on }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   mcChallenge: (op: "start" | "end" | "tally_done" | "split" | "finished" | "found",
     opts: { kind?: McChallengeKind; blueprint?: string; role?: "nami_hides" | "nami_seeks" } = {}) =>
@@ -276,6 +314,18 @@ export const api = {
     }
     return res.arrayBuffer();
   },
+  /** Speech plus mouth shapes timed to it (lip sync that follows the words). 404 = older backend. */
+  ttsTimed: async (text: string, voice: string, session_id?: string): Promise<{ audio: ArrayBuffer; visemes: unknown; source: string }> => {
+    const r = await post<{ audio: string; mime: string; visemes: unknown; source: string }>("/api/tts/timed", { text, voice, session_id });
+    const bin = atob(r.audio);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { audio: bytes.buffer, visemes: r.visemes, source: r.source };
+  },
+  // "Hey Nami" wake word (opt-in; backend/nami/voice/wake.py)
+  wake: () => call<WakeStatus>("/api/wake"),
+  setWake: (s: { enabled?: boolean; sensitivity?: number }) => post<WakeStatus>("/api/wake", s),
+  wakePause: (reason: "speaking" | "call", on: boolean) => post<WakeStatus>("/api/wake/pause", { reason, on }),
   avatars: () => call<{ avatars: string[]; default: string | null; outfits?: string[] }>("/api/avatars"),
   decor: () => call<{ rooms: Record<string, DecorItem[]> }>("/api/decor"),
   saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),

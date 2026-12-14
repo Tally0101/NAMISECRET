@@ -52,6 +52,124 @@
 - API: GET/POST /api/backups, GET /api/backups/file/{name}, POST/DELETE /api/backups/restore.
   The updater should POST {"reason": "before-update"} before installing (wired when PR 40 merges).
 
+### Fixed (see-through overlay)
+- Her mouth moves again in the see-through desk window: timed lip sync sends six mouth numbers
+  and the backend only accepted four (every mouth update was rejected).
+
+### Added (lip sync and eye contact)
+- Her mouth follows the actual words for replies in Piper and ElevenLabs voices: the voice comes
+  with timed mouth shapes, played against the audio clock. Lips close on m, b and p, and shapes
+  blend into each other instead of snapping. All five mouth shapes are used (aa, ih, ou, ee, oh).
+- Live calls: better sound analysis picks the five shapes from the voice's frequencies.
+- Same mouth Tally approved: PACK teeth, dark inside, 0.5 cap, rounded "oh"-heavy mix.
+- Eyes with habits: steady eye contact and little nods while you talk, glances up while she thinks,
+  looks away mid-sentence and back at the end, watches your game and looks back when she reacts,
+  tiny eye movements, and her head follows her eyes a bit. In the overlay she looks toward the
+  middle of your screen.
+
+### Added ("Hey Nami")
+- Settings → "Hey Nami": say her name and she turns to you and starts a call. Off by default; a 👂
+  dot shows when it's listening; pauses while she talks, in calls and in Discord calls. Sound is
+  checked on your PC only. Needs the trained model file (docs/WAKE_WORD.md), which isn't in yet.
+
+### Fixed (face)
+- No more glaring, teeth-bared face: angry and sad are capped (alone and together) and ease off
+  while she talks, as does surprise. VRoid's angry/sad morphs also pull the mouth and lids, and
+  stacked on a talking mouth they looked disgusted (director.ts `softenFace`).
+
+### Security (local API)
+- Websites can no longer reach NAMI's local API by pointing their own domain at your PC
+  ("DNS rebinding"). The API now only answers to 127.0.0.1 / localhost, and a request from another
+  website is refused on reads as well as writes.
+
+### Added (automatic tests)
+- GitHub Actions runs every test on each pull request and push to main: backend (Ubuntu + Windows),
+  frontend tests and build, Minecraft/Discord/overlay tests and the browser tests.
+- The desk, photo and rooms browser tests now fail on page errors and skip the welcome screen.
+
+### Added (Claude as Nami's brain)
+- Settings -> "Nami's brain" lists Claude (Anthropic), OpenAI, NVIDIA and offline; your pick is
+  remembered after a restart. With Claude you can choose Opus 5.5, Sonnet 5.5 or Haiku 5.5.
+- Claude now also looks at your screen and plays emulator games (it reads the picture), so it
+  works everywhere the other brains do: chat, game talk, Minecraft, Discord, coach, duo.
+- Voice calls with Claude: your speech becomes text on your PC, Claude answers, your reply voice
+  speaks. Settings -> Voice call can still pick OpenAI live voice when you have an OpenAI key.
+- Nothing was removed: OpenAI, NVIDIA and offline mode work as before.
+
+### Fixed (Claude costs)
+- Claude's cached prompt tokens were subtracted twice in the spend estimate; they're counted once now.
+
+### Added (Minecraft skill book, phase 1)
+- Nami learns from her own Minecraft play: when something fails and she then gets it working,
+  she keeps the steps that worked as a recipe (only steps the game confirmed). The next time it
+  fails she follows the recipe once by herself, and her prompt lists what she has learned and
+  what usually fails. Local only, in data/mc_skills.json.
+- Minecraft panel → 📘 What she learned: see each recipe and its record, forget one or all. A
+  sharing switch records the choice but sends nothing yet (docs/SKILLS.md has the shared design).
+
+### Added (Luanti, the free Minecraft-like game)
+- Nami can play **Luanti** (free and open source, luanti.org) with you and your friends.
+  🕹 > 🌱 Luanti: Install mod puts her `nami_buddy` mod in Luanti's folder and lets it talk to NAMI
+  on this PC. Open your world, press Let Nami join, and she appears next to you.
+- Same brain, chat, voice and commands as Minecraft: follow, protect, get blocks, craft with the
+  game's recipes, build the same shapes, fight monsters, hide and seek, build-off and the other
+  challenges. She respects protected areas and can't hurt players. Guide: docs/LUANTI.md.
+- The top bar and the Discord status say "Luanti" while she's in a Luanti world.
+
+### Added (Nami's own voice)
+- Settings → Nami's voice has **Nami's own voice** (now the default): her recorded voice once a
+  voice actor's contract is in place, otherwise the closest free voice on this PC. Under the picker
+  it says which engine is really speaking.
+- Ready for a licensed voice actor: an OpenAI custom voice for calls and an ElevenLabs clone for
+  text replies, set in `nami_core/voice_config.json`. NAMI won't use a recorded voice until the
+  contract is recorded there. Steps in docs/VOICE.md.
+- **Kokoro** free voices (Heart, Bella, Nicole, Sky, Emma) as an optional install
+  (`uv sync --extra kokoro`), downloaded once (about 120 MB) and checked.
+
+### Added (phone notifications)
+- 📱 → Notifications: your phone can get a notification when a reminder you set rings, when she
+  answers a text after you closed the page, when the weekly recap video is ready, and when she
+  finishes a Minecraft build. Never "I miss you"-type messages. At most 6 a day, quiet hours
+  22:00-08:00 (reminders still come), a switch for each kind, and a test button.
+- Uses HTTPS through Tailscale (one button after enabling HTTPS in Tailscale); iPhone needs
+  "Add to Home Screen". Or pick "DM me on Discord" if her Discord bot is set up. docs/PHONE.md.
+
+### Added (safety must-haves)
+- **AI badge** next to the NAMI name, a line at the start of every call saying she's an AI, and a
+  reminder every 3 hours of use (also on the phone page and in Discord calls).
+- **Crisis protocol**: if you mention suicide or self-harm, NAMI doesn't let the AI answer. A
+  fixed card shows free helplines (988 in the US, Samaritans 116 123 in the UK, findahelpline.com
+  elsewhere), calls and games stop, and she stays calm and gentle afterwards. Works offline with a
+  phrase list; with an OpenAI key, OpenAI's free moderation model makes the call so gamer talk
+  ("this boss is killing me") doesn't set it off. Only a monthly count is kept. docs/SAFETY_PROTOCOL.md.
+- **18+ check** on first launch (month and year; only yes/no is kept).
+- Nami's rules: never claims to be human, never guilt-trips you for leaving, never asks you to
+  keep secrets, never encourages dependence (identity 2.3.0).
+
+### Added (crash reporting)
+- A log file in data/logs/nami.log, and ⚙ Settings → Privacy & help → **copy diagnostics** for
+  support (version, graphics, last log lines, personal paths and keys removed).
+- **Crash reports** and **anonymous usage counts**, both off unless you tick them (end of the
+  welcome, or Settings). Nothing is sent unless the build also has a Sentry/Aptabase address.
+- If the app window crashes you get a "reload" screen instead of a blank window.
+
+### Added (more languages)
+- NAMI speaks Spanish, Brazilian Portuguese and Japanese. ⚙ Settings → Language (also the first
+  step of the welcome, which starts in your Windows language if it's one of these). Nami replies
+  in that language, the free voice call listens for it, and live calls are told it.
+- Translated so far: top bar, toolbar, welcome, chat, the main Settings headings, Mods and the
+  pack-install permissions. Other panels are still English.
+- Her reply voice switches to one that speaks the language: a free Spanish Piper voice; the
+  Windows voice for Portuguese and Japanese.
+
+### Added (mods)
+- Packs can now hold mods: new games Nami knows when watching, extra lines, and small scripts.
+  👗 → 🧩 Mods lists them; turn each on or off, remove it, or use safe mode to turn all off.
+- Script mods show exactly what they may do before install and need your OK. They run locked
+  away: no internet, files, saved data or access to your keys, and they're stopped if they hang.
+- For creators: docs/MODDING.md, `python -m nami.modkit <folder>` and examples/mods/.
+
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).
@@ -516,6 +634,25 @@
   posters, cat rug. All art is original (no third-party logos/characters);
   repeated items are instanced and neon glow is faked with additive sprites
   to stay light on integrated GPUs.
+
+### Changed (room TV)
+- The CRT in the neon room no longer shows the blocky pixel face. It now loops three original
+  animated channels (retro sunset drive, aquarium, space with a ringed planet), flipping every
+  24 s with a short burst of static (`frontend/src/avatar/tvShows.ts`, drawn at 10 fps on a
+  128x96 canvas as before).
+
+### Added (the rest of her room)
+- The neon bedroom now has a fourth wall, so photo mode and close shots look finished from every
+  side: a door (GAME ON sign, door hanger, hoodie and headphones on hooks, sneakers), a wardrobe
+  with stickers and boxes on top, a leaning mirror, a calendar and light switch, a laundry
+  basket, a low bookcase with manga, a record player and a plush cat, and a cork board. The side
+  walls got a framed landscape with a plushie shelf (left) and a moon tapestry (right); the
+  ceiling got a round light and glow-in-the-dark stars. All original procedural art, no new lights.
+- That front side hides itself while the camera stands near or behind the wall (the usual room
+  shot sits there), so the normal view is unchanged.
+- Photo mode's free camera stays inside the room's walls (`Room.interior`, `keepInside` in
+  photo.ts): it slides toward her instead of going behind a wall, which showed the back of the
+  monitors and vines hanging in the air.
 
 ## 0.1.0 — 2026-12-13 (Sprint 0 + Sprint 1)
 

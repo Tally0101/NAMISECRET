@@ -7,6 +7,7 @@
 //
 //   backend -> bot: {cmd: "join", channel_id?} | {cmd: "leave"} | {cmd: "play", pcm: base64 48k stereo s16le}
 //                   {cmd: "hush"} | {cmd: "text", text} | {cmd: "ignore", user_id, on} | {cmd: "quit"}
+//                   {cmd: "dm", text}  (a NAMI notification, sent only to the bot's owner)
 //   bot -> backend: {ev: "ready", ...} | {ev: "joined", ...} | {ev: "left", reason} | {ev: "heard", user_id, name, wav}
 //                   {ev: "members", members} | {ev: "played"} | {ev: "command", name, user_id, user}
 //                   {ev: "error", message} | {ev: "end", reason}
@@ -232,6 +233,10 @@ rl.on("line", async (line) => {
       player.stop(true);
     } else if (m.cmd === "text") {
       await currentChannel()?.send(m.text);
+    } else if (m.cmd === "dm") {
+      if (!ownerId) throw new Error("don't know who owns the bot, so no DM was sent");
+      const owner = await client.users.fetch(ownerId);
+      await owner.send(String(m.text ?? "").slice(0, 300));
     } else if (m.cmd === "ignore") {
       if (m.on) ignored.add(m.user_id); else ignored.delete(m.user_id);
       if (current) send({ ev: "members", members: members(currentChannel()) });

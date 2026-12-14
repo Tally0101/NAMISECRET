@@ -1,11 +1,11 @@
 /**
- * Amplitude-driven lip sync.
+ * Audio-driven lip sync.
  *
- * Sprint 1 approach: measure the loudness of Nami's output audio every frame
- * and map it to how open her mouth is, with fast attack / slower release so
- * it reads as speech rather than jitter. A light spectral split picks between
- * "aa"/"oh"/"ee" mouth shapes for variety. Phoneme-accurate visemes are a
- * Sprint 4 upgrade (see docs/DECISIONS.md, ADR-006).
+ * Loudness of Nami's voice sets how open her mouth is (fast attack, slower release, so it
+ * reads as speech rather than jitter). Which shape comes from the spectrum: rough formant
+ * bands pick between the five VRM vowels (aa ih ou ee oh). Replies we synthesise ourselves
+ * also carry timed visemes from the backend (audio/visemeTrack.ts), which replace the
+ * guessed shape; live calls only have the audio, so they use this analysis (ADR-006, ADR-044).
  */
 
 export interface MouthShape {
@@ -13,6 +13,9 @@ export interface MouthShape {
   aa: number;
   oh: number;
   ee: number;
+  /** "i" (narrow smile shape) and "u" (small rounded): optional so older senders still fit. */
+  ih?: number;
+  ou?: number;
 }
 
 export const CLOSED: MouthShape = { open: 0, aa: 0, oh: 0, ee: 0 };
@@ -60,6 +63,34 @@ export function shapeFrom(open: number, lowEnergy: number, highEnergy: number): 
   };
 }
 
+/**
+ * Vowel shapes from three formant-ish bands of a voice:
+ *   f1  300-900 Hz   jaw opening (high in "a", low in "i"/"u")
+ *   f2lo 900-1600 Hz back vowels' second formant ("o", "u")
+ *   f2hi 1600-3200 Hz front vowels' second formant ("i", "e")
+ * Openness = how much of the energy sits in f1; frontness = f2hi vs f2lo. The weights are
+ * a rough, speaker-independent map; good enough to stop every syllable looking like "a".
+ */
+export function shapeFromBands(open: number, f1: number, f2lo: number, f2hi: number): MouthShape {
+  if (open <= 0) return CLOSED;
+  const total = f1 + f2lo + f2hi + 1e-6;
+  const jaw = f1 / total;                        // ~0.5+ for "a", lower for i/u
+  const front = f2hi / (f2lo + f2hi + 1e-6);     // 0 back (o/u) .. 1 front (i/e)
+  const openV = clamp01((jaw - 0.3) / 0.35);     // 0 close vowel .. 1 open vowel
+  const w = {
+    aa: openV * (1 - Math.abs(front - 0.5)),
+    oh: (1 - Math.abs(openV - 0.5) * 2) * (1 - front),
+    ou: (1 - openV) * (1 - front),
+    ee: (1 - Math.abs(openV - 0.5) * 2) * front,
+    ih: (1 - openV) * front,
+  };
+  const sum = w.aa + w.oh + w.ou + w.ee + w.ih + 1e-6;
+  return { open, aa: open * w.aa / sum, oh: open * w.oh / sum, ou: open * w.ou / sum,
+           ee: open * w.ee / sum, ih: open * w.ih / sum };
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 /** Lip sync from a WebAudio analyser on any audio node. */
 export class AnalyserLipSync {
   readonly analyser: AnalyserNode;
@@ -83,13 +114,21 @@ export class AnalyserLipSync {
     if (open === 0) return CLOSED;
     this.analyser.getByteFrequencyData(this.freq);
     const binHz = this.ctx.sampleRate / this.analyser.fftSize;
-    let low = 0, high = 0;
+    let f1 = 0, f2lo = 0, f2hi = 0;
     for (let i = 0; i < this.freq.length; i++) {
       const hz = i * binHz;
-      if (hz >= 200 && hz < 1000) low += this.freq[i];
-      else if (hz >= 1800 && hz < 4500) high += this.freq[i];
+      if (hz >= 300 && hz < 900) f1 += this.freq[i];
+      else if (hz >= 900 && hz < 1600) f2lo += this.freq[i];
+      else if (hz >= 1600 && hz < 3200) f2hi += this.freq[i];
     }
-    return shapeFrom(open, low, high);
+    // per-Hz energy so the wider bands don't win by size
+    return shapeFromBands(open, f1 / 600, f2lo / 700, f2hi / 1600);
+  }
+
+  /** Just the loudness envelope (0..1), for replies whose shapes come from timed visemes. */
+  level(dt: number): number {
+    this.analyser.getFloatTimeDomainData(this.time);
+    return this.env.step(rmsOf(this.time), dt);
   }
 }
 

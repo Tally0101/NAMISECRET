@@ -1,7 +1,8 @@
 """Local speech-to-text for free voice calls (no OpenAI key needed).
 
 faster-whisper 1.2.1 (MIT, CTranslate2) on the CPU with int8 weights. The model
-("base.en" by default, about 140 MB) downloads once into data/whisper on first
+("base.en" by default, about 140 MB; "base" multilingual when Nami speaks Spanish,
+Portuguese or Japanese, see nami/language.py) downloads once into data/whisper on first
 use, then runs offline. The app sends 16 kHz mono 16-bit WAV clips cut by its
 own voice detector, so no ffmpeg/decoding step is needed here.
 """
@@ -59,8 +60,9 @@ def read_wav(data: bytes):
 class LocalTranscriber:
     engine = "faster-whisper"
 
-    def __init__(self, model: str, models_dir: Path, threads: int = 0):
+    def __init__(self, model: str, models_dir: Path, threads: int = 0, language: str = "en"):
         self.model_name = model
+        self.language = language
         self.models_dir = models_dir
         self.threads = threads
         self._model = None
@@ -69,7 +71,15 @@ class LocalTranscriber:
         self._lock = threading.Lock()
 
     def status(self) -> dict:
-        return {"engine": self.engine, "model": self.model_name, "state": self._state, "error": self._error}
+        return {"engine": self.engine, "model": self.model_name, "language": self.language,
+                "state": self._state, "error": self._error}
+
+    def set_language(self, code: str, model: str) -> None:
+        """Switch language; a different model (base.en <-> base) loads (or downloads) on next use."""
+        with self._lock:
+            self.language = code
+            if model != self.model_name:
+                self.model_name, self._model, self._state, self._error = model, None, "not_loaded", None
 
     def _load(self):
         with self._lock:
@@ -93,7 +103,7 @@ class LocalTranscriber:
         if len(audio) < RATE // 4:
             return ""
         model = self._load()
-        lang = "en" if self.model_name.endswith(".en") else None
+        lang = "en" if self.model_name.endswith(".en") else (self.language or None)
         segments, _info = model.transcribe(audio, language=lang, beam_size=1,
                                            condition_on_previous_text=False, vad_filter=False)
         return clean_transcript(" ".join(s.text.strip() for s in segments))

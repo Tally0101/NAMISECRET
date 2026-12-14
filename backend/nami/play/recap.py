@@ -396,7 +396,7 @@ class DismissIn(BaseModel):
     week: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
-def register_recap(app, store: RecapStore, renderer: Renderer) -> None:
+def register_recap(app, store: RecapStore, renderer: Renderer, notify=None) -> None:
     from fastapi import HTTPException
     from fastapi.concurrency import run_in_threadpool
 
@@ -426,6 +426,8 @@ def register_recap(app, store: RecapStore, renderer: Renderer) -> None:
             raise HTTPException(e.status, detail={"message": str(e)}) from e
         if body.week == "last":
             store.mark_made(d.week, name)
+        if notify is not None:   # it can take a while: tell the phone if they walked away
+            notify("Your weekly recap video is ready")
         return {"file": name, "seconds": seconds, "folder": str(renderer.clips_dir), "label": d.label}
 
     @app.post("/api/recap/dismiss")
