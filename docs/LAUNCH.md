@@ -66,6 +66,10 @@ purchase yourself. Then share the site.
 
 ## Later
 
+- **Auto-updates** (docs/UPDATES.md → Owner setup): make the updater signing key on your PC, back
+  it up twice, commit the public key, add the GitHub secrets and the `NAMI_UPDATE_URL` variable.
+  Then install v0.1.0 on a test PC, release v0.1.1 and check it updates with memories intact.
+
 - **Code-signing certificate** so Windows doesn't show "Windows protected your PC"
   (packaging/README.md).
 - **Steam**: Steamworks account + per-app fee; the Steam build must sell plans through Steam's

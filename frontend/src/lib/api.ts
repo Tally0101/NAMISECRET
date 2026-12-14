@@ -385,3 +385,17 @@ export const api = {
   clearTurns: () => call<{ deleted: number }>("/api/memory/turns", { method: "DELETE" }),
   exportUrl: () => BASE + "/api/memory/export",
 };
+
+/** App updates (backend/nami/app_update.py; the desktop shell downloads, this only shows it). */
+export interface AppUpdateView {
+  available: { version: string; notes: string } | null;
+  dismissed: boolean;
+  install: boolean;
+  /** What's running that blocks a restart (game session, Minecraft run, Discord call). */
+  busy: string[];
+}
+export const appUpdateApi = {
+  get: () => call<AppUpdateView>("/api/app-update"),
+  install: () => post<AppUpdateView>("/api/app-update/install", {}),
+  later: () => post<AppUpdateView>("/api/app-update/later", {}),
+};

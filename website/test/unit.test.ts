@@ -135,3 +135,49 @@ describe("plan voice", () => {
     expect(minutesRun(0, 99_999)).toBe(60);
   });
 });
+
+import { compareVersions, offerFor, rolloutBucket, type ReleaseManifest } from "../functions/_lib/updates";
+
+describe("app update manifest", () => {
+  const m: ReleaseManifest = {
+    version: "0.2.0", notes: "Faster on laptops", pub_date: "2027-01-10T12:00:00Z",
+    platforms: { "windows-x86_64": { file: "NAMI_0.2.0_x64-setup.exe", signature: "dW50cnVzdGVk" } },
+  };
+  const site = "https://nami.example/";
+
+  it("compares versions, pre-releases before releases", () => {
+    expect(compareVersions("0.2.0", "0.1.9")).toBe(1);
+    expect(compareVersions("0.10.0", "0.9.0")).toBe(1);
+    expect(compareVersions("1.0.0", "1.0.0")).toBe(0);
+    expect(compareVersions("0.2.0-beta.1", "0.2.0")).toBe(-1);
+    expect(compareVersions("latest", "0.1.0")).toBeNull();
+  });
+
+  it("gives an older install the right JSON", () => {
+    expect(offerFor(m, "windows", "x86_64", "0.1.0", "abc", site)).toEqual({
+      version: "0.2.0", notes: "Faster on laptops", pub_date: "2027-01-10T12:00:00Z",
+      url: "https://nami.example/api/updates/file/NAMI_0.2.0_x64-setup.exe", signature: "dW50cnVzdGVk",
+    });
+  });
+
+  it("nothing (204) for the current or a newer version, another platform, or a bad file name", () => {
+    expect(offerFor(m, "windows", "x86_64", "0.2.0", null, site)).toBeNull();
+    expect(offerFor(m, "windows", "x86_64", "0.3.0", null, site)).toBeNull();
+    expect(offerFor(m, "darwin", "aarch64", "0.1.0", null, site)).toBeNull();
+    expect(offerFor(m, "windows", "x86_64", "junk", null, site)).toBeNull();
+    expect(offerFor(null, "windows", "x86_64", "0.1.0", null, site)).toBeNull();
+    const bad = { ...m, platforms: { "windows-x86_64": { file: "../secret.json", signature: "x" } } };
+    expect(offerFor(bad, "windows", "x86_64", "0.1.0", null, site)).toBeNull();
+  });
+
+  it("staged rollout: a stable share of installs, none without an id", () => {
+    const staged = { ...m, rollout: 10 };
+    let offered = 0;
+    for (let i = 0; i < 2000; i++) if (offerFor(staged, "windows", "x86_64", "0.1.0", `install-${i}`, site)) offered++;
+    expect(offered / 2000).toBeGreaterThan(0.05);
+    expect(offered / 2000).toBeLessThan(0.15);
+    expect(rolloutBucket("same")).toBe(rolloutBucket("same"));
+    expect(offerFor(staged, "windows", "x86_64", "0.1.0", null, site)).toBeNull();
+    expect(offerFor({ ...m, rollout: 0 }, "windows", "x86_64", "0.1.0", "x", site)).toBeNull();
+  });
+});

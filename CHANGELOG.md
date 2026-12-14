@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added (performance mode and auto-updates)
+- Graphics: Auto / High / Balanced / Low / Battery (Settings → Graphics). Auto picks a starting
+  tier from the graphics chip (integrated graphics start at Balanced), runs a 5-second check on
+  first launch and remembers the result, then adjusts while you play without flickering: down
+  after 6 s under the frame cap, up only after 30 s steady, at most one change every 20 s.
+  Lower tiers cap the frame rate, lower the resolution, turn off the neon glow and shadows, and
+  update hair physics and pets every other frame. The game overlay caps at Low, running on
+  battery caps at Battery, and the frame rate drops when the window isn't focused and she isn't
+  talking. The debug panel shows the tier, frame cap, why it changed and the GPU name.
+  Old "Room graphics: Low" saves stay Low; old "High" becomes Auto.
+- Auto-updates (docs/UPDATES.md): the desktop app checks the website at start and every 6 hours,
+  downloads and verifies a newer version, and shows "Update ready: Restart now / Later". It never
+  restarts during a call, a game session, a Minecraft run or a Discord call. Buyers only (licence
+  key), staged rollouts, signed installers. Off until the owner sets up the signing keys.
+
 ### Added (selling NAMI)
 - Windows installer: the backend is bundled (PyInstaller) and starts and stops with the app;
   a splash shows while it starts. Your settings, memories and licence live in the app-data

@@ -57,6 +57,7 @@ from .intelligence.providers.nvidia_vision import NvidiaLook, NvidiaPolicy
 from .intelligence.providers.nami_cloud_vision import CloudLook, CloudPolicy
 from .intelligence.providers.openai_vision import OpenAILook, OpenAIPolicy
 from .intelligence.router import Router
+from .app_update import AppUpdate
 from .licensing import masked, normalize_key, plan_status, write_license_key
 from .life import Life, life_router
 from .life.journal import JOURNAL_TASK
@@ -128,6 +129,11 @@ def make_moderator(settings: Settings):
 
 class LanguageIn(BaseModel):
     language: str = Field(pattern=r"^[a-z]{2}$")
+
+
+class AppUpdateIn(BaseModel):
+    version: str = Field(max_length=40)
+    notes: str | None = Field(default=None, max_length=4000)
 
 
 class ChatIn(BaseModel):
@@ -1613,6 +1619,44 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def dc_shutdown():   # never leave her sitting in someone's call
         await dc.stop()
     app.router.on_shutdown.append(dc_shutdown)
+
+    # ---- app updates (desktop shell's updater <-> "Update ready" banner; nami/app_update.py) ----
+    def update_busy() -> list[str]:
+        busy = []
+        if gamer.playing_label():
+            busy.append("your game session")
+        if mc.playing_label():
+            busy.append("the Minecraft run")
+        if dc.call_label():
+            busy.append("the Discord call")
+        return busy
+
+    app_update = AppUpdate(busy=update_busy)
+    app.state.app_update = app_update
+
+    @app.get("/api/app-update")
+    async def app_update_get():
+        return app_update.view()
+
+    @app.post("/api/app-update/available")
+    async def app_update_available(body: AppUpdateIn):
+        try:
+            return app_update.report(body.version, body.notes)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/app-update/install")
+    async def app_update_install():
+        try:
+            return app_update.request_install()
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.post("/api/app-update/later")
+    async def app_update_later():
+        return app_update.later()
 
     def dc_error(e: Exception) -> HTTPException:
         return HTTPException(400, detail={"message": str(e)})

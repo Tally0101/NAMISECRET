@@ -9,6 +9,8 @@ export interface AvatarRig {
   focusPoint(target: THREE.Vector3): THREE.Vector3;
   apply(pose: AvatarPose, camera: THREE.Camera): void;
   update(dt: number): void;
+  /** Performance mode: run hair/skirt physics every Nth frame (1 = every frame). */
+  hairEvery?: number;
   dispose(): void;
   /** Leg geometry at rest (for sitting so her feet reach the floor). */
   legs?(): import("./sitting").Legs;

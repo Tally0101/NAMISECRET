@@ -28,8 +28,10 @@ Every build runs `check_release.py` (blocks avatars, personal files, Piper, GPL 
 - **Code signing**: unsigned installers trigger Windows SmartScreen ("Windows protected your PC").
   Buy a code-signing certificate (or use Azure Trusted Signing) and add it to the workflow
   (Tauri: `bundle.windows.certificateThumbprint` or a `signCommand`). Not set up yet.
-- **Version**: bump `version` in `frontend/src-tauri/tauri.conf.json` and `backend/pyproject.toml`.
-- **Updates**: no auto-updater yet; players download the new installer from the account page.
+- **Version**: `node packaging/bump-version.mjs x.y.z` (tauri.conf.json, Cargo.toml, package.json,
+  pyproject.toml together).
+- **Updates**: auto-updater built (docs/UPDATES.md); off until the owner makes the signing keys and
+  sets the secrets. Until then players download the new installer from the account page.
 - **Not in the packaged app yet**: the Minecraft body (needs Node.js on the player's PC), the
   see-through game overlay (`desk-overlay/`, an Electron app; the picture-in-picture window still
   works), Discord voice calls (`discord/`, a Node bot) and the Piper voice (licence).

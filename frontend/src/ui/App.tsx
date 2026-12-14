@@ -1,6 +1,8 @@
 import { CoachCard } from "../coach/CoachCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
+import { savedGraphics, savedRoom, Stage, type StageStats } from "../avatar/stage";
+import type { GraphicsChoice } from "../avatar/perfPolicy";
+import { UpdateBanner } from "./UpdateBanner";
 import { api } from "../lib/api";
 import { BRAIN_LABEL, callVia } from "../lib/types";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
@@ -60,7 +62,7 @@ export function App() {
   const [showDebug, setShowDebug] = useState(false);
   const [stats, setStats] = useState<StageStats | null>(null);
   const [avatarStatus, setAvatarStatus] = useState("built-in placeholder");
-  const [quality, setQuality] = useState<"high" | "low">(savedQuality());
+  const [graphics, setGraphics] = useState<GraphicsChoice>(savedGraphics());
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
   const [photo, setPhoto] = useState(false);   // 📸 photo mode (src/photo)
@@ -236,10 +238,10 @@ export function App() {
     started.current = true;
     const p = nami.config.chat_provider;
     track({ name: "app_started", props: {
-      quality: quality === "low" ? "low" : "high", fps: fpsBucket(stats.fps),
+      quality: stats.quality === "low" ? "low" : "high", fps: fpsBucket(stats.fps),
       brain: p === "mock" ? "none" : p === "nvidia" ? "free" : p === "local" ? "offline" : p === "nami-cloud" ? "plan" : "own",
     } });
-  }, [nami.config, stats, quality]);
+  }, [nami.config, stats]);
   const statusText =
     nami.backendError ? t("status.offline")
     : nami.status === "connecting" ? t("status.connecting")
@@ -320,6 +322,7 @@ export function App() {
         </div>
       )}
 
+      <UpdateBanner phase={nami.phase} />
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
       {nami.recap && <CoachCard recap={nami.recap} onClose={nami.closeRecap} />}
@@ -398,8 +401,8 @@ export function App() {
             onProcedural={() => { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }}
             avatarStatus={avatarStatus}
             voice={nami.voice} onVoice={nami.setVoice} onPreviewVoice={nami.previewVoice}
-            quality={quality} stats={stats}
-            onQuality={(q) => { stage.current?.setQuality(q); setQuality(q); }}
+            graphics={graphics} stats={stats}
+            onGraphics={(g) => { stage.current?.setGraphics(g); setGraphics(g); }}
             room={room}
             onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
@@ -407,7 +410,7 @@ export function App() {
             <WakeSettings wake={nami.wake} setWake={nami.setWake} refresh={() => void nami.refreshWake()} />
           </section></div>
           <PresenceSettings />
-          <PrivacySettings quality={quality} fps={stats?.fps ?? null} brain={nami.config?.chat_provider ?? "none"} />
+          <PrivacySettings quality={stats ? `${stats.tier} (${graphics})` : graphics} fps={stats?.fps ?? null} brain={nami.config?.chat_provider ?? "none"} />
           <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>{t("settings.welcomeTour")}</button>
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>{t("settings.developer")}</button>
         </Drawer>

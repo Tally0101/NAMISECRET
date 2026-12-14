@@ -746,3 +746,28 @@ tally OKs deploying it.
 - Not done: Python mods (can't be sandboxed in the backend), a public gallery (needs moderation),
   CPU/memory accounting finer than the 3 s watchdog (browsers don't expose it for workers).
 - Tauri: the shell's CSP gains `worker-src 'self' blob:` so the sandbox can start its worker.
+
+## ADR-059: Auto performance tiers and a shell-driven auto-updater (2026-12-14)
+
+**Context.** Improvements 3 and 4 of the build plan: NAMI must run on weak laptops without the
+player touching settings, and paying players must get fixes without reinstalling by hand.
+
+**Decision (performance).** A pure policy (`avatar/perfPolicy.ts`) with four tiers (High,
+Balanced, Low, Battery) replaces the old high/low room switch and its one-way "auto-lowered".
+Resolution adapts first inside a tier's range; the tier moves only when resolution can't fix it,
+with hysteresis (6 s down, 30 s up, 20 s gap, a failed step up backs off and gives up after two).
+Context (game overlay, battery, idle window) caps the tier at once, without hysteresis, and is
+never saved; only the measured tier is remembered, per GPU name. Frame caps carry their
+remainder so 45 fps on a 60 Hz screen really is 45, not 30.
+
+**Decision (updates).** The desktop shell owns updating (tauri-plugin-updater; Rust only), because
+the main window is the backend's page and deliberately has no Tauri access. The backend relays
+"update ready" to the UI and "restart now" back to the shell, and refuses during calls and games.
+The website answers in Tauri's dynamic format from an R2 manifest, buyers only (licence key
+header, same rule as the installer download), with staged rollouts by a random install id. The
+updater config is merged into the build only when the public key, private key and update URL are
+all set, so unsigned demo builds and the Steam build stay updater-free.
+
+**Alternatives.** Giving the main window the updater's JS API: would hand Tauri commands to a page
+served over HTTP. A public update feed: would make the paid installer free to download. Static
+`latest.json` on R2 without a function: no buyer check, no staged rollout.

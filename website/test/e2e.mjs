@@ -196,6 +196,33 @@ try {
     assert.equal((await fetch(`${SITE}/api/download?key=${key}`)).status, 503); // no installer uploaded locally
   });
 
+  await check("app updates: buyers only, 204 until a newer version is uploaded, then the Tauri JSON and the file", async () => {
+    const u = (v) => `${SITE}/api/updates/windows/x86_64/${v}`;
+    const k = { "x-nami-key": key, "x-nami-install": "e2e-install" };
+    assert.equal((await fetch(u("0.1.0"))).status, 401);
+    assert.equal((await fetch(u("0.1.0"), { headers: { "x-nami-key": "NAMI-0000-0000-0000-0000" } })).status, 401);
+    assert.equal((await fetch(u("0.1.0"), { headers: k })).status, 204);   // nothing uploaded yet
+    const dir = mkdtempSync(join(tmpdir(), "nami-upd-"));
+    writeFileSync(join(dir, "latest.json"), JSON.stringify({ version: "0.2.0", notes: "e2e", pub_date: "2027-01-10T12:00:00Z",
+      platforms: { "windows-x86_64": { file: "NAMI_0.2.0_x64-setup.exe", signature: "c2ln" } } }));
+    writeFileSync(join(dir, "setup.exe"), "fake installer bytes");
+    for (const [obj, file] of [["updates/latest.json", "latest.json"], ["updates/NAMI_0.2.0_x64-setup.exe", "setup.exe"]]) {
+      execFileSync("node_modules/.bin/wrangler", ["r2", "object", "put", `nami-installers/${obj}`, "--local", "--persist-to", state,
+        "--file", join(dir, file)], { stdio: "ignore", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" } });
+    }
+    rmSync(dir, { recursive: true, force: true });
+    const r = await fetch(u("0.1.0"), { headers: k });
+    assert.equal(r.status, 200);
+    const offer = await r.json();
+    assert.equal(offer.version, "0.2.0"); assert.equal(offer.signature, "c2ln");
+    assert.equal(offer.url, `${SITE}/api/updates/file/NAMI_0.2.0_x64-setup.exe`);
+    assert.equal((await fetch(u("0.2.0"), { headers: k })).status, 204);
+    assert.equal((await fetch(offer.url)).status, 401);
+    const f = await fetch(offer.url, { headers: k });
+    assert.equal(f.status, 200); assert.equal(await f.text(), "fake installer bytes");
+    assert.equal((await fetch(`${SITE}/api/updates/file/latest.json`, { headers: k })).status, 404);
+  });
+
   await check("room short codes: same code → same short, round trip, junk refused", async () => {
     const long = "NAMI-0426-WSBF-DR1G-3440-ABCD-EF12";
     const a = await (await post("/api/rooms", { code: long })).json();
