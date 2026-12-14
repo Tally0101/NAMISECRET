@@ -82,6 +82,11 @@ ALLOWED_ORIGINS = [
     "http://localhost:5173", "http://127.0.0.1:5173",  # Vite dev server
     "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",  # Tauri
 ]
+# Host names the local API answers to. Checking the Host header stops "DNS rebinding": a website
+# that points its own domain at 127.0.0.1 would otherwise pass the Origin check below (its Origin
+# and Host match each other) and could read memories or start paid sessions. "testserver" is the
+# name FastAPI's TestClient uses; it is not a registrable domain, so no website can use it.
+LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
 HISTORY_TURNS = 16  # recent turns sent to text providers (not the whole log)
 
 
@@ -270,6 +275,21 @@ class SessionIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
 
+def host_is_local(host_header: str | None, allowed: frozenset[str] | set[str] = LOCAL_HOSTNAMES) -> bool:
+    """True when the Host header names this PC's loopback (any port), e.g. 127.0.0.1:8765."""
+    if not host_header:
+        return False
+    h = host_header.strip().lower()
+    if h.startswith("["):  # [::1]:8765
+        end = h.find("]")
+        if end < 0:
+            return False
+        h = h[1:end]
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    return h.rstrip(".") in allowed
+
+
 def create_app(settings: Settings | None = None, *, provider: ChatProvider | None = None,
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
@@ -395,14 +415,25 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type"])
 
+    allowed_hosts = set(LOCAL_HOSTNAMES)
+    if settings.host not in ("0.0.0.0", "::", ""):
+        allowed_hosts.add(settings.host.lower())
+
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
-        # Block other websites from driving the local API (it can mint paid sessions).
+        # Block other websites from driving the local API (it can mint paid sessions and holds
+        # personal memories). 1) The Host must be this PC's loopback name (DNS rebinding).
+        # 2) Any request a browser marks with a foreign Origin is refused, GETs included.
+        if not host_is_local(request.headers.get("host"), allowed_hosts):
+            return JSONResponse({"detail": "host not allowed"}, status_code=403)
         origin = request.headers.get("origin")
-        if request.method in ("POST", "PUT", "PATCH", "DELETE") and origin:
+        if origin and origin != "null":
             own = f"http://{request.headers.get('host', '')}"
             if origin != own and origin not in ALLOWED_ORIGINS:
                 return JSONResponse({"detail": "origin not allowed"}, status_code=403)
+        elif origin == "null" and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            # sandboxed frames and file:// pages send "null"; they never need to write
+            return JSONResponse({"detail": "origin not allowed"}, status_code=403)
         return await call_next(request)
 
     def budget_check() -> None:

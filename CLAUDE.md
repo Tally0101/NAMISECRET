@@ -8,6 +8,7 @@
 - Minecraft body: `cd minecraft && npm install && npm test` (Mineflayer bot driven by backend/nami/gaming/minecraft.py).
 - Discord body: `cd discord && npm install && npm test` (discord.js bot driven by backend/nami/voice/discord_call.py).
 - Browser smoke: backend running + `node tests/e2e/smoke.mjs http://127.0.0.1:8765 <outdir>` (needs Playwright).
+- CI: `.github/workflows/ci.yml` runs all of the above on every PR (no secrets, mock brain). Keep it green; add new test suites there.
 
 ## Rules
 - Never commit secrets. Keys live in `.env` (git-ignored); only `backend/nami/config.py` reads them. No endpoint may return a key — there is a test for this.

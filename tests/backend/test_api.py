@@ -79,6 +79,36 @@ def test_foreign_origin_blocked(client):
     assert r.status_code == 200
 
 
+def test_dns_rebinding_host_blocked(client):
+    # A website whose domain resolves to 127.0.0.1 sends its own name as Host and Origin.
+    evil = {"host": "evil.example:8765", "origin": "http://evil.example:8765"}
+    assert client.get("/api/memory/export", headers={"host": "evil.example:8765"}).status_code == 403
+    assert client.post("/api/realtime/session", json={}, headers=evil).status_code == 403
+    assert client.put("/api/world", json={}, headers=evil).status_code == 403
+    for ok in ("127.0.0.1:8765", "localhost:8765", "[::1]:8765", "localhost:5173", "127.0.0.1"):
+        assert client.get("/api/memory/export", headers={"host": ok}).status_code == 200, ok
+
+
+def test_foreign_origin_blocked_on_reads(client):
+    r = client.get("/api/memory/export", headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+    for ok in ("tauri://localhost", "http://tauri.localhost", "http://localhost:5173"):
+        assert client.get("/api/memory/export", headers={"origin": ok}).status_code == 200, ok
+    # same-origin pages (the app, OBS overlay, desk window) send their own address
+    assert client.get("/api/memory/export", headers={"host": "127.0.0.1:8765",
+                                                     "origin": "http://127.0.0.1:8765"}).status_code == 200
+    assert client.post("/api/realtime/session", json={}, headers={"origin": "null"}).status_code == 403
+
+
+def test_host_is_local_parsing():
+    from nami.app import host_is_local
+    assert host_is_local("127.0.0.1:8765") and host_is_local("LOCALHOST") and host_is_local("[::1]:1")
+    assert host_is_local("localhost.:8765")
+    for bad in (None, "", "evil.example", "127.0.0.1.evil.example:8765", "localhost.evil.example",
+                "[::1", "0.0.0.0:8765", "192.168.1.5:8765"):
+        assert not host_is_local(bad), bad
+
+
 def test_provider_switch_requires_key(client):
     assert client.post("/api/config", json={"chat_provider": "anthropic"}).status_code == 400
     assert client.post("/api/config", json={"chat_provider": "mock"}).status_code == 200

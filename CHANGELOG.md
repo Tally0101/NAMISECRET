@@ -7,6 +7,16 @@
   while she talks, as does surprise. VRoid's angry/sad morphs also pull the mouth and lids, and
   stacked on a talking mouth they looked disgusted (director.ts `softenFace`).
 
+### Security (local API)
+- Websites can no longer reach NAMI's local API by pointing their own domain at your PC
+  ("DNS rebinding"). The API now only answers to 127.0.0.1 / localhost, and a request from another
+  website is refused on reads as well as writes.
+
+### Added (automatic tests)
+- GitHub Actions runs every test on each pull request and push to main: backend (Ubuntu + Windows),
+  frontend tests and build, Minecraft/Discord/overlay tests and the browser tests.
+- The desk, photo and rooms browser tests now fail on page errors and skip the welcome screen.
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

@@ -495,3 +495,16 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## ADR-050: Local API checks the Host header; CI runs every test on each PR (2026-12-14)
+**Context.** The origin guard compared `Origin` with `Host`. A website that points its own domain
+at 127.0.0.1 (DNS rebinding) sends matching `Origin` and `Host`, so it could read
+`/api/memory/export` or start paid sessions. Nothing ran the tests automatically either.
+**Decision.** Every request must name a loopback host (`127.0.0.1`, `localhost`, `::1`, or
+`NAMI_HOST`; any port), or it gets 403. A foreign `Origin` is refused on reads too, not only on
+writes. The allowed origins (Vite dev, Tauri) are unchanged. GitHub Actions (`.github/workflows/ci.yml`)
+runs backend tests on Ubuntu and Windows, frontend tests + build, the Minecraft/Discord/overlay
+tests and the six browser scripts against a mock brain, with no secrets.
+**Consequences.** Opening the API through a LAN IP or another name no longer works (it never
+should have). A per-launch token for local programs is the next step. ADR number 050 skips
+041-049, which open PRs already use.

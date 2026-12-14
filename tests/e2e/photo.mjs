@@ -80,3 +80,4 @@ results.presence = await (await page.request.get(`${base}/api/presence`)).json()
 results.errors = errors;
 console.log(JSON.stringify(results, null, 2));
 await browser.close();
+if (errors.length) process.exit(1);   // fail CI on page errors
