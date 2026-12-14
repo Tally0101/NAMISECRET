@@ -231,7 +231,8 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
   3-hourly reminder (app, phone, Discord), 18+ gate, persona rules. docs/SAFETY_PROTOCOL.md.
 - ✅ Local log + copy diagnostics; opt-in Sentry crash reports and Aptabase usage counts via the backend.
 - ⬜ Lawyer review of the protocol and age gate (checklist §5, [R]).
-- ⬜ With PR 9: /moderations route on the plan proxy, website safety.html, "I am 18+" at checkout,
+- ✅ App calls the plan proxy's /moderations when there's no OpenAI key (route itself is in PR 9).
+- ⬜ With PR 9: website safety.html, "I am 18+" at checkout,
   Tauri shell restarts a crashed backend and reports it.
 - ⬜ Create the Sentry + Aptabase projects and put NAMI_SENTRY_DSN / NAMI_APTABASE_KEY in release builds.
 - ⬜ Tune moderation thresholds and the phrase list on real (anonymous) false-alarm reports.

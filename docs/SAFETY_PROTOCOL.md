@@ -21,7 +21,7 @@ lawyer (BUSINESS/LEGAL_COMPLIANCE_CHECKLIST.md, section 5, marked [R]).*
 
 1. **Detection.** Everything the player types or says (text chat, voice calls, the phone page,
    Minecraft chat, Discord calls) is checked by a list of phrases that works offline. When an
-   OpenAI key is set, OpenAI's free moderation model (omni-moderation-latest) also checks every
+   OpenAI key is set (or a NAMI plan is active), OpenAI's free moderation model (omni-moderation-latest) also checks every
    message and has the final say, so gamer talk like "this boss is killing me" doesn't set it off.
 2. **A fixed response.** NAMI does not let the AI answer. It shows a card with this message
    (always the same words, never generated):
@@ -56,8 +56,8 @@ romantic or sexual mode.
 
 ## Not built yet / for review
 
-- Plan users (the NAMI website's AI plan, PR 9) need a `/moderations` route on the site's AI
-  proxy so moderation works without the player's own OpenAI key. Until then, plan users get the
-  offline phrase list only.
+- Plan users (the NAMI website's AI plan): the app already calls the site's
+  `/api/ai/v1/moderations` route when there's no OpenAI key but a plan licence is active. That
+  route ships with PR 9; until it's merged and live, plan users get the offline phrase list.
 - The website needs this page as `safety.html` and an "I am 18 or older" box at checkout (PR 9).
 - A lawyer should review the protocol, the wording and the age gate before launch.

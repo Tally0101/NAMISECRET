@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nami.app import create_app
+from nami.app import make_moderator as REAL_MAKE_MODERATOR   # before the autouse fixture swaps it out
 from nami.intelligence.providers import MockProvider
 from nami.safety import AI_NOTICE, AI_REMINDER, CRISIS_REPLY, AgeGate, CrisisCheck, DisclosureClock, SafetyLedger
 from nami.safety.age import is_adult
@@ -223,3 +224,42 @@ def test_persona_rules_are_in_every_prompt(client, minter):
     assert "Never guilt the user for leaving" in prompt
     assert "Never ask the user to keep secrets" in prompt
     assert "mention lightly that you're" in prompt
+
+
+def test_moderation_uses_own_key_else_the_plan_proxy(settings):
+    import httpx
+    import openai
+
+    from nami.intelligence.providers.openai_moderation import OpenAIModeration
+
+    real = REAL_MAKE_MODERATOR
+    own = real(settings)
+    assert str(own._client.base_url).startswith("https://api.openai.com")
+    plan = settings.model_copy(update={"openai_api_key": None, "cloud_url": "https://nami.example/"})
+    object.__setattr__(plan, "nami_license_key", "NAMI-AB12-CD34-EF56-GH78")   # field from PR 9; works before and after
+    m = real(plan)
+    assert str(m._client.base_url) == "https://nami.example/api/ai/v1/" and m._client.api_key.startswith("NAMI-")
+    none = settings.model_copy(update={"openai_api_key": None, "cloud_url": None})
+    assert real(none) is None
+
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append((str(req.url), req.headers["authorization"], json.loads(req.content)))
+        cats = {k: False for k in ("harassment", "harassment/threatening", "hate", "hate/threatening", "illicit",
+                                   "illicit/violent", "self-harm", "self-harm/instructions", "self-harm/intent",
+                                   "sexual", "sexual/minors", "violence", "violence/graphic")}
+        scores = {k: 0.0 for k in cats}
+        cats["self-harm/intent"] = True
+        scores["self-harm/intent"] = 0.91
+        return httpx.Response(200, json={"id": "modr-1", "model": "omni-moderation-latest", "results": [{
+            "flagged": True, "categories": cats, "category_scores": scores,
+            "category_applied_input_types": {k: ["text"] for k in cats}}]})
+
+    client = openai.AsyncOpenAI(api_key="NAMI-AB12-CD34-EF56-GH78", base_url="https://nami.example/api/ai/v1",
+                                http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    out = run(OpenAIModeration("x", client=client)("I have a plan"))
+    assert out["self_harm_intent"] == 0.91 and out["flagged_self_harm"] == 1.0
+    url, auth, body = seen[0]
+    assert url == "https://nami.example/api/ai/v1/moderations" and auth == "Bearer NAMI-AB12-CD34-EF56-GH78"
+    assert body["model"] == "omni-moderation-latest"

@@ -176,7 +176,8 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
 ## Safety checks, crash reports and usage counts (2026-12-14)
 
 - **Crisis check**: every message is checked on this PC by a phrase list; with an OpenAI key, the
-  text is also sent to OpenAI's moderation endpoint (free; OpenAI is already the chat processor
+  text is also sent to OpenAI's moderation endpoint (free; with a NAMI plan and no own key it goes through the NAMI
+  website's AI proxy, which stores no text; OpenAI is already the chat processor
   then). Only a monthly count of helpline cards shown is stored (`data/safety.json`); the text is
   never logged or saved by the check, and the triggering message is left out of the chat history.
   See docs/SAFETY_PROTOCOL.md.
