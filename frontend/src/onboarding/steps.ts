@@ -42,9 +42,13 @@ export function shouldAutoOpen(config: BackendConfig | null, storage: Storage): 
 export type BrainChoice = "plan" | "offline" | "own" | "later";
 export type OwnProvider = "nvidia" | "openai" | "anthropic";
 
-/** Pre-select the plan for new players; someone already set up keeps what they have. */
-export function defaultBrainChoice(config: BackendConfig | null): BrainChoice | null {
-  return brainSummary(config) ? null : "plan";
+/**
+ * Pre-select the plan for new players; someone already set up keeps what they have. A copy with
+ * no website yet (the demo) shows plans as "coming soon" and starts on the free offline brain.
+ */
+export function defaultBrainChoice(config: BackendConfig | null, plansOpen = true): BrainChoice | null {
+  if (brainSummary(config)) return null;
+  return plansOpen ? "plan" : "offline";
 }
 
 /** Where "Get a plan" goes: the website's pricing, or null when this copy has no website set. */

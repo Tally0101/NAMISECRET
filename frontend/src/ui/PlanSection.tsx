@@ -12,12 +12,13 @@ export interface PlanStatus {
   chat_messages_left?: number | null; voice_minutes_left?: number | null; resets_on?: string | null;
   warning?: "none" | "low" | "out" | null;
 }
-export interface LicenseView { set: boolean; key_hint: string | null; cloud_url: string; active_brain: boolean; plan?: PlanStatus }
+export interface LicenseView { set: boolean; key_hint: string | null; cloud_url: string | null; active_brain: boolean; plan?: PlanStatus }
 
 const TIER_NAMES: Record<string, string> = { free: "Free", plus: "Plus", gamer: "Gamer" };
 
 export function planSummary(v: LicenseView | null): string {
   if (!v) return "Checking…";
+  if (!v.set && !v.cloud_url) return "NAMI plans are coming soon. For now Nami uses the free offline brain or your own AI key.";
   if (!v.set) return "No plan. NAMI uses your own AI key or the free mode.";
   const p = v.plan;
   if (!p?.ok) return `Key ${v.key_hint}: ${p?.error ?? "couldn't check the plan"}`;
@@ -70,7 +71,7 @@ export function PlanSection(props: { onChanged?: () => void }) {
       <h3>NAMI plan</h3>
       <p className="hint">{planSummary(view)}</p>
       {planWarning(view?.plan) && <p className="hint warn">{planWarning(view?.plan)}</p>}
-      {view?.set ? (
+      {view && !view.set && !view.cloud_url ? null : view?.set ? (
         <button className="pill-btn" onClick={remove}>Remove key from this PC</button>
       ) : (
         <>

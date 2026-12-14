@@ -38,6 +38,7 @@ describe("welcome steps", () => {
   it("puts the plan first for new players and keeps an existing brain", () => {
     expect(defaultBrainChoice(cfg())).toBe("plan");
     expect(defaultBrainChoice(cfg({ chat_provider: "local" }))).toBeNull();
+    expect(defaultBrainChoice(cfg(), false)).toBe("offline");   // demo copy: plans coming soon
     expect(brainSummary(cfg({ chat_provider: "local" }))).toBe("the free offline brain on this PC");
     expect(planShopUrl("https://nami.example/")).toBe("https://nami.example/#pricing");
     expect(planShopUrl(null)).toBeNull();

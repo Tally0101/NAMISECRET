@@ -62,7 +62,14 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   const [key, setKey] = useState("");
   const [shop, setShop] = useState<string | null>(null);
   const [offlineMissing, setOfflineMissing] = useState(false);
-  useEffect(() => { void onboardingApi.shop().then((u) => setShop(planShopUrl(u))); }, []);
+  useEffect(() => {
+    void onboardingApi.shop().then((u) => {
+      const url = planShopUrl(u);
+      setShop(url);
+      if (!url) setChoice((c) => (c === "plan" ? defaultBrainChoice(nami.config, false) : c));   // demo: no website yet
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [stopIdx, setStopIdx] = useState(0);
   const [toolbar, setToolbar] = useState<{ stops: TourStop[]; els: HTMLElement[] }>({ stops: [], els: [] });
@@ -205,7 +212,10 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
               ? <p>I'm already set up with <b>{already}</b>. You can keep it, or switch below.</p>
               : <p>I need an AI to think and talk. Pick one; you can change it any time in Settings.</p>}
             <div className="onboard-choices" role="radiogroup">
-              <Choice id="plan" cur={choice} set={setChoice} title="NAMI plan ✦" text="Plus or Gamer. Chat, live voice calls, watching your games and Minecraft. No AI account, no surprise bills." />
+              <Choice id="plan" cur={choice} set={setChoice} disabled={!shop}
+                title={shop ? "NAMI plan ✦" : "NAMI plan ✦ (coming soon)"}
+                text={shop ? "Plus or Gamer. Chat, live voice calls, watching your games and Minecraft. No AI account, no surprise bills."
+                           : "Plus and Gamer plans are coming soon. For now pick the free offline brain or your own AI key (Advanced)."} />
               <Choice id="offline" cur={choice} set={setChoice} title="Free (offline)" text="A smaller brain that runs on this PC with the free Ollama app. Private, no account. Slower on modest PCs." />
               <Choice id="later" cur={choice} set={setChoice} title={already ? "Keep what I have" : "Later"} text={already ? "Nothing changes." : "I'll give simple offline replies until you pick one."} />
             </div>
@@ -298,10 +308,11 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   );
 }
 
-function Choice(props: { id: BrainChoice; cur: BrainChoice | null; set: (c: BrainChoice) => void; title: string; text: string }) {
+function Choice(props: { id: BrainChoice; cur: BrainChoice | null; set: (c: BrainChoice) => void; title: string; text: string; disabled?: boolean }) {
   const on = props.cur === props.id;
   return (
-    <button type="button" role="radio" aria-checked={on} className={`onboard-choice ${on ? "on" : ""}`} onClick={() => props.set(props.id)}>
+    <button type="button" role="radio" aria-checked={on} aria-disabled={props.disabled} disabled={props.disabled}
+      className={`onboard-choice ${on ? "on" : ""} ${props.disabled ? "soon" : ""}`} onClick={() => props.set(props.id)}>
       <b>{props.title}</b><span>{props.text}</span>
     </button>
   );

@@ -4,7 +4,8 @@ import { planSummary, planWarning, warnMark } from "./PlanSection";
 describe("planSummary", () => {
   it("explains each state without ever needing the key", () => {
     expect(planSummary(null)).toBe("Checking…");
-    expect(planSummary({ set: false, key_hint: null, cloud_url: "", active_brain: false })).toMatch(/No plan/);
+    expect(planSummary({ set: false, key_hint: null, cloud_url: "https://nami.example", active_brain: false })).toMatch(/No plan/);
+    expect(planSummary({ set: false, key_hint: null, cloud_url: "", active_brain: false })).toMatch(/coming soon/);
     expect(planSummary({ set: true, key_hint: "NAMI-…-ZZ10", cloud_url: "", active_brain: true,
       plan: { ok: false, error: "That licence key wasn't recognised." } })).toBe("Key NAMI-…-ZZ10: That licence key wasn't recognised.");
     expect(planSummary({ set: true, key_hint: "x", cloud_url: "", active_brain: true,

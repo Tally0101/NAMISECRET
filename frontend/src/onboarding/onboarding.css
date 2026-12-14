@@ -41,3 +41,4 @@
 .onboard-advanced summary { cursor: pointer; color: var(--muted); }
 .onboard-advanced .onboard-choice { width: 100%; margin: 6px 0; }
 .onboard-card select { width: 100%; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(0,0,0,.3); color: inherit; }
+.onboard-choice.soon { opacity: .6; cursor: default; }

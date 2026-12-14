@@ -1,5 +1,7 @@
 # Builds the NAMI Windows installer. Runs only when started by hand (Actions → "Windows
-# installer" → Run workflow) or when a version tag like v0.2.0 is pushed. The installer is
+# installer" → Run workflow), when a version tag like v0.2.0 is pushed, or on pushes to the
+# selling branch (demo builds before it's merged; GitHub only offers "Run workflow" for workflows
+# already on main). The installer is
 # attached to the run as an artifact; nothing is published anywhere public.
 name: Windows installer
 
@@ -7,6 +9,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["claude/project-thread-hb5w1x"]
 
 permissions:
   contents: read
