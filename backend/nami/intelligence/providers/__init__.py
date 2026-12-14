@@ -27,9 +27,15 @@ def make_provider(name: str, settings) -> ChatProvider:
     if name == "nami-cloud":
         if not settings.nami_license_key:
             raise ProviderError("nami-cloud", "no NAMI plan licence key entered")
+        if not settings.cloud_url:
+            raise ProviderError("nami-cloud", "the NAMI website address (NAMI_CLOUD_URL) isn't set")
         from .nami_cloud_provider import NamiCloudProvider
 
-        return NamiCloudProvider(settings.nami_license_key, settings.nami_cloud_url)
+        return NamiCloudProvider(settings.nami_license_key, settings.cloud_url)
+    if name == "local":  # offline: a model on this PC (Ollama / llama.cpp), no key
+        from .local_provider import LocalProvider
+
+        return LocalProvider(settings.local_url, settings.local_model, settings.local_api, settings.local_ctx)
     if name == "mock":
         return MockProvider()
     raise ProviderError(name, "unknown provider")

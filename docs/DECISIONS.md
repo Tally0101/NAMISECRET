@@ -377,6 +377,25 @@ documented by Discord and may break with Discord changes. Not tested against rea
   (a player asking to forget should get a real delete).
 
 
+## ADR-034: Minecraft challenges and Chat vs Nami (2026-12-14)
+- Challenges live in `gaming/challenges.py` as pure logic (clock injected) that turns bot events,
+  statuses and job results into commands for her body and short prompts for her brain. They use
+  the same closed command set; three actions were added (`hide`, `seek`, `stay`). While a
+  challenge moment is being reacted to, the model's own command tag is ignored so it can't
+  break the game (e.g. following while hiding).
+- Hide and seek is honest: when she seeks, she only "finds" Tally after a line-of-sight raycast
+  within 12 blocks, even though the bot knows every player's position.
+- Losing is just a round ending: no penalties, no sulking; records are best times and counts in
+  `data/mc_challenges.json`.
+- Chat vs Nami reads chat through the co-host (so everything already passed ChatFilter) and
+  never runs viewer text: viewers pick catalog entries; `!nami` text is only matched to ticked
+  entries. A mean-request check (harm words aimed at people/builds/pets, griefing words,
+  insults, "say/repeat") refuses before matching. During a running challenge only emotes run.
+- Channel points use the streamer's OWN public Twitch app and the Device Code flow, so no client
+  secret exists and NAMI ships no Twitch credentials. We create the rewards ourselves because
+  only the creating app may update (refund) redemptions. Token in `data/twitch_token.json`,
+  never returned. Events over EventSub WebSocket (new dependency: `websockets`, BSD-3).
+
 ## ADR-033: First-launch welcome; keys can be pasted in the app (2026-12-13)
 - Buyers can't be expected to edit `.env`, so the welcome screen takes the key. It goes
   through POST /api/keys to `config.save_api_key`, which writes `.env` (replacing that line,
@@ -394,8 +413,91 @@ documented by Discord and may break with Discord changes. Not tested against rea
 - Auto-open: once per ONBOARDING_VERSION (localStorage `nami.onboarded`), and never when a
   user profile already exists (people who set NAMI up by hand).
 
+## ADR-035: Post-game coach: RAM-only notes, hint-first help, kind recaps (2026-12-14)
+- Context: idea 8 (post-game coach). Screen watching already keeps the last 4 "seen" notes.
+- Decision: a separate `Coach` (backend/nami/coach.py) keeps up to 60 notes of a game-mode share in
+  RAM, makes one recap (2 wins + 1 tip) with the chat model when sharing stops, then drops the notes
+  (also on off, forget, or 15 min). Line format `WIN/WIN/TIP/SAY` (like trivia) instead of
+  JSON-schema output, so every provider works. Harsh wording or grades -> kind template.
+  Hint-first is a per-session ladder in text chat plus a standing rule for voice. No-spoilers is a
+  saved switch that adds a rule to every prompt, including live screen comments.
+- Consequences: no extra vision calls (recap reuses notes); one text call per session. Coach is
+  free for everyone (no paywalls built).
 
-## ADR-034: Selling NAMI: Tauri installer + Cloudflare/Stripe site + licence-key cloud brain (2026-12-13)
+## ADR-036: Creator Workshop v1 is local `.namipack` files; gallery/Steam are design only (2026-12-14)
+- Context: idea 10. Sharing user content needs file-safety and licence checks before any service.
+- Decision: a zip pack with a sha256 manifest, checked identically on export and import
+  (backend/nami/workshop.py). VRM models must allow everyone + redistribution (vrm_meta.py, the same
+  idea as the PR 12 release checker, which isn't merged yet). VRMA/FBX have no licence fields, so
+  the creator declares ownership and picks a pack licence from a short list. Inspect before install;
+  removal tracks exact paths. Online gallery and Steam Workshop: docs/WORKSHOP.md only.
+- Consequences: no server, accounts or moderation needed yet; packs work offline. Players can't
+  re-share personal-only VRoid/BOOTH models through NAMI.
+
+## ADR-037: Room codes carry the whole layout; weekly recap is a local template video (2026-12-14)
+- Room codes work with no server: the layout is packed into the code (4 bytes an item, CRC-16,
+  Crockford base32). That makes them long (~40-60 chars for a normal room), so short codes are
+  a website lookup on top, not a replacement; until the website is live the long code is the
+  only kind. Kind numbers are append-only (`KIND_CODES`) so shared codes never change meaning,
+  and unknown kinds come back as "get this look" placeholders instead of errors.
+- Visiting never writes decor.json; the stage keeps a `visit` state and any room change ends it.
+- Invite rewards are decor items only, accepted from the server through an allowlist
+  (`REWARDS`). The best friends poster is the first item that is actually gated (everything
+  else stays free), because a gift that everyone already has means nothing.
+- The recap script is a template, not model output: it's cheap, works offline, and can't say
+  anything guilt-shaped. Cards are drawn with Pillow (already a dependency) rather than ffmpeg
+  drawtext, which many Windows ffmpeg builds lack fonts for. Narration uses Piper only, so a
+  recap never spends ElevenLabs money. Weekly stats are differences between snapshots of the
+  all-time counters, taken the first time the app runs in a week (no background job).
+
+## ADR-038: Offline brain via Ollama, measured on the player's PC (2026-12-14)
+Context: Nami needs a mode that works with no key and no internet, on modest integrated graphics.
+Decision: a `local` provider (`intelligence/providers/local_provider.py`) talks to Ollama's native
+`/api/chat` (JSON schema in `format`, `think: false`, `keep_alive` 30 m) or any OpenAI-compatible
+local server. It is always listed as a provider (no key); errors say what to do ("start Ollama",
+"press Download"). Default model qwen3.5:4b with qwen3.5:2b suggested for slow PCs. Plain-text replies
+are accepted because some Ollama versions ignore `format` with thinking off. Speed is never promised:
+the app measures two real replies with her full prompt and gives advice from the measured tokens/s.
+Consequences: no vision offline yet (game watching still needs NVIDIA/OpenAI); first reply loads the
+model and can take a while; every reply re-reads her prompt because it carries the live room state.
+
+## ADR-039: Duo mode: two companions, turn-taking, two at most (2026-12-14)
+Context: players want two companions together in the room.
+Decision: one partner (stored in `data/companions/duo.json`) beside the active companion. A chat message
+gets two model calls: the addressed one first, the other adds one line with a "follow-up" note. Each
+call uses its own personality; history is rebuilt per speaker (`duo.duo_history`: other speakers'
+lines become labelled user-side lines, merged so roles alternate). Turns now store a `speaker` column.
+Only the lead performs room actions and changes the saved character state. On stage the partner has
+its own AnimationDirector, mouth and ReplyVoice; framing aims between both heads. Max two avatars,
+because each VRM adds skinning and spring-bone time every frame.
+Consequences: twice the AI use per message in duo mode; realtime calls stay one-on-one; phone chat
+stays one-on-one; the partner follows her in a straight line (no path-finding) and doesn't sit.
+
+## ADR-040: Photo mode renders at full size; Discord status over the local RPC pipe (2026-12-14)
+- Photo mode does not screenshot the window. `Stage.capturePhoto()` resizes the renderer to the
+  picture's size for one frame and uses `camera.setViewOffset` to render exactly the part inside
+  the viewfinder box, then puts the renderer back before the browser paints. So a phone wallpaper
+  is a real 1080 × 2340 render on any window size, and the bloom pass still applies. The 2D
+  frame/filter/tag drawing (photo/compose.ts) is shared by the live preview and the saved PNG.
+- Pause = the body (bones, steps, hair springs) holds still while the face can still change, so
+  you can pause mid-dance and then pick a smile. Held poses reuse the moves' bone building blocks.
+- Filters are CSS canvas filters (Chromium/WebView2 support `ctx.filter`) plus small colour
+  washes; no post-processing pass, so nothing extra runs while not in photo mode.
+- The backend only stores the PNG (checks the PNG header and size) in Pictures/NAMI; on Windows it
+  can set one as the wallpaper with `SystemParametersInfoW(SPI_SETDESKWALLPAPER)`.
+- Discord status: our own ~150-line client for Discord's documented IPC (handshake, SET_ACTIVITY)
+  instead of pypresence, so no new dependency and it's testable with a fake pipe. The text comes
+  from a closed list of activities; the only free text is a game title Tally picked, cleaned and
+  cut to 48 characters, and it can be hidden. On by default with an off switch in Settings
+  (data/presence.json), because it only shows what you're doing to your own Discord friends and
+  is the cheapest marketing NAMI has. Cleared after 3 minutes without updates from the app.
+- Application ID: `NAMI_DISCORD_APP_ID`, else the 🎧 bot's application ID read from the first
+  part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
+  current apps). The token itself is never stored or returned.
+- Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+
+## ADR-041: Selling NAMI: Tauri installer + Cloudflare/Stripe site + licence-key cloud brain (2026-12-13)
 
 **Context.** tally asked to package NAMI as a sellable app and build the website that sells it,
 with higher-priced tiers for stronger AI. Blockers: the default avatar's licence forbids

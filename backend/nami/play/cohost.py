@@ -306,6 +306,8 @@ class CoHost:
         self._last_thanks = -1e9
         self._tasks: list[asyncio.Task] = []
         self._busy = False
+        # Chat vs Nami (chatvote.py) listens here: (msg, safe name) for every line that passed the filter
+        self.listeners: list[Callable[[ChatMsg, str], None]] = []
 
     # -- settings -------------------------------------------------------------
     def _load(self) -> CoHostSettings:
@@ -339,6 +341,13 @@ class CoHost:
             return False
         name = self.filter.safe_name(msg.user)
         self.recent_chat.append({"user": name, "text": " ".join(msg.text.split()), "platform": msg.platform})
+        for listen in self.listeners:
+            try:
+                listen(msg, name)
+            except Exception as e:  # noqa: BLE001 - a listener bug must not stop chat
+                self._status(f"listener error: {e}")
+        if msg.text.lstrip().startswith("!"):
+            return True               # !commands (votes, !nami requests) aren't chat to answer
         if self.settings.mods_only and not msg.mod:
             return True
         self.queue.append(msg)
@@ -356,6 +365,10 @@ class CoHost:
         return best
 
     # -- lines out ----------------------------------------------------------------
+    def push(self, kind: str, text: str, to: str | None, expression: dict | None, about: str = "") -> dict:
+        """A line for the overlay to show and say (also used by Chat vs Nami)."""
+        return self._push(kind, text, to, expression, about)
+
     def _push(self, kind: str, text: str, to: str | None, expression: dict | None, about: str = "") -> dict:
         item = {"id": self._next_id, "kind": kind, "text": text, "to": to, "about": about,
                 "expression": expression, "at": time.time()}

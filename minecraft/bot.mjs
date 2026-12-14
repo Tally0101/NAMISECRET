@@ -2,6 +2,7 @@
  * Nami's Minecraft body (Mineflayer). The NAMI backend starts this with Node and talks to it
  * over stdin/stdout, one JSON object per line:
  *   in : {"cmd":"connect",host,port,username,version?} | {"cmd":"act",id,action} | {"cmd":"chat",text} | {"cmd":"quit"}
+ *   (challenge games: actions hide / seek / stay; events found / spotted / dimension)
  *   out: {"ev":"status",...} | {"ev":"event",kind,detail,important} | {"ev":"chat",from,text}
  *        | {"ev":"done",id,ok,detail} | {"ev":"spawn"} | {"ev":"end",reason} | {"ev":"error",message}
  * Only the closed set of actions in ACTIONS runs; the backend validates them first too.
@@ -35,6 +36,8 @@ let lostSaid = false;
 let lastDanger = 0;
 let wasDay = null;
 let lastHurtBy = null;
+let game = null;        // challenge game state: {type:"hide"|"seek", player, ...} (see hide/seek below)
+let lastDim = null;
 
 const REACH = 4.4;   // blocks; vanilla survival allows a bit more
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -73,7 +76,7 @@ function status() {
   send({ ev: "status", health: Math.round(bot.health), food: Math.round(bot.food),
     pos: [Math.round(p.x), Math.round(p.y), Math.round(p.z)], dimension: bot.game?.dimension,
     gamemode: bot.game?.gameMode, day: isDay(), holding: bot.heldItem?.name ?? null,
-    inventory: inventorySummary(), players, mobs, task, mode: mode ? `${mode.type} ${mode.player ?? ""}`.trim() : null,
+    inventory: inventorySummary(), players, mobs, task, mode: mode ? `${mode.type} ${mode.player ?? ""}`.trim() : game ? game.type : null,
     version: bot.version, username: bot.username });
 }
 const isDay = () => { const t = bot.time?.timeOfDay ?? 0; return t < 12542 || t > 23460; };
@@ -84,6 +87,7 @@ function event(kind, detail, important = false) { send({ ev: "event", kind, deta
 function stopAll() {
   gen++;
   mode = null;
+  if (game) { game = null; bot.setControlState("sneak", false); }
   bot.pathfinder.setGoal(null);
   try { bot.collectBlock.cancelTask(); } catch { /* none running */ }
   bot.clearControlStates();
@@ -154,6 +158,15 @@ async function placeAt(pos, itemName) {
   return false;
 }
 
+/** Bumpy ground: a block with nothing under it gets a short pillar from the ground up (max 4). */
+async function propUp(pos, itemName) {
+  let d = 1;
+  while (d <= 4 && bot.blockAt(pos.offset(0, -d, 0))?.boundingBox !== "block") d++;
+  if (d > 4 || d === 1) return false;
+  for (let k = d - 1; k >= 1; k--) if (!(await placeAt(pos.offset(0, -k, 0), itemName))) return false;
+  return true;
+}
+
 /** Is a player (her or Tally) standing in this block? */
 function occupied(pos) {
   return Object.values(bot.entities).some((e) => e.type === "player" &&
@@ -205,7 +218,11 @@ async function build(shape, blockName) {
     if (!pick) break;
     used.add(pick.name);
     if (occupied(pos)) await stepOff(pos);
-    try { if (await placeAt(pos, pick.name)) placed++; else { failed++; why.add("nothing to stick it to"); } }
+    try {
+      let ok = await placeAt(pos, pick.name);
+      if (!ok && await propUp(pos, pick.name)) ok = await placeAt(pos, pick.name);   // over a dip
+      if (ok) placed++; else { failed++; why.add("nothing to stick it to"); }
+    }
     catch (e) { failed++; why.add(String(e?.message ?? e).slice(0, 40)); }
   }
   const item = { name: [...used].join("+") || "blocks" };
@@ -338,6 +355,68 @@ async function emote(kind) {
   return { ok: true, detail: kind };
 }
 
+// ---- challenge games ---------------------------------------------------------------------------
+/** Can she actually see this player (not just know where they are)? Close, and no solid block between. */
+function canSee(ent, range = 12) {
+  if (!ent) return false;
+  const eye = bot.entity.position.offset(0, 1.62, 0);
+  const head = ent.position.offset(0, 1.5, 0);
+  const d = eye.distanceTo(head);
+  if (d > range) return false;
+  try {
+    const hit = bot.world.raycast(eye, head.minus(eye).normalize(), d);
+    return !hit || hit.position.offset(0.5, 0.5, 0.5).distanceTo(eye) >= d - 0.5;
+  } catch { return d <= 6; }
+}
+
+/** Hide and seek, Nami hides: run 20-35 blocks off, ideally behind leaves or into a dip, then crouch. */
+async function hide(playerName) {
+  const myGen = gen;
+  const owner = playerEntity(playerName);
+  const p = bot.entity.position;
+  const leafIds = Object.values(bot.registry.blocksByName).filter((b) => b.name.endsWith("_leaves")).map((b) => b.id);
+  const leaves = bot.findBlocks({ matching: leafIds, maxDistance: 40, count: 60 })
+    .filter((v) => v.distanceTo(p) > 16 && (!owner || v.distanceTo(owner.position) > 16));
+  let spot = leaves.length ? leaves[Math.floor(Math.random() * leaves.length)] : null;
+  if (!spot) { const ang = Math.random() * Math.PI * 2, r = 20 + Math.random() * 15; spot = p.offset(Math.cos(ang) * r, 0, Math.sin(ang) * r); }
+  try { await withTimeout(bot.pathfinder.goto(new goals.GoalNearXZ(spot.x, spot.z, 2)), 45000, "finding a spot"); } catch { /* hide wherever she got to */ }
+  if (gen !== myGen) return { ok: false, detail: "stopped" };
+  bot.setControlState("sneak", true);
+  game = { type: "hide", player: owner?.username ?? playerName ?? null, at: Date.now() };
+  return { ok: true, detail: "hidden" };
+}
+
+/** Hide and seek, Nami seeks: walk a widening spiral of spots and only "find" someone she can really see. */
+async function seek(playerName) {
+  const myGen = gen;
+  game = { type: "seek", player: playerName ?? null, at: Date.now() };
+  const home = bot.entity.position.clone();
+  for (let i = 0; i < 30 && gen === myGen && game?.type === "seek"; i++) {
+    const r = 8 + i * 3, ang = i * 2.4;
+    try { await withTimeout(bot.pathfinder.goto(new goals.GoalNearXZ(home.x + Math.cos(ang) * r, home.z + Math.sin(ang) * r, 3)), 20000, "searching"); }
+    catch { /* try the next spot */ }
+    if (game?.found) break;
+    await bot.look(bot.entity.yaw + Math.PI, 0, false).catch(() => {});   // peek behind her
+    await sleep(600);
+  }
+  const found = game?.found;
+  if (gen === myGen) game = null;
+  return found ? { ok: true, detail: `found ${found}` } : { ok: false, detail: "searched everywhere and gave up" };
+}
+
+function gameTick() {
+  if (!game) return;
+  const ent = playerEntity(game.player);
+  if (game.type === "hide" && ent && dist(ent) <= 3) {
+    event("found", `${ent.username} found you after ${Math.round((Date.now() - game.at) / 1000)} s`, true);
+    game = null; bot.setControlState("sneak", false);
+  } else if (game.type === "seek" && !game.found && ent && canSee(ent)) {
+    game.found = ent.username;
+    event("spotted", `you spotted ${ent.username} ${dist(ent)} blocks away`, true);
+    bot.pathfinder.setGoal(new goals.GoalFollow(ent, 1.5), true);
+  }
+}
+
 async function act(a) {
   switch (a.type) {
     case "stop": stopAll(); return { ok: true, detail: "stopped" };
@@ -375,6 +454,13 @@ async function act(a) {
       return { ok: true, detail: `looking at ${ent.username}` };
     }
     case "emote": return await emote(a.kind);
+    case "hide": return await hide(a.player);
+    case "seek": return await seek(a.player);
+    case "stay": {   // protect-Nami challenge: she stays put and doesn't fight; Tally defends her
+      mode = { type: "stay" };
+      bot.setControlState("sneak", true);
+      return { ok: true, detail: "staying right here" };
+    }
     case "eat": {
       const food = bot.inventory.items().find((i) => isFood(i.name, bot.registry));
       if (!food) return { ok: false, detail: "no food" };
@@ -409,8 +495,9 @@ async function act(a) {
 
 async function runAction(id, a) {
   // a job pauses following/guarding; she goes back to it afterwards (unless told to stop)
-  const resume = ["follow", "guard", "stop"].includes(a.type) ? null : mode;
+  const resume = ["follow", "guard", "stop"].includes(a.type) || !["follow", "guard"].includes(mode?.type) ? null : mode;
   if (a.type !== "stop" && a.type !== "follow" && a.type !== "guard" && a.type !== "look") stopAll();
+  if (a.type !== "stay") bot.setControlState("sneak", false);
   else if (a.type === "follow" || a.type === "guard") { try { bot.collectBlock.cancelTask(); } catch { /* */ } }
   busy = true;
   task = describe(a);
@@ -425,7 +512,8 @@ async function runAction(id, a) {
       const ent = playerEntity(resume.player);
       if (ent) { mode = resume; bot.pathfinder.setGoal(new goals.GoalFollow(ent, 2), true); }
     }
-    if (!mode) task = ""; else task = `${mode.type === "guard" ? "guarding" : "following"} ${mode.player}`;
+    if (!mode) task = game ? (game.type === "hide" ? "hiding" : "seeking") : "";
+    else task = mode.type === "stay" ? "staying put" : `${mode.type === "guard" ? "guarding" : "following"} ${mode.player}`;
   }
   send({ ev: "done", id, ok: res.ok, detail: res.detail, action: a });
   status();
@@ -457,7 +545,7 @@ function connect(o) {
     const by = nearestHostile(bot.entity.position, 6);
     lastHurtBy = by?.name ?? null;
     event("hurt", `${by ? `a ${by.name} hit you` : "you got hurt"}, health ${Math.round(bot.health)}/20`, false);
-    if (by && !busy && (!mode || mode.type === "guard")) void runAction("auto", { type: "attack", target: by.name });
+    if (by && !busy && !game && (!mode || mode.type === "guard")) void runAction("auto", { type: "attack", target: by.name });
   });
   bot.on("health", () => {
     if (bot.health <= 6 && !lowHealthSaid) { lowHealthSaid = true; event("low_health", `health ${Math.round(bot.health)}/20`, true); }
@@ -481,7 +569,11 @@ function connect(o) {
     const day = isDay();
     if (wasDay !== null && day !== wasDay) event(day ? "morning" : "night", day ? "the sun came up" : "it's getting dark, monsters will spawn", !day);
     wasDay = day;
-    if (mode && !busy && tick % 40 === 0) {   // re-aim at Tally (new entity after respawn or teleport)
+    gameTick();
+    const dim = bot.game?.dimension;
+    if (lastDim && dim && dim !== lastDim) event("dimension", `you went to ${String(dim).replace("minecraft:", "")}`, true);
+    lastDim = dim ?? lastDim;
+    if (mode && mode.type !== "stay" && !busy && tick % 40 === 0) {   // re-aim at Tally (new entity after respawn or teleport)
       const ent = playerEntity(mode.player);
       const goal = bot.pathfinder.goal;
       if (ent && (!goal || goal.entity !== ent)) bot.pathfinder.setGoal(new goals.GoalFollow(ent, 2), true);

@@ -474,3 +474,53 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .ltm .forget-confirm label { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 3px 0; }
 .ltm .forget-confirm .row { gap: 6px; margin-top: 6px; }
 .ltm .row select { width: auto; flex: 0 1 auto; margin: 0; }
+
+/* post-game coach recap card (src/coach) */
+.coach-card {
+  position: absolute; top: 70px; left: 50%; transform: translateX(-50%); width: min(420px, 92%); z-index: 6;
+  padding: 12px 16px; border-radius: 16px; background: rgba(18, 10, 40, .92); border: 1px solid rgba(255, 120, 200, .35);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .4);
+}
+.coach-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coach-wins { list-style: none; margin: 8px 0; padding: 0; }
+.coach-wins li { margin: 4px 0; color: #b8ffd9; }
+.coach-tip { margin: 6px 0; }
+.coach-tip span { display: inline-block; font-size: 12px; padding: 1px 8px; margin-right: 6px; border-radius: 10px; background: rgba(255, 120, 200, .25); }
+
+/* Creator Workshop tab (👗 → 🧰 Share) */
+.workshop-list { display: grid; gap: 4px; margin: 6px 0; }
+.workshop-list label { display: flex; gap: 8px; align-items: center; }
+.workshop-list small { color: var(--muted); }
+.workshop-item.bad { opacity: .6; }
+.workshop-form { display: grid; gap: 6px; margin: 8px 0; }
+.workshop-form input, .workshop-form select, .workshop-form textarea { width: 100%; }
+
+/* room codes + invites (idea 6), "Our week" recap offer (idea 7) */
+.share-room, .invites, .visiting { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.share-room h4, .invites h4, .visiting h4 { margin: 0 0 4px; font-size: 14px; }
+.room-code code { display: block; word-break: break-all; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .3); user-select: all; }
+.share-room .link-btn { background: none; border: 0; color: var(--lilac); text-decoration: underline; cursor: pointer; padding: 0; font-size: 12px; }
+.get-look .row { justify-content: space-between; align-items: center; }
+.recap-offer { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 40; display: flex; gap: 8px; align-items: center;
+  max-width: min(560px, 92vw); padding: 10px 12px; border-radius: 14px; background: rgba(28, 16, 52, .94); border: 1px solid rgba(255, 110, 199, .5); font-size: 13px; }
+.recap-offer .pill-btn { white-space: nowrap; }
+
+/* duo mode: who said each line; offline mode panel */
+.bubble .who { color: var(--accent, #ff7ad9); font-weight: 600; }
+.duo-picker { margin-top: 14px; }
+.duo-picker select { margin-left: 6px; }
+.offline .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+
+/* Minecraft challenges + Chat vs Nami */
+.mc-challenges .challenge-list { list-style: none; margin: 0; padding: 0; }
+.mc-challenges .challenge-list li { margin: 4px 0; }
+.mc-challenges .challenge-list select { margin-left: 6px; }
+.challenge-run { padding: 6px 8px; border-radius: 10px; background: rgba(255, 79, 216, 0.12); margin-bottom: 6px; }
+.challenge-run.done { background: rgba(255, 255, 255, 0.06); }
+.challenge-run .splits { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+.chatvote { margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 8px; }
+.chatvote input[type="number"] { width: 64px; }
+.chatvote .allow-list label { margin-right: 10px; font-size: 13px; }
+.vote-bars { list-style: none; padding: 0; margin: 6px 0; }
+.vote-bars li { position: relative; padding: 2px 4px; }
+.vote-bars .bar { display: inline-block; height: 8px; margin: 0 6px; border-radius: 4px; background: #ff4fd8; vertical-align: middle; }

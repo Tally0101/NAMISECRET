@@ -175,6 +175,77 @@ Sprint 4.
   postinstall; the launcher runs install.js itself during "installing".
 - Tried here: the window under Xvfb (swiftshader) loads /desk, connects to the mirror stream,
   and capturePage() has alpha 0 around her. Not tried on Windows over a real game yet.
+## Creator Workshop formats (checked 2026-12-14)
+- Installed @pixiv/types-vrmc-vrm-animation-1.0 3.6.1 (VRMCVRMAnimation.d.ts): the extension holds
+  specVersion, humanoid, expressions, lookAt only. VRMA has NO licence/meta fields, so packs need
+  the creator's own declaration for moves. VRM licence fields: as already recorded for vrm_meta.py.
+- Steamworks docs (partner.steamgames.com/doc/features/workshop/implementation, fetched copy dated
+  2026-10-27): ISteamUGC CreateItem -> CreateItemResult_t (m_nPublishedFileId,
+  m_bUserNeedsToAcceptWorkshopLegalAgreement); StartItemUpdate + SetItem* + SubmitItemUpdate;
+  items hidden until the legal agreement is accepted; SubscribeItem / ItemInstalled_t /
+  GetItemInstallInfo for the install path; file type k_EWorkshopFileTypeMicrotransaction is for
+  curated items the developer may adopt. Design only: nothing calls Steam.
+- FBX magic: binary files start with "Kaydara FBX Binary  \0"; ASCII FBX starts with "; FBX".
+
+
+## 2026-12-14: Offline mode (Ollama)
+- docs.ollama.com/api/chat: POST /api/chat fields model, messages, format, think, stream (default true),
+  keep_alive, options {num_predict, temperature, num_ctx, ...}; response message.content, eval_count,
+  eval_duration, prompt_eval_count, prompt_eval_duration, load_duration, total_duration (nanoseconds).
+- docs.ollama.com/capabilities/structured-outputs: a JSON schema goes in `format`; also works through
+  the OpenAI-compatible API via response_format. docs.ollama.com/api/openai-compatibility: local base
+  http://localhost:11434/v1, API key ignored.
+- github.com/ollama/ollama/issues/14645: `format` ignored for qwen3.5 when think=false on some versions
+  (disputed which version fixes it) -> NAMI accepts plain text too.
+- ollama.com/library/qwen3.5:4b: ~4.0 GB download (3.3 GB model + 676 MB vision projector), tags
+  0.8b/2b/4b/9b/27b/35b/122b, capabilities vision/tools/thinking. popularai.org "Best CPU-only local
+  LLMs in 2026" picks qwen3.5:4b as the CPU starting point; it gives no measured speeds.
+- NOT measured: ollama.com, registry.ollama.ai and huggingface.co are blocked from the cloud container,
+  so no model ran here. Speed on Tally's PC is unknown until "Test speed" is pressed there.
+
+## 2026-12-14: Duo mode
+- No external APIs. Checked in a headless browser (swiftshader, mock brain): two avatars framed
+  together, the partner moved to her left when her right was blocked, the listener's head turned
+  toward the talker (-0.42 rad), chat bubbles named "Kiri:" then "Nami:" when Kiri was addressed.
+  Swiftshader fps says nothing about a real GPU: measure duo fps on the PC in the debug panel.
+
+
+## Discord Rich Presence over local RPC (checked 2026-12-14)
+- Source: github.com/discord/discord-api-docs main, developers/topics/rpc.mdx and
+  developers/events/gateway-events.mdx (discord.com itself is blocked from the cloud container).
+- IPC path: Windows `\\?\pipe\discord-ipc-{n}`; Linux/macOS `$XDG_RUNTIME_DIR`, `$TMPDIR`,
+  `$TMP`, `$TEMP`, `/tmp` + `/discord-ipc-{n}`. Frames: little-endian opcode + length, JSON body.
+  Opcodes 0 HANDSHAKE `{"v":1,"client_id":...}` (answered by a FRAME with evt READY), 1 FRAME,
+  2 CLOSE, 3 PING, 4 PONG.
+- `SET_ACTIVITY` args `{pid, activity}`; types Playing/Listening/Watching/Competing only.
+  Activity fields used: details, state, timestamps.start (ms), assets.large_image/large_text,
+  buttons (max 2, label 1-32 chars, url 1-512), `status_display_type` 2 = member list shows
+  "Playing {details}". The header name is the Discord application's name. External image URLs
+  are allowed for assets; we use an uploaded asset key "nami" (shows nothing if not uploaded).
+- Not run against a real Discord client (none in the container); tested with a fake pipe that
+  speaks the same framing.
+
+
+## 2026-12-14: Twitch channel points for Chat vs Nami
+- dev.twitch.tv/docs/authentication/getting-tokens-oauth: Device Code Grant Flow. POST
+  id.twitch.tv/oauth2/device (client_id, scopes) -> device_code, user_code, verification_uri,
+  interval, expires_in; poll POST id.twitch.tv/oauth2/token with grant_type
+  urn:ietf:params:oauth:grant-type:device_code; 400 "authorization_pending" until approved. Public
+  clients: no client secret; refresh tokens are one-time use, 30-day inactive expiry.
+- dev.twitch.tv/docs/eventsub/reference/channel-points: channel.channel_points_custom_reward_redemption.add
+  v1, condition broadcaster_user_id (+ optional reward_id), scope channel:read:redemptions or
+  channel:manage:redemptions; event has id, user_login, user_name, user_input, status, reward{id,title,cost,prompt}.
+- dev.twitch.tv/docs/eventsub/websocket-reference: session_welcome with payload.session.id and
+  keepalive_timeout_seconds; must subscribe within 10 s; session_reconnect gives reconnect_url (use as is).
+- dev.twitch.tv/docs/api/reference/eventsub: POST helix/eventsub/subscriptions with transport
+  {method: websocket, session_id}, user token required; 202 accepted, 409 already exists.
+- dev.twitch.tv/docs/api/reference/channel-points: POST helix/channel_points/custom_rewards
+  (title, cost, prompt, is_user_input_required, global cooldown fields; 403 if not affiliate/partner;
+  50 rewards max); PATCH .../custom_rewards/redemptions?id&broadcaster_id&reward_id {status:
+  FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
+- websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
+  only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
+
 
 ## 2026-12-13: packaging and the sales site
 - Stripe webhooks (docs.stripe.com/webhooks, read 2026-12-13): `Stripe-Signature` has `t` and one

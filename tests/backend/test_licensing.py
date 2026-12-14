@@ -63,6 +63,10 @@ def test_make_provider_needs_a_licence(settings):
     with pytest.raises(ProviderError):
         make_provider("nami-cloud", settings)
     s = settings.model_copy(update={"nami_license_key": KEY})
+    assert "nami-cloud" not in s.available_providers  # no website address yet
+    with pytest.raises(ProviderError):
+        make_provider("nami-cloud", s)
+    s = s.model_copy(update={"cloud_url": "https://nami.example"})
     assert "nami-cloud" in s.available_providers
     assert make_provider("nami-cloud", s).name == "nami-cloud"
 
@@ -93,6 +97,7 @@ def test_license_endpoints_never_return_the_key(settings, monkeypatch):
         return {"ok": True, "tier": "plus"}
 
     monkeypatch.setattr("nami.app.plan_status", fake_status)
+    settings = settings.model_copy(update={"cloud_url": "https://nami.example"})
     with TestClient(create_app(settings, provider=MockProvider(seed=1))) as c:
         assert c.get("/api/license").json()["set"] is False
         assert c.post("/api/license", json={"key": "nope"}).status_code == 400
@@ -125,4 +130,4 @@ def test_packaged_app_keeps_personal_files_in_the_user_folder(tmp_path, monkeypa
     assert (home / "nami_core" / "identity.md").is_file()          # editable copy made on first run
     assert not (home / "nami_core" / "user_profile.json").exists()  # personal files never shipped
     assert s.nami_license_key == KEY and s.chat_provider == "nami-cloud"
-    assert s.nami_cloud_url == "https://shop.example"
+    assert s.cloud_url == "https://shop.example"

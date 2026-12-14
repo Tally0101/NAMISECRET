@@ -12,7 +12,11 @@ import { CLOSED } from "../audio/lipsync";
 import { AnimationDirector } from "./director";
 import { CharacterStore } from "../state/characterStore";
 import { clipFor, type IdleClip } from "./body";
-import { MOVES } from "./moves";
+import { MOVES, PHOTO_POSES } from "./moves";
+import type { BonePose, Vec3 } from "./body";
+import type { AvatarPose } from "./director";
+import type { Emotion } from "../lib/types";
+import { clampOrbit, orbitCamera, SHOT_PRESETS, type Orbit, type Rect } from "../photo/photo";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
@@ -42,6 +46,8 @@ import { mergeWalk, PLACES, placesOf, Walker, walkPose, yawToward, type Place } 
 import { SHOTS, Webcam, type Shot } from "./webcam";
 import { DecorLayer, decorDef, type DecorItem } from "./decor";
 import { floorOf, walkSegments } from "./floor";
+import { duoFraming, gazeYaw, partnerSpot, stepToward } from "./duo";
+import type { CallPhase, ExpressionEvent } from "../lib/types";
 import { BUILTIN_ROOMS } from "./rooms";
 import { Pet, type PetConfig } from "./pets";
 import { applyLook, lookById, outfitLabel, saveOutfit, savedOutfit, type OutfitChoice } from "./outfits";
@@ -60,10 +66,30 @@ export interface SceneUpdate {
   decor?: string[];
 }
 
+/** A friend's room being visited from a room code. */
+export interface VisitState {
+  /** The room the code is for, and the room it's shown in (your bedroom if you don't have it). */
+  room: string; shownIn: string;
+  /** Your room before the visit (where "Go home" goes). */
+  from: string;
+  items: DecorItem[]; missing: DecorItem[];
+  /** Items left out because they didn't fit in the room it's shown in. */
+  skipped: number;
+}
+
 /** Room decorating UI state (what the Decorate tab shows). */
 export interface DecorUi { editing: boolean; placing: string | null; selected: string | null; message: string }
 
-export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean }
+const PHOTO_FOV = 34;
+interface PhotoState {
+  orbit: Orbit; pos: THREE.Vector3; aim: THREE.Vector3; roll: number;
+  frozen: boolean;
+  snap: Pick<AvatarPose, "bones" | "head" | "spine" | "lean" | "breath" | "bounce" | "gaze"> | null;
+  pose: string | null; lastPose: string | null; poseW: number;
+  face: Emotion | null;
+}
+
+export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean; partner?: string | null }
 
 export class Stage {
   readonly director = new AnimationDirector();
@@ -138,6 +164,17 @@ export class Stage {
   readonly transparent: boolean;
   /** The 3D canvas (the clip recorder captures it). */
   get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
+
+  /** Duo mode: the second companion beside her (null = solo). Max two on stage, for frame time. */
+  private partner: { avatar: AvatarRig; director: AnimationDirector; mover: THREE.Group; x: number; z: number;
+                     yaw: number; walkPhase: number; url: string } | null = null;
+  private partnerToken = 0;
+  partnerMouthSource: (dt: number) => MouthShape = () => CLOSED;
+  /** Who is talking right now (the other one looks at them). */
+  talker: "lead" | "partner" | null = null;
+  private gaze = { lead: 0, partner: 0 };
+  private partnerFocus = new THREE.Vector3();
+  private baseFaceDistance = 1.4;
 
   /** The mouth shape of the last frame drawn, and when (the desk overlay mirror reads it). */
   lastMouth: MouthShape = CLOSED;
@@ -252,6 +289,8 @@ export class Stage {
 
   /** Shift the picture sideways (fraction of the width, + = right), e.g. to keep her visible beside a game panel. */
   private viewShift = 0;
+  /** Vertical shift (fraction of the height, + = down): photo mode centres her above its panel. */
+  private viewShiftY = 0;
   setViewShift(fraction: number) {
     this.viewShift = fraction;
     this.resize();
@@ -259,7 +298,7 @@ export class Stage {
 
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
-    if (this.viewShift) this.camera.setViewOffset(w, h, -this.viewShift * w, 0, w, h);
+    if (this.viewShift || this.viewShiftY) this.camera.setViewOffset(w, h, -this.viewShift * w, -this.viewShiftY * h, w, h);
     else this.camera.clearViewOffset();
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(this.pixelRatio);
@@ -272,7 +311,7 @@ export class Stage {
 
   private frameCamera() {
     // VRMs are real-scale (smaller head than the stylised placeholder): sit closer.
-    this.webcam.faceDistance = this.avatar.kind === "vrm" ? 1.4 : 1.75;
+    this.webcam.faceDistance = this.baseFaceDistance = this.avatar.kind === "vrm" ? 1.4 : 1.75;
     this.mover.updateMatrixWorld(true);
     this.avatar.focusPoint(this.focus);
     this.webcam.update(0, this.focus, this.feet.set(this.walker.state.x, 0, this.walker.state.z));
@@ -439,7 +478,7 @@ export class Stage {
   /** Saved layouts arrived from the backend: show this room's. */
   setDecorLayouts(rooms: Record<string, DecorItem[]>) {
     this.decorLayouts = rooms ?? {};
-    if (this.editing) return;
+    if (this.editing || this.visit) return;
     this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
     this.refreshSeats();
     if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
@@ -465,9 +504,64 @@ export class Stage {
 
   get decorating() { return this.editing; }
 
+  // ---- visiting a friend's room (room codes, idea 6) ------------------------------------
+
+  /** The room code being visited (null = your own room). Nothing is saved while visiting. */
+  visit: VisitState | null = null;
+  onVisit: (v: VisitState | null) => void = () => {};
+
+  /** Show a friend's layout in a copy of their room. Their items you don't have show as
+   *  "get this look" boxes. If you don't have the room itself, the layout goes in your
+   *  bedroom and anything that doesn't fit there is left out. */
+  async visitRoom(room: string, items: DecorItem[], missing: DecorItem[]): Promise<VisitState> {
+    this.stopDecorating(false);
+    const from = this.visit?.from ?? this.roomName;
+    await this.setRoom(room, false);
+    const same = this.roomName === room;
+    let shown = items, skipped = 0;
+    if (same) this.decor.setItems(items, missing);
+    else {
+      this.decor.setItems([], []);
+      shown = [];
+      for (const it of items) {
+        if (this.decor.check(it.kind, it.x, it.z, it.rot, floorOf(this.roomName), this.segments()).ok) shown.push(this.decor.add(it.kind, it.x, it.z, it.rot));
+        else skipped++;
+      }
+    }
+    this.refreshSeats();
+    if (this.pet) this.pet.placeIn(floorOf(this.roomName), this.solidRects());
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
+    this.visit = { room, shownIn: this.roomName, from, items: shown, missing: same ? missing : [], skipped };
+    this.setShot("room");
+    this.onVisit(this.visit);
+    return this.visit;
+  }
+
+  /** Go home: your own room and layout come back. */
+  async endVisit() {
+    if (!this.visit) return;
+    const from = this.visit.from;
+    await this.setRoom(from, false);
+    this.setShot("face");
+  }
+
+  /** Keep the visited layout as yours (for the room it's shown in). Placeholders aren't copied. */
+  keepVisit(): number {
+    if (!this.visit) return 0;
+    const room = this.visit.shownIn;
+    this.decorLayouts[room] = this.decor.items.map((i) => ({ ...i }));
+    this.onDecorSave(room, this.decorLayouts[room]);
+    const n = this.decorLayouts[room].length;
+    this.decor.setItems(this.decorLayouts[room]);
+    this.visit = null;
+    this.onVisit(null);
+    try { localStorage.setItem(ROOM_KEY, room); } catch { /* private mode */ }
+    return n;
+  }
+
   /** Edit mode: wide room shot, click the floor to place or move things. */
   startDecorating() {
-    if (this.editing) return;
+    if (this.editing || this.visit) return;
     this.editing = true;
     this.editBefore = this.decor.items.map((i) => i.id);
     this.editPos.copy(this.camera.position);
@@ -685,6 +779,83 @@ export class Stage {
     this.frameCamera();
   }
 
+  // ---- duo mode: a second companion beside her ----------------------------------
+
+  get hasPartner() { return this.partner !== null; }
+
+  /** Put a second companion in the room ("procedural" = the built-in placeholder), or null to remove them. */
+  async setPartner(url: string | null): Promise<void> {
+    const token = ++this.partnerToken;
+    if (url && this.partner?.url === url) return;
+    let next: AvatarRig | null = null;
+    if (url === "procedural") next = new ProceduralAvatar();
+    else if (url) next = await loadVrm(url);
+    if (token !== this.partnerToken) { next?.dispose(); return; }   // changed again while loading
+    this.removePartner();
+    if (!next) { this.frameCamera(); return; }
+    const mover = new THREE.Group();
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5),
+      new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.6, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.012;
+    blob.renderOrder = 2;
+    mover.add(blob, next.root);
+    const spot = partnerSpot({ x: this.walker.state.x, z: this.walker.state.z }, floorOf(this.roomName).bounds, this.solidRects());
+    mover.position.set(spot.x, 0, spot.z);
+    this.scene.add(mover);
+    const hi = this.quality === "high";
+    next.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = hi; });
+    this.partner = { avatar: next, director: new AnimationDirector(), mover, x: spot.x, z: spot.z, yaw: spot.yaw, walkPhase: 0, url: url ?? "" };
+    this.stats.partner = next.kind;
+    this.frameCamera();
+  }
+
+  private removePartner() {
+    if (!this.partner) return;
+    this.scene.remove(this.partner.mover);
+    this.partner.avatar.dispose();
+    disposeTree(this.partner.mover);
+    this.partner = null;
+    this.stats.partner = null;
+    this.talker = null;
+  }
+
+  /** The partner's face and gesture (validated ExpressionEvent, same as hers). */
+  partnerExpress(e: ExpressionEvent) {
+    const d = this.partner?.director;
+    if (!d) return;
+    d.express(e);
+    if (e.gesture && e.gesture !== "none") d.playGesture(e.gesture as Gesture);
+  }
+
+  setPartnerPhase(phase: CallPhase) { this.partner?.director.setPhase(phase); }
+
+  /** One frame for the partner: follow her to the spot beside her, animate, talk. */
+  private updatePartner(dt: number, her: { x: number; z: number }) {
+    const p = this.partner;
+    if (!p) return;
+    const spot = partnerSpot(her, floorOf(this.roomName).bounds, this.solidRects());
+    const step = stepToward(p, spot, dt);
+    p.x = step.x; p.z = step.z;
+    const walking = step.speed > 0.05;
+    const targetYaw = walking ? step.heading : spot.yaw;
+    p.yaw += Math.atan2(Math.sin(targetYaw - p.yaw), Math.cos(targetYaw - p.yaw)) * Math.min(1, dt * 6);
+    p.walkPhase = (p.walkPhase + dt * step.speed * 2.4) % 1;
+    const pose = p.director.update(dt, this.partnerMouthSource(dt));
+    if (walking) {
+      const walk = walkPose(p.walkPhase, Math.min(step.speed / 0.5, 1));
+      pose.bones = mergeWalk(pose.bones, walk.bones);
+      pose.bounce += walk.bob;
+    }
+    this.gaze.partner += (gazeYaw("partner", this.talker, p.x, her.x) - this.gaze.partner) * Math.min(1, dt * 5);
+    const shown = { ...pose, head: { ...pose.head, yaw: pose.head.yaw + this.gaze.partner } };
+    p.mover.position.set(p.x, 0, p.z);
+    p.mover.rotation.y = p.yaw;
+    p.avatar.apply(shown, this.camera);
+    p.avatar.update(dt);
+    p.mover.updateMatrixWorld();
+  }
+
   /** Debug/test hooks (window.namiStage in dev and the debug panel). */
   get debug() {
     const a = this.avatar as Partial<VrmAvatar>;
@@ -740,15 +911,17 @@ export class Stage {
       this.sinceFrame = 0;
     }
     const t = this.clock.elapsedTime;
-    const mouth = this.mouthOverride ?? this.mouthSource(dt);
+    const ph = this.photo;
+    const adt = ph?.frozen ? 0 : dt;   // photo mode pause: her body, steps and hair hold still
+    const mouth = this.mouthOverride ?? (ph ? CLOSED : this.mouthSource(dt));
     this.lastMouth = mouth;
     this.lastMouthAt = performance.now();
     const pose = this.director.update(dt, mouth);
-    const w = this.walker.update(dt);
+    const w = this.walker.update(adt);
     const walk = walkPose(w.phase, Math.min(w.speed / 0.5, 1));
     pose.bones = mergeWalk(pose.bones, walk.bones);
     pose.bounce += walk.bob;
-    const sit = this.sitter.update(dt);
+    const sit = this.sitter.update(adt);
     if (sit) { w.x = sit.x; w.z = sit.z; }
     // seated facing away from the webcam side (e.g. the Lonely Starlight couch): shots come round to her front
     const sy = this.sitter.seat?.yaw ?? 0;
@@ -792,13 +965,33 @@ export class Stage {
     if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
+    if (ph) this.photoPose(ph, pose, dt);
+    // duo: she looks over at the partner while they talk (a copy: the director keeps its own pose)
+    let shown = pose;
+    if (this.partner) {
+      this.gaze.lead += (gazeYaw("lead", this.talker, w.x, this.partner.x) - this.gaze.lead) * Math.min(1, dt * 5);
+      shown = { ...pose, head: { ...pose.head, yaw: pose.head.yaw + this.gaze.lead } };
+    }
     this.mover.position.set(w.x, 0, w.z);
     this.mover.rotation.y = w.yaw;
-    this.avatar.apply(pose, this.camera);
-    this.avatar.update(dt);
+    this.updatePartner(adt, w);   // photo pause freezes the duo partner too
+    this.avatar.apply(shown, this.camera);
+    this.avatar.update(adt);
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
-    if (!this.editing) this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
+    if (ph) this.photoCamera(ph, dt, w.x, w.z, w.yaw);
+    else if (!this.editing) {
+      this.feet.set(w.x, 0, w.z);
+      if (this.partner && (this.webcam.shot === "face" || this.webcam.shot === "full_body")) {
+        // two people in the shot: aim between them and step back to fit both
+        this.partner.avatar.focusPoint(this.partnerFocus);
+        const f = duoFraming(this.focus, this.partnerFocus, this.baseFaceDistance);
+        this.webcam.faceDistance = f.distance;
+        this.focus.set(f.focus.x, f.focus.y, f.focus.z);
+        this.feet.set((w.x + this.partner.x) / 2, 0, (w.z + this.partner.z) / 2);
+      } else this.webcam.faceDistance = this.baseFaceDistance;
+      this.webcam.update(dt, this.focus, this.feet);
+    }
     this.room.near?.(w.x, w.z);
     if (this.editing) {
       // decorating: a high three-quarter view over the whole floor
@@ -825,6 +1018,138 @@ export class Stage {
     if (!this.frameCap) this.adapt(dt, t);
     else this.stats.fps = Math.round(1 / Math.max(dt, 0.001));
   };
+
+  // ---- photo mode (src/photo): pause her, pose, face, orbit camera, high-res capture ----
+
+  private photo: PhotoState | null = null;
+  get photoActive() { return !!this.photo; }
+
+  /** Start photo mode: the camera leaves the webcam and orbits her. Returns the starting orbit. */
+  enterPhoto(): Orbit {
+    if (this.editing) this.stopDecorating();
+    const start = { ...(this.webcam.shot === "face" ? SHOT_PRESETS.face : this.webcam.shot === "full_body" || this.webcam.shot === "room" ? SHOT_PRESETS.full : SHOT_PRESETS.half) };
+    this.photoPrevShift = this.viewShift;
+    this.viewShift = 0;
+    this.resize();
+    this.photo = { orbit: start, pos: this.camera.position.clone(), aim: this.focus.clone(), roll: 0, frozen: false, snap: null,
+                   pose: null, lastPose: null, poseW: 0, face: null };
+    return start;
+  }
+
+  exitPhoto() {
+    if (!this.photo) return;
+    this.photo = null;
+    this.viewShift = this.photoPrevShift;
+    this.viewShiftY = 0;
+    this.resize();
+    this.director.express({ emotion: "neutral", intensity: 0, gesture: "none", source: "photo" });
+    this.camera.up.set(0, 1, 0);
+    this.webcam.snap();
+  }
+
+  private photoPrevShift = 0;
+  /** Centre the picture on a part of the window (CSS px): photo mode keeps her above its panel. */
+  setPhotoArea(centerY: number) {
+    const h = this.host.clientHeight || 1;
+    this.viewShiftY = this.photo ? (centerY - h / 2) / h : 0;
+    this.resize();
+  }
+  setPhotoOrbit(o: Orbit) { if (this.photo) this.photo.orbit = clampOrbit(o); }
+  setPhotoFrozen(on: boolean) { if (this.photo) { this.photo.frozen = on; if (!on) this.photo.snap = null; } }
+  /** A held pose from PHOTO_POSES (null = whatever she's doing). */
+  setPhotoPose(name: string | null) {
+    if (!this.photo) return;
+    this.photo.pose = name && PHOTO_POSES[name] ? name : null;
+    if (this.photo.pose) this.photo.lastPose = this.photo.pose;
+  }
+  setPhotoFace(e: Emotion | null) {
+    if (!this.photo) return;
+    this.photo.face = e;
+    this.director.express({ emotion: e ?? "neutral", intensity: e ? 1 : 0, gesture: "none", source: "photo" });
+  }
+
+  private photoPose(ph: PhotoState, pose: AvatarPose, dt: number) {
+    if (ph.face) this.director.express({ emotion: ph.face, intensity: 1, gesture: "none", source: "photo" });
+    if (ph.frozen) {
+      if (!ph.snap) ph.snap = { bones: { ...pose.bones }, head: { ...pose.head }, spine: { ...pose.spine }, lean: pose.lean, breath: pose.breath, bounce: pose.bounce, gaze: { ...pose.gaze } };
+      const sn = ph.snap;
+      pose.bones = { ...sn.bones };
+      Object.assign(pose.head, sn.head);
+      Object.assign(pose.spine, sn.spine);
+      pose.lean = sn.lean; pose.breath = sn.breath; pose.bounce = sn.bounce;
+      Object.assign(pose.gaze, sn.gaze);
+    }
+    ph.poseW += ((ph.pose ? 1 : 0) - ph.poseW) * (1 - Math.exp(-dt * 7));
+    const held = ph.lastPose ? PHOTO_POSES[ph.lastPose] : null;
+    if (held && ph.poseW > 0.001) {
+      const k = ph.poseW;
+      const bones: BonePose = { ...pose.bones };
+      for (const [name, v] of Object.entries(held.bones) as [keyof BonePose, Vec3][]) {
+        const a = bones[name] ?? [0, 0, 0];
+        bones[name] = [a[0] + (v[0] - a[0]) * k, a[1] + (v[1] - a[1]) * k, a[2] + (v[2] - a[2]) * k];
+      }
+      pose.bones = bones;
+      pose.head.pitch += (held.head?.pitch ?? 0) * k;
+      pose.head.yaw += (held.head?.yaw ?? 0) * k;
+      pose.head.roll += (held.head?.roll ?? 0) * k;
+    }
+    // eyes open and on the camera (sleepy keeps them heavy)
+    pose.blink = ph.face === "sleepy" ? 0.55 : 0;
+    if (ph.face || ph.pose) { pose.gaze.x = 0; pose.gaze.y = 0; }
+  }
+
+  private photoCamera(ph: PhotoState, dt: number, x: number, z: number, facing: number) {
+    const { pos, aim } = orbitCamera(ph.orbit, { x, z }, this.focus.y, facing);
+    const k = 1 - Math.exp(-dt * 10);
+    ph.pos.lerp(this.tmpV.set(pos.x, pos.y, pos.z), k);
+    ph.aim.lerp(this.tmpV.set(aim.x, aim.y, aim.z), k);
+    ph.roll += (ph.orbit.roll - ph.roll) * k;
+    this.camera.position.copy(ph.pos);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(ph.aim);
+    if (ph.roll) this.camera.rotateZ(ph.roll);
+    if (this.camera.fov !== PHOTO_FOV) { this.camera.fov = PHOTO_FOV; this.camera.updateProjectionMatrix(); }
+  }
+  private tmpV = new THREE.Vector3();
+
+  /**
+   * Render one picture at outW x outH showing `crop` (CSS pixels of the visible view), whatever
+   * the window size: the renderer is resized just for this frame and put back before the
+   * browser paints. Returns a 2D canvas copy (the WebGL buffer is cleared after the frame).
+   */
+  capturePhoto(outW: number, outH: number, crop: Rect): HTMLCanvasElement {
+    const vw = this.host.clientWidth || 1, vh = this.host.clientHeight || 1;
+    if (this.photo) {   // snap the camera to where it's heading so the shot matches the preview
+      const ph = this.photo;
+      const w = this.walker.state;
+      const { pos, aim } = orbitCamera(ph.orbit, { x: w.x, z: w.z }, this.focus.y, w.yaw);
+      ph.pos.set(pos.x, pos.y, pos.z); ph.aim.set(aim.x, aim.y, aim.z); ph.roll = ph.orbit.roll;
+      this.camera.position.copy(ph.pos); this.camera.up.set(0, 1, 0); this.camera.lookAt(ph.aim);
+      if (ph.roll) this.camera.rotateZ(ph.roll);
+    }
+    const out = document.createElement("canvas");
+    out.width = outW;
+    out.height = outH;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(outW, outH, false);
+      this.camera.aspect = vw / vh;
+      this.camera.setViewOffset(vw, vh, crop.x - this.viewShift * vw, crop.y - this.viewShiftY * vh, crop.w, crop.h);
+      this.camera.updateProjectionMatrix();
+      if (this.composer) {
+        this.composer.setPixelRatio(1);
+        this.composer.setSize(outW, outH);
+        this.composer.render(0);
+      } else this.renderer.render(this.scene, this.camera);
+      const g = out.getContext("2d");
+      if (!g) throw new Error("2D canvas unavailable");
+      g.drawImage(this.renderer.domElement, 0, 0, outW, outH);
+    } finally {
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.resize();
+    }
+    return out;
+  }
 
   /** Drop resolution if the GPU can't keep up (integrated graphics). */
   private adapt(dt: number, t: number) {
@@ -889,6 +1214,7 @@ export class Stage {
   /** Show the built-in neon bedroom or an extra room from assets/rooms. */
   async setRoom(name: string, remember = true): Promise<boolean> {
     const token = ++this.roomToken;
+    if (this.visit) { this.visit = null; this.onVisit(null); }
     let next: Room;
     try {
       next = name === BUILTIN_ROOM ? buildRoom(this.quality)
@@ -981,6 +1307,7 @@ export class Stage {
     disposeTree(this.room.group);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.ro.disconnect();
+    this.removePartner();
     this.avatar.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

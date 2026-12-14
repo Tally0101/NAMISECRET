@@ -27,11 +27,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..intelligence.providers import ChatMessage, ProviderError
+from .challenges import BLUEPRINTS, Challenges, Step
 
-SHAPES = ("pillar", "wall", "tower", "hut", "heart", "bridge")
+SHAPES = ("pillar", "wall", "tower", "hut", "heart", "bridge", *[b for b in BLUEPRINTS if b not in ("hut", "tower", "heart")])
 EMOTES = ("jump", "spin", "crouch", "dance")
 ACTIONS = ("follow", "guard", "come", "stop", "goto", "collect", "attack", "build", "look",
-           "emote", "eat", "give", "sleep", "explore", "craft")
+           "emote", "eat", "give", "sleep", "explore", "craft", "hide", "seek", "stay")
 NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 WORD = re.compile(r"^[a-z0-9_]{1,32}$")
 TAG = re.compile(r"\[\[\s*do\s*:\s*([^\]\n]{1,80})\]\]", re.I)
@@ -59,9 +60,9 @@ def parse_do(text: str) -> dict | None:
         raw = text.strip().split()[i + 1]          # keep the player's capitals
         return raw if NAME.match(raw) else None
 
-    if t in ("follow", "guard", "come", "look"):
+    if t in ("follow", "guard", "come", "look", "hide", "seek"):
         return {"type": t, "player": player(0)}
-    if t in ("stop", "eat", "sleep", "explore"):
+    if t in ("stop", "eat", "sleep", "explore", "stay"):
         return {"type": t}
     if t == "goto":
         try:
@@ -181,12 +182,15 @@ Commands (nothing else exists):
 - attack MOB (or "attack nearest") | eat | sleep (needs a bed nearby) | explore
 - craft ITEM [COUNT] (e.g. wooden_pickaxe, stone_pickaxe, crafting_table, stick, oak_planks, torch;
   pickaxes: you gather the wood/stone yourself. Mining stone/ores makes the pickaxe you need on its own)
-- build SHAPE [BLOCK] (SHAPE: pillar, wall, tower, hut, heart, bridge; uses blocks in your inventory)
+- build SHAPE [BLOCK] (SHAPE: pillar, wall, tower, hut, heart, bridge, arch, pyramid, well, lighthouse;
+  uses blocks in your inventory)
 - emote jump|spin|crouch|dance | give ITEM [COUNT] [NAME] | goto X Y Z
 If Tally asks for something you can't do, say so playfully instead of pretending. Only say you
 did something once a result below says it worked; if it failed, own it with humor.
 No tag when you're just chatting.
 
+Challenge games (hide, seek, stay) are started by Tally from the NAMI panel; don't start them yourself.
+{challenge}
 Live game status:
 {status}
 What happened recently (oldest first):
@@ -241,7 +245,8 @@ class MinecraftAgent:
                  on_playing: Callable[[str], None] = lambda _t: None,
                  remember: Callable[[str], None] | None = None,
                  spawn: Callable[..., Awaitable[object]] | None = None,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic,
+                 records_path: Path | None = None):
         self.dir = bot_dir(repo_root)
         self.get_provider = get_provider
         self.instructions = instructions      # (query) -> system prompt with personality + memories
@@ -272,6 +277,7 @@ class MinecraftAgent:
         self._failed: dict[str, float] = {}  # action -> when it last failed
         self.counters = Counters()
         self.spent = 0.0
+        self.challenges = Challenges(lambda: self.settings.owner, records_path, clock=clock)
 
     # -- small helpers ---------------------------------------------------------------
     def _emit(self, kind: str, text: str, expression: dict | None = None) -> None:
@@ -284,7 +290,7 @@ class MinecraftAgent:
     def snapshot(self, since: int = 0) -> dict:
         return {"phase": self.phase, "reason": self.reason, "settings": self.settings.public(),
                 "status": self.status, "installed": self.installed(), "node": find_node() is not None,
-                "spent_usd": round(self.spent, 4),
+                "spent_usd": round(self.spent, 4), "challenge": self.challenges.public(),
                 "events": [e.public() for e in self.events if e.id > since]}
 
     def playing_label(self) -> str:
@@ -375,6 +381,8 @@ class MinecraftAgent:
             if not f.done():
                 f.set_result({"ok": False, "detail": "left the game"})
         self._pending.clear()
+        if self.challenges.active():
+            self.challenges._finish("ended", "she left the game")
         if was_playing:
             self._remember_session()
         if not quiet:
@@ -415,6 +423,7 @@ class MinecraftAgent:
         if ev == "status":
             m.pop("ev", None)
             self.status = m
+            self._challenge_step(self.challenges.on_status(m))
         elif ev == "spawn":
             if m.get("first"):
                 self.phase = "playing"
@@ -442,7 +451,11 @@ class MinecraftAgent:
             self._emit("info", f"{kind}: {detail}")
             if kind == "death":
                 self.counters.deaths += 1
-            if kind in ("joined", "left", "morning"):
+            step = self.challenges.on_event(kind, detail)
+            if step.prompt:                 # the challenge has something to say about it: that's her reaction
+                self._challenge_step(step)
+                return
+            if kind in ("joined", "left", "morning", "found", "spotted", "dimension"):
                 return
             self._spawn_brain("event", f"[game event, react] {kind}: {detail}", important=bool(m.get("important")))
         elif ev == "done":
@@ -456,6 +469,10 @@ class MinecraftAgent:
             fut = self._pending.pop(m.get("id"), None) if isinstance(m.get("id"), int) else None
             if fut and not fut.done():
                 fut.set_result({"ok": ok, "detail": detail})
+            step = self.challenges.on_done(a, ok, detail) if a.get("type") else Step()
+            if step.prompt:
+                self._challenge_step(step)
+                return
             # her own jobs: react when they finish (a fail she should own, or a win worth a cheer)
             if not ok and a.get("type"):
                 self._failed[describe_action(a)] = self.clock()
@@ -474,7 +491,8 @@ class MinecraftAgent:
 
     async def _idle_loop(self) -> None:
         while self.phase == "playing":
-            await asyncio.sleep(10)
+            await asyncio.sleep(5)
+            self._challenge_step(self.challenges.tick())
             if self.clock() - self._last_activity > IDLE_S and self.clock() - self._last_brain > IDLE_S:
                 self._last_activity = self.clock()
                 self._spawn_brain("idle", "[game] it's been quiet for a bit. Say something fun about what's "
@@ -526,12 +544,15 @@ class MinecraftAgent:
                 try:
                     self.budget_check()
                     task = MC_TASK.format(bot=self.settings.username, owner=self.settings.owner or "Tally",
+                                          challenge=self.challenges.prompt_text(),
                                           status=self.status_text(), log="\n".join(self._log) or "(nothing yet)")
                     result = await p.respond(self.instructions(prompt) + "\n" + task,
                                              [*self._history, ChatMessage("user", prompt)])
                     cost = self.record_cost(result)
                     self.spent += cost or 0.0
                     line, action = split_reply(result.text)
+                    if kind in ("challenge", "stream"):
+                        action = None      # the challenge already drives her body at these moments
                     expression = result.expression.model_dump()
                 except ProviderError as e:
                     self._emit("error", f"brain: {e}"[:200])
@@ -559,6 +580,48 @@ class MinecraftAgent:
             if action is not None and self.phase == "playing":
                 await self.act(action)
             return {"line": line, "action": action, "expression": expression}
+
+    # -- challenges -----------------------------------------------------------------
+    def _challenge_step(self, step: Step) -> None:
+        """Run a challenge step: her body's commands now, then her brain reacts (if there's a moment)."""
+        if self.phase != "playing":
+            return
+        for a in step.actions:
+            task = asyncio.create_task(self.act(a))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        if step.prompt:
+            self._log.append(step.prompt[:200])
+            self._emit("info", step.prompt.split("] ", 1)[-1][:160])
+            self._spawn_brain("challenge", step.prompt + " (no command tag needed)", important=step.important)
+
+    def stream_pick(self, label: str, who: str, via: str) -> None:
+        """Stream chat (a vote or channel points) picked what she's doing: she reacts, the body already moves."""
+        how = ("Chat voted for you" if via == "vote" else f"{who} spent channel points to get you"
+               if via == "points" else f"{who} in chat asked you")
+        self._log.append(f"[stream chat] {how} to {label}")
+        self._spawn_brain("stream", f"[stream chat] {how} to {label}. You're doing it now; react in one "
+                          "short fun line to the viewers.", important=False)
+
+    def challenge_start(self, kind: str, opts: dict | None = None) -> dict:
+        if self.phase != "playing":
+            raise MinecraftError("Nami isn't in a Minecraft world right now")
+        if self.challenges.active():
+            self._challenge_step(self.challenges.end())
+        try:
+            step = self.challenges.start(kind, opts, self.status)
+        except ValueError as e:
+            raise MinecraftError(str(e)) from e
+        self._challenge_step(step)
+        return self.snapshot()
+
+    def challenge_mark(self, what: str) -> dict:
+        self._challenge_step(self.challenges.mark(what))
+        return self.snapshot()
+
+    def challenge_end(self) -> dict:
+        self._challenge_step(self.challenges.end())
+        return self.snapshot()
 
     async def talk(self, text: str) -> dict:
         """Tally talks to her from NAMI (typed or voice) while she's in the game."""

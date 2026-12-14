@@ -8,6 +8,7 @@ import type { Stage, StageStats } from "../avatar/stage";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
 import { PlanSection } from "./PlanSection";
+import { OfflinePanel } from "./OfflinePanel";
 import { ago, categoryLabel, KIND_LABEL, MEMORY_CATEGORIES, ORIGIN_LABEL, viewMemories } from "./memoryView";
 
 export function Drawer(props: { title: string; onClose: () => void; children: React.ReactNode; side?: "left" | "right" }) {
@@ -32,7 +33,7 @@ export function ChatPanel(props: { lines: ChatLine[]; onSend: (t: string) => voi
         {props.lines.length === 0 && <p className="hint">Say hi! {props.live ? "Type here or just talk." : "Type a message, or start a call to talk."}</p>}
         {props.lines.map((l) => (
           <div key={l.id} className={`bubble ${l.role}`}>
-            {l.text}
+            {l.who && <b className="who">{l.who}: </b>}{l.text}
             {l.channel === "voice" && l.role !== "system" && <span className="tag">🎙</span>}
           </div>
         ))}
@@ -91,11 +92,17 @@ export function ReplyVoicePicker(props: { voice: string; onVoice: (id: string) =
   );
 }
 
+const PROVIDER_LABEL: Record<string, string> = {
+  mock: "placeholder (no AI)", local: "offline: on this PC (Ollama)", nvidia: "nvidia (free key)",
+};
+
 export function SettingsPanel(props: {
   config: BackendConfig | null;
   devices: { input?: string; output?: string };
   setDevices: (d: { input?: string; output?: string }) => void;
   onProvider: (p: string) => void;
+  /** Offline mode changed the brain: reload the config. */
+  onRefresh: () => void;
   onVrmFile: (f: File) => void;
   onVrmName: (name: string) => void;
   onProcedural: () => void;
@@ -128,9 +135,11 @@ export function SettingsPanel(props: {
       <section>
         <h3>Text chat brain</h3>
         <select value={c?.chat_provider ?? ""} onChange={(e) => props.onProvider(e.target.value)}>
-          {(c?.available_providers ?? []).map((p) => <option key={p} value={p}>{p === "mock" ? "offline (no key)" : p}</option>)}
+          {(c?.available_providers ?? []).map((p) => <option key={p} value={p}>{PROVIDER_LABEL[p] ?? p}</option>)}
         </select>
         <p className="hint">Model: {c?.chat_model}. Add keys in <code>.env</code> and restart the backend to unlock providers.</p>
+        <h3>Offline mode</h3>
+        <OfflinePanel onChanged={props.onRefresh} />
         <ReplyVoicePicker voice={props.voice} onVoice={props.onVoice} onPreview={props.onPreviewVoice} />
         <h3>Voice call</h3>
         <p className="hint">
