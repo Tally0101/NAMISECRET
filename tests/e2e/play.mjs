@@ -15,6 +15,9 @@ await page.addInitScript(() => {
   // on the CPU (SwiftShader); on "high" it starves the page and clicks time out waiting for frames.
   localStorage.setItem("nami.graphics", "low");
 });
+// GPU-less CI runners draw the page on the CPU and every step there is several times slower
+// than on a PC, so allow 2 min per step instead of Playwright's 30 s.
+page.setDefaultTimeout(120_000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
