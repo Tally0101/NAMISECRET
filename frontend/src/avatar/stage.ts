@@ -974,7 +974,7 @@ export class Stage {
     }
     this.mover.position.set(w.x, 0, w.z);
     this.mover.rotation.y = w.yaw;
-    this.updatePartner(dt, w);
+    this.updatePartner(adt, w);   // photo pause freezes the duo partner too
     this.avatar.apply(shown, this.camera);
     this.avatar.update(adt);
     this.mover.updateMatrixWorld();
