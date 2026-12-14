@@ -9,7 +9,12 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
-await page.addInitScript(() => localStorage.setItem("nami.onboarded", "99"));   // skip the first-launch welcome
+await page.addInitScript(() => {
+  localStorage.setItem("nami.onboarded", "99");   // skip the first-launch welcome
+  // This script checks the ✨ panel, not the 3D room. CI runners have no GPU, so the room renders
+  // on the CPU (SwiftShader); on "high" it starves the page and clicks time out waiting for frames.
+  localStorage.setItem("nami.graphics", "low");
+});
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
