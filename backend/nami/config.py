@@ -81,6 +81,9 @@ class Settings(BaseModel):
     # None = next to data_dir (the repo root in a checkout).
     env_path: Path | None = None
 
+    # NAMI website (room short codes, friend invites; docs/ROOMS.md). None = not live yet.
+    cloud_url: str | None = None
+
     host: str = "127.0.0.1"
     port: int = 8765
     # Phone companion server (off until switched on in the app; home network only)
@@ -180,6 +183,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "host": _env("NAMI_HOST"),
         "port": _env("NAMI_PORT"),
         "phone_port": _env("NAMI_PHONE_PORT"),
+        "cloud_url": _env("NAMI_CLOUD_URL"),
     }
     # Model choices come from config/router.json unless .env overrides them.
     from .intelligence.router import (

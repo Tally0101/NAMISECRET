@@ -10,9 +10,9 @@ import json
 import logging
 import re
 import time
-from typing import Literal
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -25,12 +25,14 @@ from .companions import CompanionStore, personality_for, register_companions
 from .config import REPO_ROOT, BadKeyError, Settings, load_settings, save_api_key
 from .decor import ROOM_PATTERN as DECOR_ROOM_PATTERN
 from .decor import DecorLayout, DecorStore
+from .desk import register_desk
 from .everyday import Everyday
 from .everyday import make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
 from .gaming.minecraft import McSettings, MinecraftAgent, MinecraftError
+from .gaming.reactions import load_profiles as load_reaction_profiles
 from .gaming.talk import GameTalk
 from .gaming.winapi import desktop as windows_desktop
 from .intelligence.providers import (
@@ -54,10 +56,10 @@ from .phone import (
     continuity_note,
     register_phone,
 )
+from .play.recap import RecapStore, Renderer, register_recap
 from .play.routes import PlayDeps, register_play
-from .desk import register_desk
+from .rooms import CloudClient, register_rooms
 from .scene import SceneReport, SceneStatus, validate_action
-from .gaming.reactions import load_profiles as load_reaction_profiles
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
 from .telemetry.costs import CostBook, UsageReport, realtime_usage_from_response_done
@@ -1202,6 +1204,15 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         settings=settings, provider=lambda: holder["provider"], personality=persona,
         mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
         ledger=ledger, costs=costs, watch=watch))
+    # -- weekly "Our week" recap video (nami/play/recap.py) --------------------
+    _play = app.state.play
+    _recap_voice = settings.tts_voice if settings.tts_voice.startswith("piper:") else "piper:en_US-hfc_female-medium"
+    register_recap(app, RecapStore(
+        settings.data_dir / "nami.sqlite3", stats_values=_play["stats"].values, unlocked=_play["stats"].unlocked,
+        achievements=lambda: {a.id: a.title for a in _play["stats"].achievements},
+        clips=lambda: _play["clips"].list(limit=200),
+        diary=lambda: [e.to_dict() for e in life.journal.list(limit=21)]),
+        Renderer(_play["clips"].ffmpeg, _play["clips"].out_dir, lambda text: tts.synthesize(_recap_voice, text)))
     # -- Nami on the game: see-through overlay window mirrors the app (nami/desk.py) --
     register_desk(app, Path(settings.frontend_dist), REPO_ROOT / "desk-overlay")
     # -- everyday helper: reminders and alarms, study buddy, music -------------
@@ -1233,6 +1244,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if not re.match(DECOR_ROOM_PATTERN, room):
             raise HTTPException(400, "bad room name")
         return {"room": room, "items": decor_store.put(room, body)}
+
+    # -- room codes + friend invites (nami/rooms.py, docs/ROOMS.md) -------------
+    register_rooms(app, decor_store, settings.data_dir, CloudClient(settings.cloud_url))
 
     # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
     anims_dir = settings.animations_dir

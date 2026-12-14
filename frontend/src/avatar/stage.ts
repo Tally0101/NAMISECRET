@@ -60,6 +60,17 @@ export interface SceneUpdate {
   decor?: string[];
 }
 
+/** A friend's room being visited from a room code. */
+export interface VisitState {
+  /** The room the code is for, and the room it's shown in (your bedroom if you don't have it). */
+  room: string; shownIn: string;
+  /** Your room before the visit (where "Go home" goes). */
+  from: string;
+  items: DecorItem[]; missing: DecorItem[];
+  /** Items left out because they didn't fit in the room it's shown in. */
+  skipped: number;
+}
+
 /** Room decorating UI state (what the Decorate tab shows). */
 export interface DecorUi { editing: boolean; placing: string | null; selected: string | null; message: string }
 
@@ -439,7 +450,7 @@ export class Stage {
   /** Saved layouts arrived from the backend: show this room's. */
   setDecorLayouts(rooms: Record<string, DecorItem[]>) {
     this.decorLayouts = rooms ?? {};
-    if (this.editing) return;
+    if (this.editing || this.visit) return;
     this.decor.setItems(this.decorLayouts[this.roomName] ?? []);
     this.refreshSeats();
     if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
@@ -465,9 +476,64 @@ export class Stage {
 
   get decorating() { return this.editing; }
 
+  // ---- visiting a friend's room (room codes, idea 6) ------------------------------------
+
+  /** The room code being visited (null = your own room). Nothing is saved while visiting. */
+  visit: VisitState | null = null;
+  onVisit: (v: VisitState | null) => void = () => {};
+
+  /** Show a friend's layout in a copy of their room. Their items you don't have show as
+   *  "get this look" boxes. If you don't have the room itself, the layout goes in your
+   *  bedroom and anything that doesn't fit there is left out. */
+  async visitRoom(room: string, items: DecorItem[], missing: DecorItem[]): Promise<VisitState> {
+    this.stopDecorating(false);
+    const from = this.visit?.from ?? this.roomName;
+    await this.setRoom(room, false);
+    const same = this.roomName === room;
+    let shown = items, skipped = 0;
+    if (same) this.decor.setItems(items, missing);
+    else {
+      this.decor.setItems([], []);
+      shown = [];
+      for (const it of items) {
+        if (this.decor.check(it.kind, it.x, it.z, it.rot, floorOf(this.roomName), this.segments()).ok) shown.push(this.decor.add(it.kind, it.x, it.z, it.rot));
+        else skipped++;
+      }
+    }
+    this.refreshSeats();
+    if (this.pet) this.pet.placeIn(floorOf(this.roomName), this.solidRects());
+    if (this.decorKinds.length || this.storyProps.length) this.setDecorations(this.decorKinds, this.storyProps, true);
+    this.visit = { room, shownIn: this.roomName, from, items: shown, missing: same ? missing : [], skipped };
+    this.setShot("room");
+    this.onVisit(this.visit);
+    return this.visit;
+  }
+
+  /** Go home: your own room and layout come back. */
+  async endVisit() {
+    if (!this.visit) return;
+    const from = this.visit.from;
+    await this.setRoom(from, false);
+    this.setShot("face");
+  }
+
+  /** Keep the visited layout as yours (for the room it's shown in). Placeholders aren't copied. */
+  keepVisit(): number {
+    if (!this.visit) return 0;
+    const room = this.visit.shownIn;
+    this.decorLayouts[room] = this.decor.items.map((i) => ({ ...i }));
+    this.onDecorSave(room, this.decorLayouts[room]);
+    const n = this.decorLayouts[room].length;
+    this.decor.setItems(this.decorLayouts[room]);
+    this.visit = null;
+    this.onVisit(null);
+    try { localStorage.setItem(ROOM_KEY, room); } catch { /* private mode */ }
+    return n;
+  }
+
   /** Edit mode: wide room shot, click the floor to place or move things. */
   startDecorating() {
-    if (this.editing) return;
+    if (this.editing || this.visit) return;
     this.editing = true;
     this.editBefore = this.decor.items.map((i) => i.id);
     this.editPos.copy(this.camera.position);
@@ -889,6 +955,7 @@ export class Stage {
   /** Show the built-in neon bedroom or an extra room from assets/rooms. */
   async setRoom(name: string, remember = true): Promise<boolean> {
     const token = ++this.roomToken;
+    if (this.visit) { this.visit = null; this.onVisit(null); }
     let next: Room;
     try {
       next = name === BUILTIN_ROOM ? buildRoom(this.quality)

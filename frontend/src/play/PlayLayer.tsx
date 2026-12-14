@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Stage } from "../avatar/stage";
-import type { GamerStatus } from "../lib/api";
+import { api, type GamerStatus, type RecapStatus } from "../lib/api";
 import { Drawer } from "../ui/Panels";
 import { playBus } from "./bus";
 import { isClipCommand } from "./clip";
@@ -220,6 +220,30 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
     } catch (e) { toast(`📡 ${(e as Error).message}`); }
   };
 
+  // ---- 🎞 "Our week" recap (idea 7): offered once a week, made on this PC, never posted ----
+  const [recap, setRecap] = useState<RecapStatus | null>(null);
+  const [offerShown, setOfferShown] = useState(true);
+  const [making, setMaking] = useState<"" | "last" | "this">("");
+  const [made, setMade] = useState<{ file: string; seconds: number; label: string } | null>(null);
+  useEffect(() => { api.recap().then(setRecap).catch(() => {}); }, []);
+  const makeRecap = async (week: "last" | "this") => {
+    if (making) return;
+    setMaking(week);
+    try {
+      const r = await api.recapMake(week);
+      setMade(r);
+      setOfferShown(false);
+      toast(`🎞 "Our week" is ready (${Math.round(r.seconds)} s). It's only on your PC until you share it.`,
+        { label: "watch", run: () => window.open(playApi.clipUrl(r.file), "_blank") }, 12_000);
+      api.recap().then(setRecap).catch(() => {});
+    } catch (e) { toast(`🎞 Couldn't make the recap: ${(e as Error).message}`); }
+    finally { setMaking(""); }
+  };
+  const noThanks = () => {
+    setOfferShown(false);
+    if (recap?.offer) api.recapDismiss(recap.offer.week).catch(() => {});
+  };
+
   // ---- 🏆 trophies ------------------------------------------------------------------
   const [stats, setStats] = useState<PlayStatsView | null>(null);
   useEffect(() => {
@@ -252,6 +276,13 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
           title="Save the last 30 seconds as a vertical clip (F9, or say &quot;Nami, clip that!&quot;)">
           🎬 <span>{saving ? "saving…" : `clip ${Math.min(30, Math.round(buffered))}s`}</span>
         </button>
+      )}
+      {recap?.offer && offerShown && !made && (
+        <div className="recap-offer" role="status">
+          <span>🎞 Our week ({recap.offer.label}) is ready to make: a short video of your clips and stats, narrated by Nami.</span>
+          <button className="pill-btn small" disabled={!!making || !recap.mp4} onClick={() => void makeRecap("last")}>{making === "last" ? "making…" : "make it"}</button>
+          <button className="pill-btn ghost small" onClick={noThanks}>no thanks</button>
+        </div>
       )}
       <div className="play-toasts" aria-live="polite">
         {toasts.map((t) => (
@@ -297,6 +328,14 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
                 </label>
               )}
               <p className="hint">She listens for laughing, hype words, big game moments (wins, deaths, diamonds, long rallies) and her own reactions, waits a few seconds for the punchline, then saves the last 30 s with a caption and hashtags ready to post. At most one every 1–3 minutes and 8 an hour; only while the clip buffer is on. Nothing is posted for you.</p>
+              <h4>🎞 Our week</h4>
+              <p className="hint">A 30–60 second video of the week: your best clips, game stats, new trophies and a line from her diary, with Nami narrating (her Piper voice, if it's installed). It's made on this PC and saved with your clips; nothing is posted unless you share it.</p>
+              <div className="row">
+                <button className="pill-btn ghost small" disabled={!!making || recap?.mp4 === false} onClick={() => void makeRecap("last")}>{making === "last" ? "making…" : "last week"}</button>
+                <button className="pill-btn ghost small" disabled={!!making || recap?.mp4 === false} onClick={() => void makeRecap("this")}>{making === "this" ? "making…" : "this week so far"}</button>
+              </div>
+              {recap?.mp4 === false && <p className="hint">Recaps need ffmpeg (the same one MP4 clips use).</p>}
+              {made && <p className="hint">Made <a href={playApi.clipUrl(made.file)} target="_blank" rel="noreferrer">{made.file}</a> ({made.label}, {Math.round(made.seconds)} s)</p>}
               {clips && <p className="hint">Saved to <code>{clips.folder}</code>{clips.mp4 ? "" : " · ffmpeg not found: clips are saved as WebM"}</p>}
               <button className="pill-btn ghost small" onClick={() => void playApi.openClips().then((r) => { if (!r.opened) toast(`Folder: ${r.folder}`); })}>open the clips folder</button>
               <ul className="clip-list">
