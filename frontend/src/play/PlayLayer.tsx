@@ -7,6 +7,7 @@
  *  - 📡 Stream co-host: settings for the OBS overlay page (/overlay) that reads chat.
  *  - 🏆 Trophies: stats and achievements (earned only).
  */
+import { CoachTab } from "../coach/CoachTab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Stage } from "../avatar/stage";
 import type { GamerStatus } from "../lib/api";
@@ -22,7 +23,7 @@ import { RhythmGame } from "./games/RhythmGame";
 import { playApi, type AchievementView, type ClipInfo, type CoHostView, type GameName, type PlayNami, type PlayStatsView } from "./playApi";
 import { TabListener } from "./watchParty";
 
-type Tab = "games" | "clips" | "watch" | "cohost" | "trophies";
+type Tab = "games" | "clips" | "watch" | "cohost" | "trophies" | "coach";
 type MiniGame = "trivia" | "knowme" | "rhythm" | "cards" | "garden";
 
 export interface PlayHost extends Omit<PlayNami, "sessionId"> {
@@ -265,10 +266,12 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
       {props.open && (
         <Drawer title="play together" onClose={props.onClose}>
           <div className="play-tabs" role="tablist">
-            {([["games", "🎲 games"], ["clips", "🎬 clips"], ["watch", "🍿 watch"], ["cohost", "📡 stream"], ["trophies", "🏆 trophies"]] as [Tab, string][]).map(([k, l]) => (
+            {([["games", "🎲 games"], ["clips", "🎬 clips"], ["watch", "🍿 watch"], ["cohost", "📡 stream"], ["trophies", "🏆 trophies"], ["coach", "🎓 coach"]] as [Tab, string][]).map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={`play-tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>
             ))}
           </div>
+
+          {tab === "coach" && <CoachTab />}
 
           {tab === "games" && (
             <div className="play-list">

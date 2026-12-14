@@ -175,3 +175,15 @@ Sprint 4.
   postinstall; the launcher runs install.js itself during "installing".
 - Tried here: the window under Xvfb (swiftshader) loads /desk, connects to the mirror stream,
   and capturePage() has alpha 0 around her. Not tried on Windows over a real game yet.
+## Creator Workshop formats (checked 2026-12-14)
+- Installed @pixiv/types-vrmc-vrm-animation-1.0 3.6.1 (VRMCVRMAnimation.d.ts): the extension holds
+  specVersion, humanoid, expressions, lookAt only. VRMA has NO licence/meta fields, so packs need
+  the creator's own declaration for moves. VRM licence fields: as already recorded for vrm_meta.py.
+- Steamworks docs (partner.steamgames.com/doc/features/workshop/implementation, fetched copy dated
+  2026-10-27): ISteamUGC CreateItem -> CreateItemResult_t (m_nPublishedFileId,
+  m_bUserNeedsToAcceptWorkshopLegalAgreement); StartItemUpdate + SetItem* + SubmitItemUpdate;
+  items hidden until the legal agreement is accepted; SubscribeItem / ItemInstalled_t /
+  GetItemInstallInfo for the install path; file type k_EWorkshopFileTypeMicrotransaction is for
+  curated items the developer may adopt. Design only: nothing calls Steam.
+- FBX magic: binary files start with "Kaydara FBX Binary  \0"; ASCII FBX starts with "; FBX".
+

@@ -123,3 +123,13 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   to that AI company when Nami thinks. No screen or endpoint shows it again.
 - The name you give is saved in `nami_core/user_profile.json` on this PC and used only in Nami's
   prompt, like the rest of that file. Delete or edit that file to change it.
+
+## Post-game coach and Creator Workshop (2026-12-14)
+- Coach: while you share a game, her one-line notes of what she saw are kept in RAM (max 60) only
+  for the recap. They are deleted when the recap is made, when recaps are off, on forget, or 15
+  minutes after sharing stops; never written to disk or long-term memory. The recap request sends
+  those notes (not pictures) to the chat model once. Only the two switches are saved (data/coach.json).
+- Workshop: packs are files you make and send yourself; NAMI uploads nothing. A pack never contains
+  your chat, memories, profile or keys: only the items you tick. Companions in packs carry their
+  character profile (name, tagline, sliders, interests, style), never your memories of them.
+

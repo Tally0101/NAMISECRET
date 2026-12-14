@@ -79,6 +79,12 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ⬜ ElevenLabs voice in Discord (request PCM output), interrupting her when someone talks over her
 - ⬜ Mirror her Discord lines on the 3D avatar in NAMI (lip sync)
 
+## 10 ideas doc: post-game coach + Creator Workshop (2026-12-14) 🟡
+- [x] Post-game coach: recap card (2 wins + 1 tip), hint-first help, no-spoilers switch (docs/COACH.md)
+- [x] Creator Workshop v1: local `.namipack` import/export with file safety + VRM licence checks
+- [ ] Live test with a real vision model and game on Windows
+- [ ] Online gallery with Report button, then Steam Workshop (design: docs/WORKSHOP.md); paid creator items later
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

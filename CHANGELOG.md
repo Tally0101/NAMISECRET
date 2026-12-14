@@ -6,6 +6,19 @@
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).
 
+### Added (post-game coach)
+- After you share a game with 🖥 and stop, Nami gives a recap card: two things you did well and one
+  friendly tip, and says a line. Short sessions (under 90 s) get none.
+- "How do I beat this?" gets a small hint first; ask again or say "just tell me" for the full answer.
+- ✨ → 🎓 coach: switch recaps off, or turn on No spoilers (no story, twists, endings or secret areas).
+- Her notes of the session stay in memory only and are deleted once the recap is made.
+
+### Added (Creator Workshop, first version)
+- 👗 → 🧰 Share: make a `.namipack` of your outfits, moves, room layouts, room models and
+  companions, or open one a friend sent. Every file is safety-checked and every model's licence is
+  checked; personal-only models can't be shared. Installed packs show credit and can be removed.
+- No online gallery or Steam Workshop yet: the plan is in docs/WORKSHOP.md.
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.

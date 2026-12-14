@@ -2,6 +2,7 @@
  * The app controller: owns the call, text chat, debug stats and wires
  * conversation events into the Animation Director.
  */
+import { coachApi, recapText, type Recap } from "../coach/coachApi";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
@@ -82,6 +83,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const mcPrimed = useRef(false);
   const screenRef = useRef<ScreenShare | null>(null);   // Tally's shared screen (opt-in, RAM only)
   const [sharing, setSharing] = useState<false | "game" | "watch">(false);
+  const sharingRef = useRef<false | "game" | "watch">(false);
+  // post-game coach (src/coach): a recap card after a game session
+  const [recap, setRecap] = useState<Recap | null>(null);
+  const [recapAsk, setRecapAsk] = useState(0);
   // which game she thinks Tally is playing while watching (reaction profiles, config/game_reactions.json)
   const [screenGame, setScreenGame] = useState<string | null>(null);
   const screenGameRef = useRef<string | null>(null);
@@ -653,11 +658,13 @@ export function useNami(stage: React.RefObject<Stage | null>) {
 
   // ---- screen watching: Tally shares a window/screen; Nami watches along and reacts
   const stopScreen = useCallback((why?: string) => {
+    const wasGame = sharingRef.current === "game";
     screenRef.current?.stop();          // stops the capture at once: no more frames go out
     screenRef.current = null;
-    setSharing(false);
+    setSharing(false); sharingRef.current = false;
     setScreenGame(null); screenGameRef.current = null;
-    api.screenStop().catch(() => {});
+    // post-game coach: once the backend has stopped, ask for the recap (it says "too short" etc. if none)
+    api.screenStop().then(() => { if (wasGame) setRecapAsk((n) => n + 1); }).catch(() => {});
     if (why) addLine("system", `🖥 ${why}`, "text");
     callRef.current?.sendSystemNote("[app] Tally stopped sharing their screen.");
   }, []);
@@ -704,7 +711,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     screenRef.current = share;
     share.useClock(clockWinRef.current);
     share.begin();
-    setSharing(mode);
+    setSharing(mode); sharingRef.current = mode;
     addLine("system", mode === "watch" ? "🍿 Watch party on: Nami watches and listens along. Press 🖥 (or Stop sharing) to stop."
       : "🖥 Nami is watching your screen. Press 🖥 again (or Stop sharing) to stop.", "text");
     callRef.current?.sendSystemNote("[app] Tally started sharing their screen with you; you'll get notes about what's on it.");
@@ -722,6 +729,18 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     speechRef.current.speak(text, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current);
   }, [express, setPhase, status]);
 
+  useEffect(() => {
+    if (!recapAsk) return;
+    let gone = false;
+    coachApi.recap(sessionRef.current).then((r) => {
+      if (gone || !r.recap) return;
+      setRecap(r.recap);
+      addLine("system", recapText(r.recap), "text");
+      say(r.recap.line, r.expression);
+    }).catch((e: Error) => logDebug(`coach: ${e.message}`));
+    return () => { gone = true; };
+  }, [recapAsk]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const closeGame = useCallback(() => {
     // the console game keeps going with the panel closed (stop it from the panel)
     setGame((g) => { if (g === "rally") api.scene({ playing: "" }).catch(() => {}); return null; });
@@ -732,7 +751,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     config, backendError, refreshConfig, status, phase, muted, lines, caption, charState, setCharState,
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
-    sharing, startScreen, stopScreen, screenGame, setScreenGame, setClockWindow, mcView, setMcView, notice,
+    sharing, startScreen, stopScreen, screenGame, recap, closeRecap: () => setRecap(null), setScreenGame, setClockWindow, mcView, setMcView, notice,
     say, runAction, sessionId: sessionRef.current,
     // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
     express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),

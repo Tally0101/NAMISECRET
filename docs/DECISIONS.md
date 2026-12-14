@@ -393,3 +393,25 @@ documented by Discord and may break with Discord changes. Not tested against rea
   buttons fall back to their tooltip.
 - Auto-open: once per ONBOARDING_VERSION (localStorage `nami.onboarded`), and never when a
   user profile already exists (people who set NAMI up by hand).
+
+## ADR-035: Post-game coach: RAM-only notes, hint-first help, kind recaps (2026-12-14)
+- Context: idea 8 (post-game coach). Screen watching already keeps the last 4 "seen" notes.
+- Decision: a separate `Coach` (backend/nami/coach.py) keeps up to 60 notes of a game-mode share in
+  RAM, makes one recap (2 wins + 1 tip) with the chat model when sharing stops, then drops the notes
+  (also on off, forget, or 15 min). Line format `WIN/WIN/TIP/SAY` (like trivia) instead of
+  JSON-schema output, so every provider works. Harsh wording or grades -> kind template.
+  Hint-first is a per-session ladder in text chat plus a standing rule for voice. No-spoilers is a
+  saved switch that adds a rule to every prompt, including live screen comments.
+- Consequences: no extra vision calls (recap reuses notes); one text call per session. Coach is
+  free for everyone (no paywalls built).
+
+## ADR-036: Creator Workshop v1 is local `.namipack` files; gallery/Steam are design only (2026-12-14)
+- Context: idea 10. Sharing user content needs file-safety and licence checks before any service.
+- Decision: a zip pack with a sha256 manifest, checked identically on export and import
+  (backend/nami/workshop.py). VRM models must allow everyone + redistribution (vrm_meta.py, the same
+  idea as the PR 12 release checker, which isn't merged yet). VRMA/FBX have no licence fields, so
+  the creator declares ownership and picks a pack licence from a short list. Inspect before install;
+  removal tracks exact paths. Online gallery and Steam Workshop: docs/WORKSHOP.md only.
+- Consequences: no server, accounts or moderation needed yet; packs work offline. Players can't
+  re-share personal-only VRoid/BOOTH models through NAMI.
+
