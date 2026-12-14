@@ -73,6 +73,17 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 | 3b | More games (item 4 of the 7-item list): game reaction profiles for screen watching (8 genres/games, auto-detect + 🎮 pick) and Moonpatch Garden farming mini-game | ✅ unit-tested, menu + garden checked headless; ⬜ live run with NVIDIA/OpenAI vision on real Roblox/Stardew footage; ⬜ garden visible in the 3D room |
 | 5 | Achievements + stats + trophy shelf (panel) | ✅; ⬜ Steamworks mirror (Steam build), ⬜ 3D trophy shelf in the room, ⬜ rewards granted by the wardrobe |
 
+## Chat vs Nami + Minecraft challenges (ideas 1-2 of the 10-ideas doc, 2026-12-14) 🟡
+- ✅ Challenges: build-off from a blueprint set, hide and seek (both ways), protect Nami for a night,
+  speedrun buddy with splits, Nami hardcore (game logic unit-tested; API tested with a fake bot)
+- ✅ Chat vs Nami votes, `!nami` requests, mean-request refusals, allow-list, cooldowns (unit + API tested);
+  overlay vote box checked headless
+- ✅ Twitch channel points via the streamer's own public Twitch app (device code sign-in, rewards,
+  EventSub WebSocket, refunds), tested against a fake Twitch only
+- ⬜ Live run on a real Twitch channel (Affiliate/Partner needed for points; twitch hosts blocked from the cloud)
+- ⬜ Challenges in a real Minecraft world (tally's version still unknown)
+- ⬜ Chat vs Nami outside Minecraft beyond emotes (room moves, outfits)
+
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
 - ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)

@@ -35,6 +35,44 @@ export const SHAPES = {
   },
   heart: () => byRows(HEART.flatMap((row, y) => [...row].flatMap((c, i) => (c === "x" ? [[i - 3, y, 3]] : [])))),
   bridge: () => [1, 2, 3, 4, 5, 6, 7, 8].map((f) => [0, -1, f]),
+  // ---- blueprint set (challenge mode "build from a blueprint"; also plain build commands) ----
+  arch: () => {
+    const legs = [-2, 2].flatMap((r) => [0, 1, 2].map((y) => [r, y, 3]));
+    const top = [-2, 2, -1, 1, 0].map((r) => [r, 3, 3]);             // from the legs inward
+    return [...byRows(legs), ...top];
+  },
+  pyramid: () => byRows([0, 1, 2].flatMap((y) => {
+    const out = [];
+    for (let r = -2 + y; r <= 2 - y; r++) for (let f = 2 + y; f <= 6 - y; f++) out.push([r, y, f]);
+    return out;
+  })),
+  well: () => {
+    const floor = [[0, 0, 3]];                                         // a shallow well: she can't get stuck in it
+    const rim = ring(1, 2, 4).flatMap(([r, f]) => [0, 1].map((y) => [r, y, f]));
+    const posts = [[-1, 2], [1, 2], [-1, 4], [1, 4]].flatMap(([r, f]) => [2, 3].map((y) => [r, y, f]));
+    const roof = [];
+    for (let r = -1; r <= 1; r++) for (let f = 2; f <= 4; f++) roof.push([r, 4, f]);
+    roof.sort((a, b) => (Math.abs(b[0]) + Math.abs(b[2] - 3)) - (Math.abs(a[0]) + Math.abs(a[2] - 3)));   // corners first
+    return [...floor, ...byRows(rim), ...byRows(posts), ...roof];
+  },
+  lighthouse: () => {   // 6 tall like the heart, so she can reach the top from the ground; no door to get trapped in
+    const body = ring(1, 2, 4).flatMap(([r, f]) => [0, 1, 2, 3, 4].map((y) => [r, y, f]));
+    const cap = [];
+    for (let r = -1; r <= 1; r++) for (let f = 2; f <= 4; f++) if (r || f !== 3) cap.push([r, 5, f]);
+    cap.push([0, 5, 3]);
+    return [...byRows(body), ...cap];
+  },
+};
+
+/** The challenge blueprints: what each one is, so Tally can build the same thing in a build-off. */
+export const BLUEPRINTS = {
+  hut: "a 5x5 hut with a doorway and a flat roof (71 blocks)",
+  tower: "a hollow 3x3 tower, 5 tall",
+  heart: "a heart, 7 wide and 6 tall",
+  arch: "an arch: two 3-tall legs 4 apart and a 5-wide top",
+  pyramid: "a 3-step pyramid: 5x5, then 3x3, then 1 on top (35 blocks)",
+  well: "a well: a 3x3 ring 2 tall around a 1-deep middle, four corner posts and a 3x3 roof",
+  lighthouse: "a hollow 3x3 lighthouse, 5 tall with a closed top (6 tall in all)",
 };
 
 function ring(half, f0, f1) {

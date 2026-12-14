@@ -17,6 +17,7 @@ dependencies = [
     "pillow>=11.0",
     # Free voice calls: local speech-to-text on the CPU (MIT; CTranslate2 Whisper models).
     "faster-whisper>=1.2.1",
+    "websockets>=15",
 ]
 
 [dependency-groups]

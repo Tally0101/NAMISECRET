@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Added (Minecraft challenges)
+- 🏆 Challenges in the Minecraft panel, one click each: **Build-off** (pick a blueprint from the
+  new set: hut, tower, heart, arch, pyramid, well, lighthouse; you build the same, first done
+  wins), **Hide and seek** (Nami hides and you find her, or she counts to 30 and looks for you,
+  only "finding" you when she can really see you), **Protect Nami** (she stays put and can't
+  fight; keep her alive until sunrise), **Speedrun buddy** (timer, automatic splits from her
+  inventory and the Nether/End, your own split button, best time kept) and **Nami hardcore**
+  (one life for her, longest run kept). She reacts to every start, split and result.
+- New bot actions `hide`, `seek`, `stay`; new events `found`, `spotted`, `dimension`.
+- New build shapes: arch, pyramid, well, lighthouse (also work as normal build commands).
+
+### Added (Chat vs Nami)
+- 🗳 In ✨ → Stream: viewers vote on what Nami does next (`!1` `!2` `!3`, a vote timer, auto
+  votes every N minutes or on a button), or ask with `!nami build a heart`. Only the moves you
+  tick can ever run; mean asks (hurting you or other players, griefing, insults, making her
+  say things) get a playful no. One command at a time with a cooldown, one vote per viewer.
+- 💜 Twitch channel points: paste your own Twitch app's Client ID, sign in with a code on
+  twitch.tv/activate (no secret anywhere), press "create Nami's rewards". Redemptions run the
+  move; refused or failed ones are refunded.
+- The OBS overlay shows a live vote box while a vote runs.
+
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.

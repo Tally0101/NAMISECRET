@@ -46,6 +46,26 @@ show black to screen capture.
    `YOUTUBE_API_KEY` in `.env`), how often she may answer, mods-only, blocked words. Save, then
    "start co-hosting". Use the pretend-chat box to test without going live.
 
+### 🗳 Chat vs Nami
+In the same tab, under co-hosting (which must be on: it reads the same chat):
+- **Turn on**, then **start a vote now** (or set "auto vote every" in seconds). Nami reads out 2-4
+  options; viewers type `!1`, `!2`, `!3` (or the move's name, e.g. `!dance`). One vote each, the
+  first one counts. The winner runs when the timer ends; ties are a coin flip. The overlay shows
+  a live vote box.
+- Viewers can also ask: `!nami build a heart`. One ask per viewer every 2 minutes, and a wait
+  between moves that you set.
+- Only ticked moves can happen. Moves marked ⛏ need her in your Minecraft world; dances and
+  jumps show on the overlay otherwise. During a Minecraft challenge only emotes run.
+- Mean asks (hurting you or other players, griefing, TNT/lava, insults, "say …") get a playful
+  no out loud.
+- **Channel points** (Affiliate/Partner channels): at dev.twitch.tv/console → Applications →
+  Register your own app: any name, OAuth Redirect URL `http://localhost`, Category Other, Client
+  Type **Public**. Paste its Client ID, press "sign in to Twitch" and type the code it shows on
+  twitch.tv/activate. Then "create Nami's rewards" (one per ticked move, plus "Ask Nami" where
+  viewers type a request) and tick "use channel points". If she refuses or can't do it, the
+  points are refunded. No password or secret is ever pasted into NAMI; the sign-in is saved in
+  `data/twitch_token.json` and "sign out" deletes it.
+
 ## 🏆 Trophies
 Games finished together, wins and losses, hours, clips, watch time and 18 trophies. Trophies are
 earned only; some name a free reward for the wardrobe/room work to grant later.

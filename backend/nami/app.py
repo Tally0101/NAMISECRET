@@ -218,6 +218,13 @@ class McDoIn(BaseModel):
     command: str = Field(min_length=1, max_length=80)
 
 
+class McChallengeIn(BaseModel):
+    op: str = Field(pattern="^(start|end|tally_done|split|finished|found)$")
+    kind: str | None = Field(default=None, pattern="^(blueprint|hide_seek|protect|speedrun|hardcore)$")
+    blueprint: str | None = Field(default=None, max_length=20)
+    role: str | None = Field(default=None, pattern="^(nami_hides|nami_seeks)$")
+
+
 class DcJoinIn(BaseModel):
     channel_id: str | None = Field(default=None, pattern=r"^[0-9]{5,25}$")
 
@@ -978,7 +985,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
                         on_playing=lambda label: scene.report(SceneReport(playing=label)),
-                        remember=remember_game, spawn=minecraft_spawn)
+                        remember=remember_game, spawn=minecraft_spawn,
+                        records_path=settings.data_dir / "mc_challenges.json")
     app.state.minecraft = mc
 
     async def mc_shutdown():   # never leave her bot running in someone's world
@@ -1014,6 +1022,17 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def mc_talk(body: McTalkIn):
         try:
             return await mc.talk(body.text)
+        except MinecraftError as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/minecraft/challenge")
+    async def mc_challenge(body: McChallengeIn):
+        try:
+            if body.op == "start":
+                return mc.challenge_start(body.kind or "", {"blueprint": body.blueprint, "role": body.role})
+            if body.op == "end":
+                return mc.challenge_end()
+            return mc.challenge_mark(body.op)
         except MinecraftError as e:
             raise mc_error(e) from e
 
@@ -1201,7 +1220,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     app.state.play = register_play(app, PlayDeps(
         settings=settings, provider=lambda: holder["provider"], personality=persona,
         mood=lambda: state.mood_summary(), situation=scene.describe, memories=memories, budget_check=budget_check,
-        ledger=ledger, costs=costs, watch=watch))
+        ledger=ledger, costs=costs, watch=watch, minecraft=mc))
     # -- Nami on the game: see-through overlay window mirrors the app (nami/desk.py) --
     register_desk(app, Path(settings.frontend_dist), REPO_ROOT / "desk-overlay")
     # -- everyday helper: reminders and alarms, study buddy, music -------------

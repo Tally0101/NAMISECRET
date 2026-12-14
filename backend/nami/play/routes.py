@@ -21,7 +21,10 @@ from ..intelligence.providers import ChatMessage, ProviderError
 from ..personality import build_instructions
 from ..telemetry.costs import UsageReport
 from .clips import ClipError, ClipStore
+from ..gaming.minecraft import parse_do
+from .chatvote import CATALOG, ChatVote
 from .cohost import COHOST_TASK, ChatMsg, CoHost
+from .twitch_points import TwitchError, TwitchPoints
 from .stats import PlayStats, StatsError, load_achievements
 from .trivia import TriviaBank, knowme_round
 
@@ -39,6 +42,7 @@ class PlayDeps:
     costs: object
     watch: object                           # ScreenWatch
     clips: ClipStore | None = None
+    minecraft: object | None = None         # MinecraftAgent (Chat vs Nami runs commands through it)
 
 
 class GameResultIn(BaseModel):
@@ -78,6 +82,20 @@ class TestChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
     kind: str = Field(default="message", pattern="^(message|sub|gift|raid|follow)$")
     mod: bool = False
+
+
+class ChatVoteIn(BaseModel):
+    vote_s: int | None = Field(default=None, ge=1, le=600)
+    auto_every_s: int | None = Field(default=None, ge=0, le=3600)
+    options: int | None = Field(default=None, ge=1, le=6)
+    cooldown_s: int | None = Field(default=None, ge=1, le=600)
+    allowed: list[str] | None = Field(default=None, max_length=40)
+    free_requests: bool | None = None
+    points_enabled: bool | None = None
+    points_keys: list[str] | None = Field(default=None, max_length=40)
+    points_cost: int | None = Field(default=None, ge=1, le=1_000_000)
+    points_ask: bool | None = None
+    twitch_client_id: str | None = Field(default=None, max_length=80)
 
 
 class HeardIn(BaseModel):
@@ -236,6 +254,140 @@ def register_play(app: FastAPI, d: PlayDeps) -> dict:
         kept = cohost.receive(ChatMsg("test", body.user, body.text, mod=body.mod, kind=body.kind))
         return {"kept": kept, **cohost.snapshot()}
 
+    # -- Chat vs Nami: votes and channel points pick her next move (play/chatvote.py) ----
+    async def vote_run(key: str, who: str, via: str) -> tuple[bool, str]:
+        label, cmd, anywhere = CATALOG[key]
+        mc = d.minecraft
+        if mc is not None and getattr(mc, "phase", "") == "playing":
+            action = parse_do(cmd.replace("{owner}", mc.settings.owner or "").strip())
+            if action is None:
+                return False, "bad command"
+            if mc.challenges.active() and action["type"] != "emote":
+                return False, "a challenge is running"
+            await mc.act(action)
+            mc.stream_pick(label, who, via)
+            return True, "started in Minecraft"
+        if anywhere:
+            return True, "on the overlay"
+        cohost.push("vote", f"I'll {label} next time we're in Minecraft!", who,
+                    {"emotion": "embarrassed", "intensity": 0.5, "gesture": "shrug"})
+        return False, "needs Minecraft"
+
+    def vote_say(text: str, to: str | None, expr: dict | None) -> None:
+        if not cohost.filter.check(ChatMsg("nami", "nami", text))[0]:
+            return
+        safe = validate_expression(expr, source="model").model_dump() if expr else None
+        cohost.push("vote", text, to, safe)
+
+    vote = ChatVote(data_dir / "chatvote.json", vote_run, vote_say, lambda: cohost.filter)
+    cohost.listeners.append(vote.receive)
+    points = TwitchPoints(data_dir / "twitch_token.json", lambda: vote.settings.twitch_client_id)
+    app.state.chatvote, app.state.twitch_points = vote, points
+
+    async def on_redeem(ev: dict) -> None:
+        reward = (ev.get("reward") or {}).get("id", "")
+        key = vote.settings.rewards.get(reward)
+        if not key:
+            return                                   # someone else's reward
+        name = cohost.filter.safe_name(str(ev.get("user_name") or ev.get("user_login") or ""))
+        rid = str(ev.get("id", ""))
+
+        async def done(ok: bool) -> None:
+            await points.set_status(reward, rid, ok)  # refund if it didn't happen
+        if not vote.enabled:
+            await done(False)
+            return
+        if key == "ask":
+            text = str(ev.get("user_input", ""))[:300]
+            ok, _why = cohost.filter.check(ChatMsg("twitch", name, text))
+            res = vote.request(text if ok else "be mean", name, str(ev.get("user_login", "")).lower(),
+                               via="points", done=done)
+        else:
+            res = vote.redeem(key, name, done)
+        if res != "queued":
+            await done(False)
+
+    def vote_view() -> dict:
+        return {**vote.snapshot(), "twitch": points.public()}
+
+    async def sync_points() -> None:
+        if vote.enabled and vote.settings.points_enabled and points.token.get("access_token") and vote.settings.rewards:
+            points.listen(on_redeem)
+        else:
+            await points.stop()
+
+    async def vote_shutdown():
+        await vote.stop()
+        await points.stop()
+    app.router.on_shutdown.append(vote_shutdown)
+
+    def twitch_error(e: Exception) -> HTTPException:
+        return HTTPException(400, detail={"message": str(e)})
+
+    @app.get("/api/chatvote")
+    async def chatvote_get():
+        return vote_view()
+
+    @app.put("/api/chatvote/settings")
+    async def chatvote_settings(body: ChatVoteIn):
+        vote.update({k: v for k, v in body.model_dump().items() if v is not None})
+        await sync_points()
+        return vote_view()
+
+    @app.post("/api/chatvote/start")
+    async def chatvote_start():
+        await vote.start()
+        await sync_points()
+        return vote_view()
+
+    @app.post("/api/chatvote/stop")
+    async def chatvote_stop():
+        await vote.stop()
+        await sync_points()
+        return vote_view()
+
+    @app.post("/api/chatvote/round")
+    async def chatvote_round():
+        if not vote.enabled:
+            raise HTTPException(409, detail={"message": "turn Chat vs Nami on first"})
+        if vote.start_round() is None:
+            raise HTTPException(409, detail={"message": "a vote is already running, or fewer than 2 moves are allowed"})
+        return vote_view()
+
+    @app.post("/api/twitch/signin")
+    async def twitch_signin():
+        try:
+            await points.begin_sign_in()
+        except (TwitchError, OSError) as e:
+            raise twitch_error(e) from e
+        return vote_view()
+
+    @app.post("/api/twitch/signout")
+    async def twitch_signout():
+        await points.stop()
+        points.forget()
+        vote.update({"rewards": {}})
+        return vote_view()
+
+    @app.post("/api/twitch/rewards")
+    async def twitch_rewards():
+        """Create Nami's rewards on the streamer's channel (their own app makes them, so it can refund)."""
+        s = vote.settings
+        items = [(k, f"Nami: {CATALOG[k][0]}", False) for k in s.points_keys if k in s.allowed]
+        if s.points_ask:
+            items.append(("ask", "Ask Nami", True))
+        have = set(s.rewards.values())
+        items = [i for i in items if i[0] not in have]
+        if not items:
+            return vote_view()
+        try:
+            made = await points.create_rewards(items, s.points_cost)
+        except (TwitchError, OSError) as e:
+            raise twitch_error(e) from e
+        vote.update({"rewards": {**s.rewards, **made}})
+        await sync_points()
+        return vote_view()
+
     @app.get("/overlay")
     async def overlay_page():
         page = Path(d.settings.frontend_dist) / "overlay.html"
@@ -256,4 +408,5 @@ def register_play(app: FastAPI, d: PlayDeps) -> dict:
         d.watch.quiet = body.quiet
         return {"quiet": d.watch.quiet}
 
-    return {"stats": stats, "clips": clips, "cohost": cohost, "bank": bank, "started": time.time()}
+    return {"stats": stats, "clips": clips, "cohost": cohost, "bank": bank, "chatvote": vote, "twitch": points,
+            "started": time.time()}

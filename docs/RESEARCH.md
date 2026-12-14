@@ -175,3 +175,23 @@ Sprint 4.
   postinstall; the launcher runs install.js itself during "installing".
 - Tried here: the window under Xvfb (swiftshader) loads /desk, connects to the mirror stream,
   and capturePage() has alpha 0 around her. Not tried on Windows over a real game yet.
+
+## 2026-12-14: Twitch channel points for Chat vs Nami
+- dev.twitch.tv/docs/authentication/getting-tokens-oauth: Device Code Grant Flow. POST
+  id.twitch.tv/oauth2/device (client_id, scopes) -> device_code, user_code, verification_uri,
+  interval, expires_in; poll POST id.twitch.tv/oauth2/token with grant_type
+  urn:ietf:params:oauth:grant-type:device_code; 400 "authorization_pending" until approved. Public
+  clients: no client secret; refresh tokens are one-time use, 30-day inactive expiry.
+- dev.twitch.tv/docs/eventsub/reference/channel-points: channel.channel_points_custom_reward_redemption.add
+  v1, condition broadcaster_user_id (+ optional reward_id), scope channel:read:redemptions or
+  channel:manage:redemptions; event has id, user_login, user_name, user_input, status, reward{id,title,cost,prompt}.
+- dev.twitch.tv/docs/eventsub/websocket-reference: session_welcome with payload.session.id and
+  keepalive_timeout_seconds; must subscribe within 10 s; session_reconnect gives reconnect_url (use as is).
+- dev.twitch.tv/docs/api/reference/eventsub: POST helix/eventsub/subscriptions with transport
+  {method: websocket, session_id}, user token required; 202 accepted, 409 already exists.
+- dev.twitch.tv/docs/api/reference/channel-points: POST helix/channel_points/custom_rewards
+  (title, cost, prompt, is_user_input_required, global cooldown fields; 403 if not affiliate/partner;
+  50 rewards max); PATCH .../custom_rewards/redemptions?id&broadcaster_id&reward_id {status:
+  FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
+- websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
+  only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
