@@ -40,6 +40,11 @@ const open = async () => {
 };
 const tab = async (name) => { await open(); await page.click(`.play-tab:has-text("${name}")`); await page.waitForTimeout(300); };
 
+// Buttons inside a mini-game: wait until visible, then click without Playwright's "stable" check.
+// On GPU-less CI runners (the clip recorder and the CPU-drawn room share 2 cores) that check
+// can wait for minutes although nothing moves; the waits that follow each click still verify it worked.
+const press = async (sel) => { const l = page.locator(sel).first(); await l.waitFor({ state: "visible" }); await l.click({ force: true }); };
+
 // clip buffer on early so it has something to save
 await tab("clips");
 await page.check('.play-list input[type="checkbox"]');
@@ -47,38 +52,40 @@ await page.waitForSelector(".clip-fab");
 
 // trivia (offline: built-in questions)
 await tab("games");
-await page.click('.play-card:has-text("Trivia Night")');
-await page.click('.play-game button:has-text("start")');
+await press('.play-card:has-text("Trivia Night")');
+await press('.play-game button:has-text("start")');
 await page.waitForSelector(".quiz-choice");
 for (let i = 0; i < 8; i++) {
   // answer while the question is open; on a slow CI runner its timer can run out first, which
   // disables the choices and shows "⏎" straight away, so only click a choice that is still enabled
   const next = page.locator('.play-game button:has-text("⏎")');
   await page.locator('.quiz-choice:enabled >> nth=0').or(next).first().waitFor();
-  if (!(await next.isVisible())) await page.locator(".quiz-choice:enabled >> nth=0").click().catch(() => {});
+  if (!(await next.isVisible())) await page.locator(".quiz-choice:enabled >> nth=0").click({ force: true }).catch(() => {});
   await page.waitForSelector('.play-game button:has-text("⏎")');
   if (i === 0) await page.screenshot({ path: `${out}/play-trivia.png` });
-  await page.click('.play-game button:has-text("⏎")');
+  await press('.play-game button:has-text("⏎")');
+  // let the next question (or the result) replace this one before looking again
+  await page.locator('.play-game button:has-text("⏎")').waitFor({ state: "hidden" }).catch(() => {});
 }
 await page.waitForSelector(".game-result");
 results.trivia = await page.textContent(".game-result");
-await page.click('.play-game button[aria-label="Close game"]');
+await press('.play-game button[aria-label="Close game"]');
 
 // cards
 await tab("games");
-await page.click('.play-card:has-text("Neon Eights")');
-await page.click('.play-game button:has-text("deal")');
+await press('.play-card:has-text("Neon Eights")');
+await press('.play-game button:has-text("deal")');
 await page.waitForSelector(".card-table");
 await page.screenshot({ path: `${out}/play-cards.png` });
-await page.click('.play-game button[aria-label="Close game"]');
+await press('.play-game button[aria-label="Close game"]');
 
 // rhythm
 await tab("games");
-await page.click('.play-card:has-text("Neon Beat")');
-await page.click('.play-game button:has-text("start")');
+await press('.play-card:has-text("Neon Beat")');
+await press('.play-game button:has-text("start")');
 for (let i = 0; i < 12; i++) { await page.keyboard.press("dfjk"[i % 4]); await page.waitForTimeout(250); }
 await page.screenshot({ path: `${out}/play-rhythm.png` });
-await page.click('.play-game button[aria-label="Close game"]');
+await press('.play-game button[aria-label="Close game"]');
 
 // auto-clip: hype in the chat makes her save the moment herself (buffer has run > 12 s)
 await page.waitForTimeout(3000);
