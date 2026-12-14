@@ -143,7 +143,7 @@ def test_join_chat_and_act_with_her_brain(settings, tmp_path):
         assert r["line"] == "Wood? Say no more!" and r["action"]["type"] == "collect"
         instructions, last = prov.prompts[1]
         assert "Live game status" in instructions and "oak_log x3" in instructions
-        assert last.startswith("[Tally, talking to you in NAMI]")
+        assert last.startswith("[Sam, talking to you in NAMI]")  # the profile's name, not the developer's
         c.post("/api/minecraft/disconnect")
         assert c.get("/api/minecraft").json()["phase"] == "off"
         assert c.get("/api/scene").json()["playing"] == ""

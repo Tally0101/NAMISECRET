@@ -14,6 +14,8 @@
 - Nami's identity lives in `nami_core/` (see its README), not in code or provider adapters. Bump `version` in `nami_core/identity.md` on meaningful edits. `user_profile.json`, `shared_memories.json` and `conversation_history.json` are personal: git-ignored, never bundled, and never sent anywhere except the model prompt.
 - Vendor SDKs are imported only inside `intelligence/providers/*` and `voice/realtime.py`. Add providers via `make_provider()`.
 - Model output reaches the avatar only as a validated `ExpressionEvent` (closed enums). Never execute or eval model output.
+- Prompts and UI text say "the player" (or use the profile name), never a person's name; text to a model goes through `nami/personalize.py` (ADR-052).
+- Data tables change only through numbered steps in the store's `MIGRATIONS` (`nami/datastore.py`, ADR-051); never edit a shipped step.
 - Emotional state must stay gradual and bounded; no punishment, abandonment, guilt or dependency mechanics.
 - Verify model names / API shapes against current docs or installed SDK types before using them; record what you checked in docs/RESEARCH.md.
 - Keep it light for integrated GPUs: no shadows or post-processing without a toggle, measure fps in the debug panel.

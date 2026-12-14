@@ -319,7 +319,7 @@ def test_moment_and_result_api_use_memory(settings):
                                              "important": True, "session_id": "s9"}).json()
         assert m["line"] and not m["fallback"]
         instructions = prov.calls[-1][0]
-        assert "Tally beat you 7-5 on hard" in instructions  # she remembers the last match
+        assert "Sam beat you 7-5 on hard" in instructions  # she remembers the last match
         assert c.post("/api/game/moment", json={"game": "pong", "kind": "x", "detail": "y"}).status_code == 422
 
 

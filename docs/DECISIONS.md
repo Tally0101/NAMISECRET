@@ -512,3 +512,16 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   anyway. A "before-restore" backup is made first, so a restore can be undone.
 - Left out on purpose: tokens/keys (twitch_token.json, *.pem/*.key), downloaded models and voices,
   media (clips, photos), avatar files. They are big, replaceable, or secrets.
+
+## ADR-052: Personalize at the model boundary instead of rewriting every "Tally" (2026-12-14)
+
+- About 330 strings across backend, frontend and config say "Tally", and many open branches edit the
+  same files. Rewriting them all now would conflict with every open PR, and new code keeps adding more.
+- Instead, one function (`nami/personalize.py`) swaps the whole word "Tally" for the profile name
+  (cleaned: no newlines or markup, 40 characters) or "the player". It runs where text leaves for a
+  model: a `NamedProvider` wrapper handed out by app.py's provider holder, the realtime session
+  instructions, and the screen-watching look. The page has a mirror (`lib/personalize.ts`) for notes
+  it sends into a live call; it always says "the player", because /api/config must not carry personal
+  details (tested).
+- Rule for new code (CLAUDE.md): write "the player", not a person's name. The literal strings can be
+  cleaned up file by file later; the boundary keeps buyers safe meanwhile.

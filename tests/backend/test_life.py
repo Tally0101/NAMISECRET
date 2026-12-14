@@ -206,7 +206,7 @@ def test_life_api_and_prompt(settings):
     # the prompt carries her mood, routine and friendship
     c.post("/api/chat", json={"session_id": "a", "text": "what are you up to"})
     assert "Your mood right now:" in prov.instructions
-    assert "daily routine" in prov.instructions and "Your friendship with Tally: level" in prov.instructions
+    assert "daily routine" in prov.instructions and "Your friendship with Sam: level" in prov.instructions
     routes = c.get("/api/life/routine").json()["blocks"]
     assert len(routes) >= 4
 

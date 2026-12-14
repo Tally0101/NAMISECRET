@@ -9,6 +9,7 @@
 import { api } from "../lib/api";
 import { StreamLipSync } from "../audio/lipsync";
 import { RealtimeEventTracker, type RtAction } from "./realtimeEvents";
+import { personalize } from "../lib/personalize";
 
 export interface CallOptions {
   sessionId: string;
@@ -128,7 +129,7 @@ export class RealtimeCall {
   sendToolResult(callId: string, output: object, respond = true): boolean {
     const ok = this.send({
       type: "conversation.item.create",
-      item: { type: "function_call_output", call_id: callId, output: JSON.stringify(output) },
+      item: { type: "function_call_output", call_id: callId, output: personalize(JSON.stringify(output)) },
     });
     if (ok && respond) this.send({ type: "response.create" });
     return ok;
@@ -138,7 +139,7 @@ export class RealtimeCall {
   sendSystemNote(text: string): boolean {
     return this.send({
       type: "conversation.item.create",
-      item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
+      item: { type: "message", role: "system", content: [{ type: "input_text", text: personalize(text) }] },
     });
   }
 

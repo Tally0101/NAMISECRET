@@ -134,9 +134,9 @@ def test_hint_rule_reaches_the_chat_prompt(settings):
 
     c = TestClient(create_app(settings, provider=Spy(seed=1)))
     c.post("/api/chat", json={"session_id": "s1", "text": "how do I beat the fire boss?"})
-    assert HINT_RULE in seen[-1]
+    assert HINT_RULE.replace("Tally", "Sam") in seen[-1]
     c.post("/api/chat", json={"session_id": "s1", "text": "just tell me"})
-    assert FULL_RULE in seen[-1] and HINT_RULE not in seen[-1]
+    assert FULL_RULE.replace("Tally", "Sam") in seen[-1] and HINT_RULE not in seen[-1]
     c.post("/api/coach/settings", json={"no_spoilers": True})
     c.post("/api/chat", json={"session_id": "s1", "text": "hi!"})
-    assert SPOILER_RULE in seen[-1] and HINT_RULE not in seen[-1]
+    assert SPOILER_RULE.replace("Tally", "Sam") in seen[-1] and HINT_RULE not in seen[-1]

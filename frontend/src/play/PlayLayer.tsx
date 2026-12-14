@@ -151,7 +151,7 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
     }
     if (e.type === "line") {
       if (e.role === "system") return;
-      rec.current?.captions.add(e.role === "user" ? "Tally" : "Nami", e.text, performance.now());
+      rec.current?.captions.add(e.role === "user" ? "You" : "Nami", e.text, performance.now());
       if (e.role === "user" && isClipCommand(e.text)) void saveRef.current();
     } else if (e.type === "moment") {
       // with auto-clips off, she only suggests a clip on big moments

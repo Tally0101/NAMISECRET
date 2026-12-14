@@ -90,7 +90,7 @@ def test_screen_endpoints_are_opt_in_and_store_nothing(settings):
         r = c.post("/api/screen/look", json={"image": PIC, "session_id": "s1"}).json()
         assert r["speak"] is True and r["line"].startswith("Okay that cat") and r["expression"]
         system, text, url, schema = looker.calls[0]
-        assert url == PIC and schema is SCREEN_SCHEMA and "Watching Tally's screen" in system
+        assert url == PIC and schema is SCREEN_SCHEMA and "Watching Sam's screen" in system
         assert c.get("/api/screen").json()["seen"] == "A YouTube video about cats"
         assert c.post("/api/screen/look", json={"image": PIC}).json()["skipped"] is True  # too soon
         assert c.post("/api/screen/look", json={"image": "https://evil.example/x.png" + "A" * 30}).status_code == 400
@@ -114,7 +114,7 @@ def test_scene_prompt_mentions_the_shared_screen_only_while_on(settings):
     with c:
         c.post("/api/screen/start")
         assert "Last thing you saw: nothing yet" in looker_system(c, looker)
-        assert "Last thing you saw: Minecraft, Tally is building a house" in looker_system(c, looker)
+        assert "Last thing you saw: Minecraft, Sam is building a house" in looker_system(c, looker)
         c.post("/api/screen/stop")
         c.post("/api/screen/start")
 

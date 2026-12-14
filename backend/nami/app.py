@@ -67,6 +67,7 @@ from .play.share_routes import register_share
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
 from .backup import BackupManager, register_backups
+from .personalize import ProviderHolder, personalize
 from .coach import Coach
 from .workshop import Workshop, register_workshop
 from .telemetry.budget import BudgetExceeded, Limits, SpendLedger
@@ -352,9 +353,13 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     coach = Coach(settings.data_dir / "coach.json")   # post-game recap, hint-first help, no spoilers
     scene.extras.append(coach.standing_rules)
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice)
-    holder: dict[str, ChatProvider] = {
-        "provider": provider or make_provider(settings.chat_provider, settings)
-    }
+    def player_name() -> str | None:
+        nc = current_core()
+        return nc.user.name if nc.user and nc.user.name else None
+
+    # Every model call says the player's own name, not the developer's (nami/personalize.py).
+    holder: dict[str, ChatProvider] = ProviderHolder(provider or make_provider(settings.chat_provider, settings),
+                                                     player_name)
 
     # -- her life between conversations: moods, routine, diary, friendship, birthdays (backend/nami/life)
     life = Life(core_dir=settings.core_dir, data_dir=settings.data_dir, state=lambda: state,
@@ -513,7 +518,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
         try:
-            s = await realtime.create(instructions, voice=call_voice())
+            s = await realtime.create(personalize(instructions, player_name()), voice=call_voice())
         except ProviderError as e:
             raise provider_error(e) from e
         return {"session_id": body.session_id or uuid.uuid4().hex[:12],
@@ -1350,7 +1355,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         async def ask(task: str, image_url: str):
             system = build_instructions(persona(), mode="text", mood=state.mood_summary(),
                                         situation=scene.describe()) + "\n" + task
-            return await looker.look(system, "Here's Tally's screen right now.", image_url, SCREEN_SCHEMA)
+            n = player_name()
+            return await looker.look(personalize(system, n), personalize("Here's Tally's screen right now.", n),
+                                     image_url, SCREEN_SCHEMA)
         try:
             look = await watch.look(body.image, ask)
         except ScreenError as e:

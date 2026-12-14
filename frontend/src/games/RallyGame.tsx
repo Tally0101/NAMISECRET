@@ -125,7 +125,7 @@ export function RallyGame(props: {
     <div className="game-panel" role="dialog" aria-label="Neon Rally">
       <header>
         <span className="game-title">NEON RALLY</span>
-        <span className="game-score"><b>Tally {score[0]}</b> · <b className="nami">{score[1]} Nami</b></span>
+        <span className="game-score"><b>You {score[0]}</b> · <b className="nami">{score[1]} Nami</b></span>
         <button className="icon-btn" onClick={quit} aria-label="Close game">✕</button>
       </header>
       <div className="game-stage">

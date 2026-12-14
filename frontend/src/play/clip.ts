@@ -66,7 +66,7 @@ export function wrap(text: string, max = 30): string[] {
   return lines;
 }
 
-export interface Caption { who: "Tally" | "Nami"; text: string; until: number }
+export interface Caption { who: "You" | "Nami"; text: string; until: number }
 
 /** What both of you said lately, shown for a few seconds each (burned into the clip). */
 export class Captions {

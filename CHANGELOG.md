@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed (she calls every player by their own name)
+- Prompts, tool descriptions and app notes said "Tally" (the developer) hundreds of times, so a
+  buyer's Nami would have called them Tally. Everything sent to a model now goes through
+  backend/nami/personalize.py: the chat provider is wrapped (all chat, game, Minecraft, trivia,
+  Discord and offline calls), and voice-call instructions and screen watching are personalized too.
+  It uses the name from the welcome screen, or "the player" when none was given.
+- Notes the page sends straight into a voice call say "the player" (the name stays in the backend).
+- On-screen labels that said "Tally" (quiz and Neon Rally scores, clip captions) now say "You".
+
 ### Added (protect her data: backups, restore, export)
 - Every database store now has a schema version and numbered upgrade steps (backend/nami/datastore.py),
   so an update that changes a table upgrades old data instead of breaking or wiping it. Data from a

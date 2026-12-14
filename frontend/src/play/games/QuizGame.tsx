@@ -97,7 +97,7 @@ export function QuizGame(props: { nami: PlayNami; mode: "trivia" | "knowme"; onC
     <div className="game-panel play-game" role="dialog" aria-label={title}>
       <header>
         <span className="game-title">{title}</span>
-        {quiz && <span className="game-score"><b>Tally {quiz.tally}</b>{mode === "trivia" && <> · <b className="nami">{quiz.nami} Nami</b></>} <small>({Math.min(quiz.index + (phase === "asking" ? 1 : 0), quiz.questions.length)}/{quiz.questions.length})</small></span>}
+        {quiz && <span className="game-score"><b>You {quiz.tally}</b>{mode === "trivia" && <> · <b className="nami">{quiz.nami} Nami</b></>} <small>({Math.min(quiz.index + (phase === "asking" ? 1 : 0), quiz.questions.length)}/{quiz.questions.length})</small></span>}
         <button className="icon-btn" onClick={props.onClose} aria-label="Close game">✕</button>
       </header>
       <div className="play-body">
