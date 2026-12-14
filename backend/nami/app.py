@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -32,6 +32,7 @@ from .everyday import make_router as everyday_router
 from .expression import CharacterState, StateConfig, classify_text, validate_expression
 from .gaming.agent import GamerAgent
 from .gaming.library import GameLibrary, LibraryError
+from .gaming.luanti import token_ok as luanti_token_ok
 from .gaming.minecraft import McSettings, MinecraftAgent, MinecraftError
 from .gaming.reactions import load_profiles as load_reaction_profiles
 from .gaming.talk import GameTalk
@@ -214,9 +215,18 @@ class ResultIn(BaseModel):
 class McConnectIn(BaseModel):
     host: str = Field(default="127.0.0.1", max_length=253)
     port: int = Field(default=25565, ge=1, le=65535)
-    owner: str = Field(default="", max_length=16)
-    username: str = Field(default="Nami", min_length=1, max_length=16)
+    owner: str = Field(default="", max_length=20)
+    username: str = Field(default="Nami", min_length=1, max_length=20)
     version: str | None = Field(default=None, max_length=12, pattern=r"^[0-9.]+$")
+    game: Literal["minecraft", "luanti"] = "minecraft"
+
+
+class LuantiInstallIn(BaseModel):
+    folder: str | None = Field(default=None, max_length=400)
+
+
+class LuantiLinkIn(BaseModel):
+    events: list[dict] | None = Field(default=None, max_length=300)
 
 
 class McTalkIn(BaseModel):
@@ -1122,7 +1132,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
                         on_playing=lambda label: scene.report(SceneReport(playing=label)),
                         remember=remember_game, spawn=minecraft_spawn,
-                        records_path=settings.data_dir / "mc_challenges.json")
+                        records_path=settings.data_dir / "mc_challenges.json", data_dir=settings.data_dir)
     app.state.minecraft = mc
 
     async def mc_shutdown():   # never leave her bot running in someone's world
@@ -1171,6 +1181,20 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return mc.challenge_mark(body.op)
         except MinecraftError as e:
             raise mc_error(e) from e
+
+    # Luanti: same agent, her body is the nami_buddy mod (gaming/luanti.py). The mod polls this.
+    @app.post("/api/luanti/install")
+    async def lt_install(body: LuantiInstallIn):
+        try:
+            return mc.luanti_install(body.folder or None, port=settings.port)
+        except MinecraftError as e:
+            raise mc_error(e) from e
+
+    @app.post("/api/luanti/link")
+    async def lt_link(body: LuantiLinkIn, x_nami_token: str | None = Header(default=None)):
+        if not luanti_token_ok(settings.data_dir, x_nami_token):
+            raise HTTPException(403, detail={"message": "wrong or missing link token: reinstall the mod from NAMI"})
+        return mc.luanti_poll(body.events or [])
 
     @app.post("/api/minecraft/do")
     async def mc_do(body: McDoIn):

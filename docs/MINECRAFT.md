@@ -4,6 +4,8 @@ Nami joins your Minecraft **Java Edition** world as a real player. She follows y
 mines, fights, builds (pillar, wall, tower, hut, heart, bridge), dances, eats and sleeps, and she
 talks in Minecraft chat **and** out loud in NAMI with her own personality and memories.
 
+Don't have Minecraft? Nami also plays **Luanti**, a free Minecraft-like game: see docs/LUANTI.md.
+
 ## What you need
 - Minecraft Java Edition, version **1.8.8 to 26.1** (what Mineflayer 4.39.1 supports).
 - Node.js (already installed with NAMI).

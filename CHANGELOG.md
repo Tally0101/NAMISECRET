@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added (Luanti, the free Minecraft-like game)
+- Nami can play **Luanti** (free and open source, luanti.org) with you and your friends.
+  🕹 > 🌱 Luanti: Install mod puts her `nami_buddy` mod in Luanti's folder and lets it talk to NAMI
+  on this PC. Open your world, press Let Nami join, and she appears next to you.
+- Same brain, chat, voice and commands as Minecraft: follow, protect, get blocks, craft with the
+  game's recipes, build the same shapes, fight monsters, hide and seek, build-off and the other
+  challenges. She respects protected areas and can't hurt players. Guide: docs/LUANTI.md.
+- The top bar and the Discord status say "Luanti" while she's in a Luanti world.
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

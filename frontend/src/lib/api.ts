@@ -18,7 +18,10 @@ export interface TtsVoice {
   installed: boolean;
 }
 
-export interface McSettings { host: string; port: number; owner: string; username: string; version: string | null }
+export type BlockGame = "minecraft" | "luanti";
+export interface McSettings { host: string; port: number; owner: string; username: string; version: string | null; game: BlockGame }
+/** Luanti: where her mod is installed and whether the game is talking to NAMI right now. */
+export interface LuantiView { folder: string | null; mod_installed: boolean; linked: boolean }
 export interface McEvent { id: number; t: number; kind: "say" | "chat" | "info" | "action" | "error"; text: string; expression: ExpressionEvent | null }
 export interface McStatus {
   health?: number; food?: number; pos?: number[]; day?: boolean; gamemode?: string; holding?: string | null;
@@ -41,6 +44,7 @@ export interface McView {
   phase: "off" | "starting" | "connecting" | "playing" | "ended" | "error"; reason: string; settings: McSettings;
   status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
   challenge?: McChallengeView;
+  luanti?: LuantiView;
 }
 
 export interface ScreenState {
@@ -232,6 +236,8 @@ export const api = {
   mcInstall: () => post<McView>("/api/minecraft/install", {}),
   mcConnect: (s: McSettings) => post<McView>("/api/minecraft/connect", s),
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
+  luantiInstall: (folder: string | null) => post<McView & { install?: { mod_dir: string; conf_changed: boolean } }>(
+    "/api/luanti/install", { folder }),
   mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   mcChallenge: (op: "start" | "end" | "tally_done" | "split" | "finished" | "found",

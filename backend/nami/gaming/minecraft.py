@@ -1,4 +1,4 @@
-"""Nami plays Minecraft (Java Edition) with Tally as a real player in their world.
+"""Nami plays Minecraft (Java Edition) or Luanti with Tally as a real player in their world.
 
 Her body is a Mineflayer bot (minecraft/bot.mjs, Node) that this module starts and talks to
 over stdin/stdout. Her brain is her normal chat provider (NVIDIA, OpenAI, Anthropic): when
@@ -11,6 +11,10 @@ Safety rules:
 - She only claims something worked once the bot reports it ("done" results go back to her).
 - Every model call is budget-checked and recorded (NVIDIA's free tier records nothing).
 - The bot only joins the server address Tally gives; it has no AI or internet access itself.
+
+Luanti (free and open source, luanti.org) uses the same agent: her body there is a Lua mod
+(luanti/nami_buddy) linked through gaming/luanti.py instead of the Node bot. Same commands,
+same brain, same challenges. Settings.game picks the body.
 """
 
 from __future__ import annotations
@@ -27,13 +31,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..intelligence.providers import ChatMessage, ProviderError
+from . import luanti
 from .challenges import BLUEPRINTS, Challenges, Step
+from .shapes import shape_cells
+
+GAMES = {"minecraft": "Minecraft", "luanti": "Luanti"}
 
 SHAPES = ("pillar", "wall", "tower", "hut", "heart", "bridge", *[b for b in BLUEPRINTS if b not in ("hut", "tower", "heart")])
 EMOTES = ("jump", "spin", "crouch", "dance")
 ACTIONS = ("follow", "guard", "come", "stop", "goto", "collect", "attack", "build", "look",
            "emote", "eat", "give", "sleep", "explore", "craft", "hide", "seek", "stay")
 NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
+PLAYER = re.compile(r"^[A-Za-z0-9_\-]{1,20}$")     # a player named in a command (Minecraft or Luanti)
 WORD = re.compile(r"^[a-z0-9_]{1,32}$")
 TAG = re.compile(r"\[\[\s*do\s*:\s*([^\]\n]{1,80})\]\]", re.I)
 MIN_GAP_S = 8.0          # game events: at most one model call every few seconds
@@ -58,7 +67,7 @@ def parse_do(text: str) -> dict | None:
         if len(rest) <= i:
             return None
         raw = text.strip().split()[i + 1]          # keep the player's capitals
-        return raw if NAME.match(raw) else None
+        return raw if PLAYER.match(raw) else None
 
     if t in ("follow", "guard", "come", "look", "hide", "seek"):
         return {"type": t, "player": player(0)}
@@ -98,7 +107,7 @@ def parse_do(text: str) -> dict | None:
         count = int(rest[1]) if len(rest) > 1 and rest[1].isdigit() else None
         who = rest[2] if len(rest) > 2 else None
         return {"type": t, "item": rest[0], "count": max(1, min(count, 64)) if count else None,
-                "player": text.strip().split()[3] if who and NAME.match(text.strip().split()[3]) else None}
+                "player": text.strip().split()[3] if who and PLAYER.match(text.strip().split()[3]) else None}
     return None
 
 
@@ -167,10 +176,10 @@ def describe_action(a: dict) -> str:
 
 
 MC_TASK = """
-## You're playing Minecraft with Tally right now
-You're IN Tally's Minecraft Java world as a real player called {bot}. Tally's Minecraft name is
+## You're playing {game} with Tally right now
+You're IN Tally's {world} as a real player called {bot}. Tally's {game} name is
 {owner}. You both see the same world; whatever you write here is said out loud in your voice
-AND typed into Minecraft chat, so people watching the stream see it.
+AND typed into {game} chat, so people watching the stream see it.{game_note}
 Be the best co-op buddy: lively, playful, funny and a bit dramatic about the game (creepers are
 your nemesis, diamonds make you scream), cheer Tally on, tease a little, never mean. Keep it to
 ONE or two short lines (max 25 words). No emojis, no stage directions.
@@ -198,6 +207,11 @@ What happened recently (oldest first):
 """
 
 
+LUANTI_NOTE = ("\nLuanti is a free, open-source block game a lot like Minecraft. Differences: logs are 'tree' "
+               "and planks are 'wood' in item names, there's no hunger and no crafting table (crafting is by hand), "
+               "and you can't sleep in beds. The commands below work the same.")
+
+
 @dataclass
 class McEvent:
     id: int
@@ -217,10 +231,11 @@ class McSettings:
     owner: str = ""          # Tally's Minecraft name
     username: str = "Nami"   # her name in the game
     version: str | None = None
+    game: str = "minecraft"  # minecraft (Java, Mineflayer bot) | luanti (nami_buddy mod)
 
     def public(self) -> dict:
         return {"host": self.host, "port": self.port, "owner": self.owner, "username": self.username,
-                "version": self.version}
+                "version": self.version, "game": self.game}
 
 
 @dataclass
@@ -246,8 +261,14 @@ class MinecraftAgent:
                  remember: Callable[[str], None] | None = None,
                  spawn: Callable[..., Awaitable[object]] | None = None,
                  clock: Callable[[], float] = time.monotonic,
-                 records_path: Path | None = None):
+                 records_path: Path | None = None, data_dir: Path | None = None,
+                 luanti_spawn: Callable[[], object] | None = None):
         self.dir = bot_dir(repo_root)
+        self.repo_root = repo_root
+        self.data_dir = data_dir or repo_root / "data"
+        self._luanti_spawn = luanti_spawn or (lambda: luanti.LuantiLink())
+        self.luanti_folder: Path | None = None     # Tally's Luanti user folder (where the mod went)
+        self.luanti_seen = -1e9                    # last time the mod polled (any session or none)
         self.get_provider = get_provider
         self.instructions = instructions      # (query) -> system prompt with personality + memories
         self.budget_check = budget_check
@@ -287,16 +308,26 @@ class MinecraftAgent:
     def installed(self) -> bool:
         return (self.dir / "node_modules" / "mineflayer").is_dir()
 
+    @property
+    def game_name(self) -> str:
+        return GAMES.get(self.settings.game, "Minecraft")
+
+    def luanti_view(self) -> dict:
+        folder = self.luanti_folder or luanti.detect_folder()
+        return {"folder": str(folder) if folder else None, "mod_installed": luanti.mod_installed(folder),
+                "linked": self.clock() - self.luanti_seen < 6.0}
+
     def snapshot(self, since: int = 0) -> dict:
         return {"phase": self.phase, "reason": self.reason, "settings": self.settings.public(),
                 "status": self.status, "installed": self.installed(), "node": find_node() is not None,
                 "spent_usd": round(self.spent, 4), "challenge": self.challenges.public(),
+                "luanti": self.luanti_view(),
                 "events": [e.public() for e in self.events if e.id > since]}
 
     def playing_label(self) -> str:
         if self.phase != "playing":
             return ""
-        return f"Minecraft with Tally (you're in their world as {self.settings.username})"[:80]
+        return f"{self.game_name} with Tally (you're in their world as {self.settings.username})"[:80]
 
     def status_text(self) -> str:
         s = self.status
@@ -313,6 +344,33 @@ class MinecraftAgent:
                 f"doing now: {s.get('task') or s.get('mode') or 'nothing'}")
 
     # -- process -----------------------------------------------------------------
+    # -- Luanti: the mod polls us (POST /api/luanti/link) --------------------------------
+    def luanti_install(self, folder: str | None, port: int = 8765) -> dict:
+        path = Path(folder).expanduser() if folder else luanti.detect_folder()
+        if path is None:
+            raise MinecraftError("couldn't find Luanti's folder. In Luanti: About tab > Open User Data "
+                                 "Directory, then paste that path here.")
+        try:
+            info = luanti.install_mod(self.repo_root, self.data_dir, path, port)
+        except (luanti.LuantiError, OSError) as e:
+            raise MinecraftError(str(e)) from e
+        self.luanti_folder = path
+        self._emit("info", f"Installed Nami's Luanti mod in {info['mod_dir']}")
+        return {**self.snapshot(), "install": info}
+
+    def luanti_poll(self, events: list[dict]) -> dict:
+        """One request from the mod. Returns the commands for it (and whether a session is on)."""
+        self.luanti_seen = self.clock()
+        proc = self._proc
+        if self.settings.game != "luanti" or not isinstance(proc, luanti.LuantiLink) or proc.closed:
+            return {"cmds": [], "session": False}
+        return {"cmds": proc.poll(events), "session": True}
+
+    async def _spawn_body(self):
+        if self.settings.game == "luanti":
+            return self._luanti_spawn()
+        return await self._spawn()
+
     async def _spawn_node(self):
         node = find_node()
         if not node:
@@ -339,24 +397,33 @@ class MinecraftAgent:
             self._proc.stdin.write((json.dumps(obj) + "\n").encode())
 
     async def connect(self, s: McSettings) -> dict:
-        if not NAME.match(s.username) or (s.owner and not NAME.match(s.owner)):
-            raise MinecraftError("Minecraft names are 1-16 letters, numbers or _")
-        if not re.match(r"^[A-Za-z0-9.\-]{1,253}$", s.host) or not 1 <= s.port <= 65535:
-            raise MinecraftError("check the server address and port")
-        if not self.installed():
-            raise MinecraftError("Minecraft parts aren't installed yet: press Install first")
+        if s.game not in GAMES:
+            raise MinecraftError("pick Minecraft or Luanti")
+        if s.game == "luanti":
+            if not luanti.NAME.match(s.username) or (s.owner and not luanti.NAME.match(s.owner)):
+                raise MinecraftError("Luanti names are 1-20 letters, numbers, - or _")
+        else:
+            if not NAME.match(s.username) or (s.owner and not NAME.match(s.owner)):
+                raise MinecraftError("Minecraft names are 1-16 letters, numbers or _")
+            if not re.match(r"^[A-Za-z0-9.\-]{1,253}$", s.host) or not 1 <= s.port <= 65535:
+                raise MinecraftError("check the server address and port")
+            if not self.installed():
+                raise MinecraftError("Minecraft parts aren't installed yet: press Install first")
         await self.disconnect(quiet=True)
         self.settings = s
         self.phase, self.reason, self.status = "starting", "", {}
         self.counters = Counters(started=time.time())
         self._log.clear()
         self._history.clear()
-        self._proc = await self._spawn()
+        self._proc = await self._spawn_body()
         self._reader = asyncio.create_task(self._read())
         self._send({"cmd": "connect", "host": s.host, "port": s.port, "username": s.username,
-                    "version": s.version})
+                    "version": s.version, "owner": s.owner})
         self.phase = "connecting"
-        self._emit("info", f"Joining {s.host}:{s.port} as {s.username}…")
+        if s.game == "luanti":
+            self._emit("info", f"Waiting for your Luanti world to let {s.username} in…")
+        else:
+            self._emit("info", f"Joining {s.host}:{s.port} as {s.username}…")
         return self.snapshot()
 
     async def disconnect(self, quiet: bool = False) -> dict:
@@ -397,7 +464,7 @@ class MinecraftAgent:
             return
         did = ", ".join(f"{k} x{v}" for k, v in self.counters.done.most_common(5)) or "mostly hung out"
         deaths = f", died {self.counters.deaths} time(s)" if self.counters.deaths else ""
-        self.remember(f"Played Minecraft with Tally for {round(mins)} minutes; you did: {did}{deaths}")
+        self.remember(f"Played {self.game_name} with Tally for {round(mins)} minutes; you did: {did}{deaths}")
 
     async def _read(self) -> None:
         assert self._proc and self._proc.stdout
@@ -415,20 +482,24 @@ class MinecraftAgent:
                 self._emit("error", f"{type(e).__name__}: {e}"[:200])
         if self.phase in ("connecting", "playing", "starting"):
             self.phase = "ended"
-            self.reason = self.reason or "her Minecraft body stopped"
+            self.reason = self.reason or f"her {self.game_name} body stopped"
             self.on_playing("")
 
     async def _on_message(self, m: dict) -> None:
         ev = m.get("ev")
         if ev == "status":
             m.pop("ev", None)
+            for k in ("inventory", "players", "mobs"):     # Luanti's JSON writes an empty list as null
+                if not isinstance(m.get(k), list):
+                    m[k] = []
             self.status = m
             self._challenge_step(self.challenges.on_status(m))
         elif ev == "spawn":
             if m.get("first"):
                 self.phase = "playing"
                 self.on_playing(self.playing_label())
-                self._emit("info", f"In the world (Minecraft {m.get('version')})")
+                v = str(m.get("version") or "")
+                self._emit("info", f"In the world ({v if v.startswith('Luanti') else 'Minecraft ' + v})")
                 self._last_activity = self.clock()
                 self._idle = asyncio.create_task(self._idle_loop())
                 self._spawn_brain("event", "[game] you just joined Tally's world. Say hi to Tally in a fun way "
@@ -443,7 +514,7 @@ class MinecraftAgent:
             mentioned = self.settings.username.lower() in text.lower()
             if is_owner or mentioned:
                 label = "Tally" if is_owner else who
-                self._spawn_brain("chat", f"[{label} in Minecraft chat] {text}", important=True,
+                self._spawn_brain("chat", f"[{label} in {self.game_name} chat] {text}", important=True,
                                   quick=quick_intent(text, self.settings.owner or None) if is_owner else None)
         elif ev == "event":
             kind, detail = str(m.get("kind")), str(m.get("detail", ""))[:200]
@@ -501,7 +572,9 @@ class MinecraftAgent:
     # -- acting ------------------------------------------------------------------
     async def act(self, action: dict, wait: bool = False) -> dict:
         if self.phase != "playing":
-            raise MinecraftError("Nami isn't in a Minecraft world right now")
+            raise MinecraftError(f"Nami isn't in a {self.game_name} world right now")
+        if self.settings.game == "luanti" and action.get("type") == "build" and "cells" not in action:
+            action = {**action, "cells": shape_cells(action["shape"])}   # the mod gets the plan with the order
         self._act_id += 1
         aid = self._act_id
         fut = asyncio.get_running_loop().create_future()
@@ -543,7 +616,10 @@ class MinecraftAgent:
             if not offline:
                 try:
                     self.budget_check()
+                    lt = self.settings.game == "luanti"
                     task = MC_TASK.format(bot=self.settings.username, owner=self.settings.owner or "Tally",
+                                          game=self.game_name, world="Luanti world" if lt else "Minecraft Java world",
+                                          game_note=LUANTI_NOTE if lt else "",
                                           challenge=self.challenges.prompt_text(),
                                           status=self.status_text(), log="\n".join(self._log) or "(nothing yet)")
                     result = await p.respond(self.instructions(prompt) + "\n" + task,
@@ -605,7 +681,9 @@ class MinecraftAgent:
 
     def challenge_start(self, kind: str, opts: dict | None = None) -> dict:
         if self.phase != "playing":
-            raise MinecraftError("Nami isn't in a Minecraft world right now")
+            raise MinecraftError(f"Nami isn't in a {self.game_name} world right now")
+        if kind == "speedrun" and self.settings.game == "luanti":
+            raise MinecraftError("the speedrun splits are Minecraft items; try another challenge in Luanti")
         if self.challenges.active():
             self._challenge_step(self.challenges.end())
         try:
@@ -626,7 +704,7 @@ class MinecraftAgent:
     async def talk(self, text: str) -> dict:
         """Tally talks to her from NAMI (typed or voice) while she's in the game."""
         if self.phase != "playing":
-            raise MinecraftError("Nami isn't in a Minecraft world right now")
+            raise MinecraftError(f"Nami isn't in a {self.game_name} world right now")
         self._last_activity = self.clock()
         self._log.append(f"Tally (in NAMI): {text[:300]}")
         return await self.think("talk", f"[Tally, talking to you in NAMI] {text[:500]}", important=True,

@@ -495,3 +495,22 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+
+## ADR-041: Luanti body = a Lua mod with an entity, polled over HTTP; same agent as Minecraft (2026-12-14)
+- Nami's Luanti body is `luanti/nami_buddy`, a server-side mod that spawns one buddy entity next to
+  Tally and runs the same closed command set as the Mineflayer bot. There is no maintained Luanti
+  client library to log in as a player, and a mod works in singleplayer with nothing to install.
+- Mods can't listen on sockets, so the mod polls `POST /api/luanti/link` (4/s while playing, every
+  2 s otherwise) with its events and gets queued commands back. A token in the mod's `link.conf`
+  (written by NAMI's installer, stored in data/luanti_link_token, never returned by any endpoint)
+  keeps other local programs and web pages from driving her.
+- `LuantiLink` imitates the bot process (stdin/stdout/wait/kill), so `MinecraftAgent` runs both
+  games: same brain prompt (with a short Luanti note), chat, reactions, memories, challenges and
+  `/api/minecraft/*` endpoints; `settings.game` picks the body. Build plans are sent with the build
+  command (gaming/shapes.py, checked against minecraft/lib.mjs) so the Lua stays small.
+- Safety in the mod itself: respects `core.is_protected`, never punches players, never places a
+  block inside an entity, not saved with the world (`static_save = false`), leaves when NAMI stops
+  answering for 15 s.
+- The panel's game switch lives in the Minecraft panel (one 🕹 entry for block games); the speedrun
+  challenge is hidden for Luanti because its splits are Minecraft item names.

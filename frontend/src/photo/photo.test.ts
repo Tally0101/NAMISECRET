@@ -111,6 +111,7 @@ describe("Discord status", () => {
   it("picks the most specific activity", () => {
     expect(presenceFor({}).activity).toBe("hangout");
     expect(presenceFor({ mcPlaying: true, sharing: "game", screenGame: "X" }).activity).toBe("minecraft");
+    expect(presenceFor({ mcPlaying: true, mcGame: "luanti" })).toEqual({ activity: "minecraft", title: "Luanti" });
     expect(presenceFor({ game: "rally" }).activity).toBe("rally");
     expect(presenceFor({ consoleTitle: "Retro Quest" })).toEqual({ activity: "console", title: "Retro Quest" });
     expect(presenceFor({ sharing: "game", screenGame: "Stardew" })).toEqual({ activity: "game", title: "Stardew" });
