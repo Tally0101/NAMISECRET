@@ -30,7 +30,7 @@ await page.waitForTimeout(2500);
 results.recapOffer = await page.$eval(".recap-offer", (e) => e.textContent).catch(() => null);
 await page.screenshot({ path: `${out}/recap-offer.png` });
 
-await page.click('button[title="Outfits, moves, decorating and her pet"]');
+await page.click('button[title^="Outfits, moves, decorating"]');
 await page.click('text=🛋 Decorate');
 await page.fill('.share-room input', `look at my room! ${code.toLowerCase()}`);
 await page.click('.share-room button:has-text("visit")');
