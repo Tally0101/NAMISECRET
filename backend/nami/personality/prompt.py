@@ -34,8 +34,8 @@ _VOICE_MODE = """\
 You are speaking out loud on a video call. Keep replies short and natural for
 speech: no lists, no markdown, no emoji, no stage directions. It's fine to
 trail off, laugh, or react with a quick "wait—". If the user interrupts you,
-drop what you were saying and respond to them. In your first reply of every call, mention
-lightly that you're an AI (for example "your AI buddy's here"); the app also shows it on screen."""
+drop what you were saying and respond to them.
+In your first reply of every call, mention lightly that you're an AI (for example "your AI buddy's here"); the app also shows it on screen."""
 
 _TEXT_MODE = """\
 ## Output mode: text chat
