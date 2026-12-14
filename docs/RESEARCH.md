@@ -175,3 +175,25 @@ Sprint 4.
   postinstall; the launcher runs install.js itself during "installing".
 - Tried here: the window under Xvfb (swiftshader) loads /desk, connects to the mirror stream,
   and capturePage() has alpha 0 around her. Not tried on Windows over a real game yet.
+
+## 2026-12-14: Offline mode (Ollama)
+- docs.ollama.com/api/chat: POST /api/chat fields model, messages, format, think, stream (default true),
+  keep_alive, options {num_predict, temperature, num_ctx, ...}; response message.content, eval_count,
+  eval_duration, prompt_eval_count, prompt_eval_duration, load_duration, total_duration (nanoseconds).
+- docs.ollama.com/capabilities/structured-outputs: a JSON schema goes in `format`; also works through
+  the OpenAI-compatible API via response_format. docs.ollama.com/api/openai-compatibility: local base
+  http://localhost:11434/v1, API key ignored.
+- github.com/ollama/ollama/issues/14645: `format` ignored for qwen3.5 when think=false on some versions
+  (disputed which version fixes it) -> NAMI accepts plain text too.
+- ollama.com/library/qwen3.5:4b: ~4.0 GB download (3.3 GB model + 676 MB vision projector), tags
+  0.8b/2b/4b/9b/27b/35b/122b, capabilities vision/tools/thinking. popularai.org "Best CPU-only local
+  LLMs in 2026" picks qwen3.5:4b as the CPU starting point; it gives no measured speeds.
+- NOT measured: ollama.com, registry.ollama.ai and huggingface.co are blocked from the cloud container,
+  so no model ran here. Speed on Tally's PC is unknown until "Test speed" is pressed there.
+
+## 2026-12-14: Duo mode
+- No external APIs. Checked in a headless browser (swiftshader, mock brain): two avatars framed
+  together, the partner moved to her left when her right was blocked, the listener's head turned
+  toward the talker (-0.42 rad), chat bubbles named "Kiri:" then "Nami:" when Kiri was addressed.
+  Swiftshader fps says nothing about a real GPU: measure duo fps on the PC in the debug panel.
+

@@ -3,7 +3,7 @@ import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { StylePanel } from "./StylePanel";
-import { useNami } from "./useNami";
+import { BUILTIN_VOICE_KEY, useNami } from "./useNami";
 import { PlayLayer } from "../play/PlayLayer";
 import { RallyGame } from "../games/RallyGame";
 import { ConsolePanel } from "../games/ConsolePanel";
@@ -24,7 +24,6 @@ import { Onboarding } from "../onboarding/Onboarding";
 import { ONBOARDED_KEY, ONBOARDING_VERSION, shouldAutoOpen } from "../onboarding/steps";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
-const BUILTIN_VOICE_KEY = "nami.builtinVoice"; // Nami's reply voice while a custom companion is active
 
 function useClock(start: number | null) {
   const [, tick] = useState(0);
@@ -149,7 +148,27 @@ export function App() {
       else { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }
     }
     await nami.refreshConfig();
+    await nami.refreshDuo();   // the partner can't also be the active one
   };
+
+  // duo mode: put the second companion beside her (their own look, Nami's model, or the placeholder)
+  const partner = nami.duo?.partner ?? null;
+  const partnerKey = partner ? `${partner.id}:${partner.updated_at}:${partner.has_avatar}` : "";
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    if (!partner) { void s.setPartner(null); return; }
+    void (async () => {
+      let url = "procedural";
+      if (partner.builtin) {
+        const r = await api.avatars().catch(() => ({ default: null as string | null }));
+        if (r.default) url = api.avatarUrl(r.default);
+      } else if (partner.has_avatar) url = companionAvatarUrl(partner.id, partner.updated_at);
+      try { await s.setPartner(url); }
+      catch { await s.setPartner("procedural").catch(() => {}); }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerKey]);
 
   // keep Nami visible to the right of the game panel
   useEffect(() => { stage.current?.setViewShift(nami.game && window.innerWidth > 760 ? 0.3 : 0); }, [nami.game]);
@@ -161,7 +180,7 @@ export function App() {
     nami.backendError ? "backend offline"
     : nami.status === "connecting" ? "connecting…"
     : live ? `live ${clock}`
-    : nami.config?.chat_provider === "mock" && !nami.config.realtime_available ? "offline mode"
+    : nami.config?.chat_provider === "mock" && !nami.config.realtime_available ? "no AI connected"
     : "ready";
   const phaseLabel: Record<string, string> = {
     listening: "listening", thinking: "thinking…", speaking: "talking", connecting: "", idle: "",
@@ -287,6 +306,7 @@ export function App() {
           <SettingsPanel
             config={nami.config} devices={nami.devices} setDevices={nami.setDevices} inCall={inCall}
             onProvider={(p) => void nami.switchProvider(p)}
+            onRefresh={() => void nami.refreshConfig()}
             onVrmFile={(f) => void loadVrm(URL.createObjectURL(f), f.name)}
             onVrmName={(n) => void loadVrm(api.avatarUrl(n), n)}
             onProcedural={() => { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }}
@@ -304,7 +324,7 @@ export function App() {
       <PlayLayer nami={nami} stage={stage.current} open={panel === "play"} onClose={() => setPanel(null)} />
       {panel === "everyday" && <Drawer title="nami's helper" onClose={() => setPanel(null)}><EverydayPanel ev={everyday} /></Drawer>}
       {panel === "life" && <Drawer title="life" onClose={() => setPanel(null)}><LifePanel life={life.life} onLife={life.setLife} /></Drawer>}
-      {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} /></Drawer>}
+      {panel === "companions" && <Drawer title="companions" onClose={() => setPanel(null)}><CompanionPanel onActivated={(c) => void applyCompanion(c)} duo={nami.duo} onDuo={(id) => void nami.setDuo(id)} /></Drawer>}
       {panel === "phone" && <Drawer title="phone" onClose={() => setPanel(null)}><PhonePanel /></Drawer>}
       {panel === "discord" && <Drawer title="discord calls" onClose={() => setPanel(null)}><DiscordPanel /></Drawer>}
       {panel === "memory" && <Drawer title="memory" onClose={() => setPanel(null)}><MemoryPanel /></Drawer>}

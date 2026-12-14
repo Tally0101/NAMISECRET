@@ -24,6 +24,9 @@ export class BrowserSpeech {
     return voices[0] ?? null;
   }
 
+  /** Duo mode: the second companion's voice sits higher when both use the same voice. */
+  pitch = 1;
+
   speak(text: string, onStart?: () => void, onEnd?: () => void) {
     if (!this.supported) { onEnd?.(); return; }
     this.cancel();
@@ -31,7 +34,7 @@ export class BrowserSpeech {
     const u = new SpeechSynthesisUtterance(text);
     if (this.voice) u.voice = this.voice;
     u.rate = 1.05;
-    u.pitch = 1.1;
+    u.pitch = Math.min(2, 1.1 * this.pitch);
     u.onstart = () => { this.lipSync.speaking = true; onStart?.(); };
     const end = () => { this.lipSync.speaking = false; onEnd?.(); };
     u.onend = end;

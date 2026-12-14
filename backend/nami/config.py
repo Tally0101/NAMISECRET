@@ -41,7 +41,7 @@ class Settings(BaseModel):
     # Discord voice calls: Nami's own bot account (Developer Portal -> Bot -> Reset Token)
     discord_bot_token: str | None = None
 
-    # Text (non-realtime) conversation provider: anthropic | openai | nvidia | mock
+    # Text (non-realtime) conversation provider: anthropic | openai | nvidia | local | mock
     chat_provider: str = "mock"
     anthropic_model: str = "claude-opus-5-5"
     anthropic_effort: str = "low"
@@ -50,6 +50,11 @@ class Settings(BaseModel):
     nvidia_reasoning_effort: str = "none"  # none | low | high (none = fastest replies)
     # NVIDIA model that looks at game frames (Nemotron VL reads images; free endpoint)
     nvidia_vision_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    # Offline mode: a model on this PC. "ollama" (default) or "openai" (llama.cpp llama-server, LM Studio)
+    local_url: str = "http://127.0.0.1:11434"
+    local_model: str = "qwen3.5:4b"
+    local_api: str = "ollama"
+    local_ctx: int = 8192
     # Free voice calls: local speech-to-text (faster-whisper model name, CPU int8)
     stt_model: str = "base.en"
 
@@ -95,6 +100,7 @@ class Settings(BaseModel):
             out.append("openai")
         if self.nvidia_api_key:
             out.append("nvidia")
+        out.append("local")  # offline mode needs no key (the app checks the local server is running)
         return out
 
     @property
@@ -172,6 +178,10 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "nvidia_reasoning_effort": _env("NAMI_NVIDIA_REASONING_EFFORT"),
         "nvidia_vision_model": _env("NAMI_NVIDIA_VISION_MODEL"),
         "stt_model": _env("NAMI_STT_MODEL"),
+        "local_url": _env("NAMI_LOCAL_URL"),
+        "local_model": _env("NAMI_LOCAL_MODEL"),
+        "local_api": _env("NAMI_LOCAL_API"),
+        "local_ctx": _env("NAMI_LOCAL_CTX"),
         "tts_voice": _env("NAMI_TTS_VOICE"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),
@@ -194,7 +204,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         overrides["anthropic_model"] = chat.model
     if chat.provider == "nvidia" and overrides["nvidia_chat_model"] is None:
         overrides["nvidia_chat_model"] = chat.model
-    if overrides["chat_provider"] is None and chat.provider in ("openai", "anthropic", "nvidia"):
+    if chat.provider == "local" and overrides["local_model"] is None:
+        overrides["local_model"] = chat.model
+    if overrides["chat_provider"] is None and chat.provider in ("openai", "anthropic", "nvidia", "local"):
         overrides["chat_provider"] = chat.provider
     voice = router.route("voice")
     if voice.provider == "openai-realtime" and overrides["realtime_model"] is None:
@@ -221,6 +233,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     s.data_dir = Path(s.data_dir)
     s.port = int(s.port)
     s.phone_port = int(s.phone_port)
+    s.local_ctx = int(s.local_ctx)
     if s.chat_provider not in s.available_providers:
         # Requested provider has no key: fall back to the best available one.
         s.chat_provider = next(

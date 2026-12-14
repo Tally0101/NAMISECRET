@@ -79,6 +79,13 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ⬜ ElevenLabs voice in Discord (request PCM output), interrupting her when someone talks over her
 - ⬜ Mirror her Discord lines on the 3D avatar in NAMI (lip sync)
 
+## Offline mode + duo mode (ideas 9 and 4 of the 10-ideas doc, 2026-12-14) 🟡
+- [x] Offline brain on the PC (Ollama / llama.cpp), download + speed test in Settings
+- [ ] Measure speed on Tally's PC (Settings → Offline mode → Test speed) and pick the default model
+- [ ] Offline vision (qwen3.5 reads images) for screen watching without a key
+- [x] Duo mode: second companion beside her, turn-taking, own voices, two-person framing
+- [ ] Measure duo fps on the PC with two VRMs; partner path-finding and sitting together
+
 ## Sprint 2 — Natural conversation
 - V-1 (P1) Barge-in polish: track playback position and send
   `conversation.item.truncate` so the transcript matches what was heard.

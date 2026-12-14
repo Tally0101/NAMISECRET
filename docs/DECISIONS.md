@@ -393,3 +393,27 @@ documented by Discord and may break with Discord changes. Not tested against rea
   buttons fall back to their tooltip.
 - Auto-open: once per ONBOARDING_VERSION (localStorage `nami.onboarded`), and never when a
   user profile already exists (people who set NAMI up by hand).
+
+## ADR-034: Offline brain via Ollama, measured on the player's PC (2026-12-14)
+Context: Nami needs a mode that works with no key and no internet, on modest integrated graphics.
+Decision: a `local` provider (`intelligence/providers/local_provider.py`) talks to Ollama's native
+`/api/chat` (JSON schema in `format`, `think: false`, `keep_alive` 30 m) or any OpenAI-compatible
+local server. It is always listed as a provider (no key); errors say what to do ("start Ollama",
+"press Download"). Default model qwen3.5:4b with qwen3.5:2b suggested for slow PCs. Plain-text replies
+are accepted because some Ollama versions ignore `format` with thinking off. Speed is never promised:
+the app measures two real replies with her full prompt and gives advice from the measured tokens/s.
+Consequences: no vision offline yet (game watching still needs NVIDIA/OpenAI); first reply loads the
+model and can take a while; every reply re-reads her prompt because it carries the live room state.
+
+## ADR-035: Duo mode: two companions, turn-taking, two at most (2026-12-14)
+Context: players want two companions together in the room.
+Decision: one partner (stored in `data/companions/duo.json`) beside the active companion. A chat message
+gets two model calls: the addressed one first, the other adds one line with a "follow-up" note. Each
+call uses its own personality; history is rebuilt per speaker (`duo.duo_history`: other speakers'
+lines become labelled user-side lines, merged so roles alternate). Turns now store a `speaker` column.
+Only the lead performs room actions and changes the saved character state. On stage the partner has
+its own AnimationDirector, mouth and ReplyVoice; framing aims between both heads. Max two avatars,
+because each VRM adds skinning and spring-bone time every frame.
+Consequences: twice the AI use per message in duo mode; realtime calls stay one-on-one; phone chat
+stays one-on-one; the partner follows her in a straight line (no path-finding) and doesn't sit.
+

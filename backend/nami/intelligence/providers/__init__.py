@@ -24,6 +24,10 @@ def make_provider(name: str, settings) -> ChatProvider:
 
         return NvidiaProvider(settings.nvidia_api_key, settings.nvidia_chat_model,
                               settings.nvidia_reasoning_effort)
+    if name == "local":  # offline: a model on this PC (Ollama / llama.cpp), no key
+        from .local_provider import LocalProvider
+
+        return LocalProvider(settings.local_url, settings.local_model, settings.local_api, settings.local_ctx)
     if name == "mock":
         return MockProvider()
     raise ProviderError(name, "unknown provider")
