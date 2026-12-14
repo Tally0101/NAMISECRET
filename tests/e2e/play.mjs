@@ -100,7 +100,9 @@ await page.screenshot({ path: `${out}/play-cohost.png` });
 await tab("watch");
 results.watch = await page.isVisible('button:has-text("start a watch party")');
 
-// overlay page: transparent background
+// overlay page: transparent background. Close the app page first: two pages both rendering
+// WebGL on the CPU (SwiftShader) starve each other on 2-core CI runners and the screenshot times out.
+await page.close();
 const ov = await browser.newPage({ viewport: { width: 600, height: 800 } });
 ov.on("pageerror", (e) => errors.push(`overlay: ${e}`));
 await ov.goto(`${base}/overlay`, { waitUntil: "networkidle" });
