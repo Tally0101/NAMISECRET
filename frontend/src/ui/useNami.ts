@@ -24,6 +24,9 @@ import type { Reaction } from "../games/banter";
 import type { GameSummary } from "../games/RallyGame";
 import type { RtAction } from "../voice/realtimeEvents";
 
+const BRAINS: Record<string, string> = { openai: "OpenAI", anthropic: "Claude", nvidia: "NVIDIA", local: "the offline brain" };
+export const brainLabel = (name: string) => BRAINS[name] ?? name;
+
 export interface ChatLine { id: number; role: "user" | "assistant" | "system"; text: string; channel: "voice" | "text"; who?: string }
 
 /** Nami's reply voice id while a custom companion is active (App keeps it here). */
@@ -575,6 +578,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         rest();
         return;
       }
+      if (r.fallback_from) addLine("system", `${brainLabel(r.fallback_from)} had a problem, so ${brainLabel(r.provider)} answered this time.`, channel);
       if (r.duo) playDuo(r, channel, rest);
       else addLine("assistant", r.reply, channel);
       if (!r.duo) express(r.expression);

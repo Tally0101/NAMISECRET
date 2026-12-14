@@ -12,6 +12,7 @@ Doodles are picked here from a closed set of emoji, never by the model.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import json
 import re
 import sqlite3
@@ -20,6 +21,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from .. import clock as clk, datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS journal (
@@ -32,6 +34,9 @@ CREATE TABLE IF NOT EXISTS journal (
     deleted INTEGER NOT NULL DEFAULT 0
 );
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
 
 DOODLES = ("💖", "⭐", "🎮", "🏆", "😤", "🎂", "🎃", "🎄", "🎆", "🌙", "🎵", "📖", "☕", "🐱", "✨")
 _KEYWORDS = [
@@ -106,15 +111,13 @@ class Journal:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "journal", MIGRATIONS)
 
     # -- reading the day's conversation (the turns table, written by memory/store.py)
     def _day_range(self, day: str) -> tuple[float, float]:
         d = dt.date.fromisoformat(day)
-        start = dt.datetime.combine(d, dt.time()).timestamp()   # local midnight
-        end = dt.datetime.combine(d + dt.timedelta(days=1), dt.time()).timestamp()
+        start, end = clk.day_bounds(d)   # local midnight to midnight (23/25 h on DST days)
         return start, end
 
     def turns_on(self, day: str) -> list[tuple[float, str, str]]:
@@ -194,6 +197,7 @@ class Journal:
             try:
                 result = await writer(day, text_log)
             except Exception:   # noqa: BLE001 - any model/budget problem: fall back to the template
+                logging.getLogger("nami").warning("diary: model entry failed, using the template", exc_info=True)
                 result = None
         late = any(dt.datetime.fromtimestamp(t).hour >= 23 or dt.datetime.fromtimestamp(t).hour < 4
                    for t, _, _ in turns)

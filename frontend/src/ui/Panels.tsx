@@ -10,6 +10,7 @@ import type { ChatLine, DebugInfo } from "./useNami";
 import { OfflinePanel } from "./OfflinePanel";
 import { t } from "../i18n";
 import { ago, categoryLabel, KIND_LABEL, MEMORY_CATEGORIES, ORIGIN_LABEL, viewMemories } from "./memoryView";
+import { BackupsPanel } from "./BackupsPanel";
 
 export function Drawer(props: { title: string; onClose: () => void; children: React.ReactNode; side?: "left" | "right" }) {
   return (
@@ -259,6 +260,7 @@ export function MemoryPanel(props: { onChange?: () => void }) {
   return (
     <div className="memory">
       <LongTermMemories onForgot={() => { void load(); props.onChange?.(); }} />
+      <BackupsPanel />
       <h3>conversation log</h3>
       <p className="hint">Everything said, stored on this computer only (SQLite).</p>
       <div className="row">
@@ -361,7 +363,7 @@ function LongTermMemories(props: { onForgot?: () => void }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [editing, setEditing] = useState<{ id: string; text: string; category: string; kind: MemoryRecord["kind"] } | null>(null);
-  const [forget, setForget] = useState<{ keepPinned: boolean; log: boolean } | null>(null);
+  const [forget, setForget] = useState<{ keepPinned: boolean; log: boolean; backups: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const load = () => api.memories().then((r) => setItems(r.memories)).catch(() => {});
@@ -381,7 +383,7 @@ function LongTermMemories(props: { onForgot?: () => void }) {
     if (!forget) return;
     const f = forget;
     void act(async () => {
-      const r = await api.forgetAllMemories({ keep_pinned: f.keepPinned, conversation_log: f.log });
+      const r = await api.forgetAllMemories({ keep_pinned: f.keepPinned, conversation_log: f.log, backups: f.backups });
       setForget(null);
       setNote(`She forgot ${r.deleted} ${r.deleted === 1 ? "memory" : "memories"}${f.log ? ` and ${r.turns_deleted} chat lines` : ""}.`);
       props.onForgot?.();
@@ -461,12 +463,13 @@ function LongTermMemories(props: { onForgot?: () => void }) {
       </ul>
       {v.core.length > 0 && <details className="core-mems"><summary>from your core file ({v.core.length})</summary><ul className="turns">{v.core.map(row)}</ul></details>}
       {!forget ? (
-        <button className="pill-btn ghost danger-text" onClick={() => setForget({ keepPinned: false, log: false })}>forget everything…</button>
+        <button className="pill-btn ghost danger-text" onClick={() => setForget({ keepPinned: false, log: false, backups: true })}>forget everything…</button>
       ) : (
         <div className="forget-confirm" role="alertdialog" aria-label="Forget everything">
           <p><b>Make Nami forget everything she remembers about you?</b> This can’t be undone. Memories from your core file stay (edit <code>nami_core/shared_memories.json</code> for those).</p>
           <label><input type="checkbox" checked={forget.keepPinned} onChange={(e) => setForget({ ...forget, keepPinned: e.target.checked })} /> keep pinned memories</label>
           <label><input type="checkbox" checked={forget.log} onChange={(e) => setForget({ ...forget, log: e.target.checked })} /> also delete the conversation log</label>
+          <label><input type="checkbox" checked={forget.backups} onChange={(e) => setForget({ ...forget, backups: e.target.checked })} /> also delete backups (they could bring these memories back)</label>
           <div className="row">
             <button className="pill-btn danger" onClick={forgetAll}>yes, forget</button>
             <button className="pill-btn ghost" onClick={() => setForget(null)} autoFocus>cancel</button>
@@ -491,6 +494,9 @@ export function SpendPanel() {
     <section className="spend">
       <h3>spending (estimated)</h3>
       <p>today <b>${t.today_usd.toFixed(2)}</b> <span className={`st ${t.daily_status}`}>{t.daily_status}</span> · this month <b>${t.month_usd.toFixed(2)}</b> <span className={`st ${t.monthly_status}`}>{t.monthly_status}</span></p>
+      {t.month_by_feature && Object.keys(t.month_by_feature).length > 0 && (
+        <p className="hint">this month by feature: {Object.entries(t.month_by_feature).map(([k, v]) => `${k.replace(/_/g, " ")} $${v.toFixed(2)}`).join(" · ")}</p>
+      )}
       <form className="row" onSubmit={(e) => { e.preventDefault(); api.setLimits(num(daily), num(monthly)).then(setT).catch(() => {}); }}>
         <label>daily $<input value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="decimal" size={5} placeholder="none" /></label>
         <label>monthly $<input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" size={5} placeholder="none" /></label>

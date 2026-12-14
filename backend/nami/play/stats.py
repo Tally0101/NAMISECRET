@@ -9,11 +9,11 @@ only, never sold, and never go away.
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from .. import datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS play_stats (
@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS play_achievements (
     unlocked_at REAL NOT NULL
 );
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
 
 GAMES = ("rally", "trivia", "rhythm", "cards", "knowme", "console", "garden")
 RESULTS = ("win", "loss", "draw", "finished")
@@ -64,9 +67,8 @@ class PlayStats:
     def __init__(self, db_path: Path, achievements: list[Achievement], clock=time.time):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "play_stats", MIGRATIONS)
         self.achievements = achievements
         self.clock = clock
 

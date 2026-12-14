@@ -41,7 +41,9 @@ def test_anthropic_structured_reply_and_request_shape():
     assert r.expression.emotion.value == "excited"
     assert r.usage.cached_input_tokens == 500
     kw = msgs.kwargs
-    assert kw["system"] == "instr" and kw["fallbacks"] == "default"
+    assert kw["system"] == [{"type": "text", "text": "instr",
+                              "cache_control": {"type": "ephemeral"}}]
+    assert kw["fallbacks"] == "default"
     assert kw["output_config"]["format"]["type"] == "json_schema"
     assert "thinking" not in kw  # Opus 5.5 rejects disabled thinking; effort controls depth
 

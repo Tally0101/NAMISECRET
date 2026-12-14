@@ -9,6 +9,7 @@ Without ffmpeg the pieces are kept as WebM files in the same folder.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -51,6 +52,7 @@ def find_ffmpeg() -> str | None:
         import imageio_ffmpeg  # type: ignore[import-not-found]
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:  # noqa: BLE001 - optional dependency
+        logging.getLogger("nami").warning("clips: optional dependency missing", exc_info=True)
         return None
 
 

@@ -200,3 +200,11 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   app, so what it reads can't leave the PC. Safe mode turns every mod off.
 - Language: your language choice is saved in `data/language.json` and only changes what language
   Nami uses. It is never used to guess where you live.
+
+## Backups (data/backups/)
+
+Once a day, and before updates, NAMI zips its databases, settings files and your personal nami_core
+files into data/backups/ and keeps the newest 7. They stay on this computer and are never uploaded.
+Tokens and keys are never included. "Forget everything" deletes the backups too unless you untick
+"also delete backups". A downloaded backup is your data export.
+

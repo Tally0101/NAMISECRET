@@ -82,6 +82,10 @@ from .offline import register_offline
 from .play.share_routes import register_share
 from .scene import SceneReport, SceneStatus, validate_action
 from .screen import SCREEN_SCHEMA, ScreenError, ScreenWatch
+from .backup import BackupManager, register_backups
+from . import __version__ as APP_VERSION, datastore
+from .intelligence.fallback import RECENT, backups_for
+from .personalize import ProviderHolder, personalize
 from .coach import Coach
 from .workshop import Workshop, register_workshop
 from .safety import CRISIS_REPLY, AgeGate, CrisisCheck, DisclosureClock, SafetyLedger
@@ -202,6 +206,7 @@ class ForgetAllIn(BaseModel):
     confirm: Literal["forget everything"]
     keep_pinned: bool = False
     conversation_log: bool = False
+    backups: bool = True   # old backups would bring the memories back, so they go too unless kept
 
 
 class LimitsIn(BaseModel):
@@ -373,6 +378,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
                discord_spawn=None, wake: WakeService | None = None) -> FastAPI:
     settings = settings or load_settings()
+    # Backups first: a restore the player asked for is applied before anything opens the data.
+    backups = BackupManager(settings.data_dir, settings.core_dir)
+    restored = backups.apply_pending_restore()
     language = LanguageStore(settings.data_dir / "language.json")
     mods = ModStore(settings.data_dir)
 
@@ -456,9 +464,14 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     own_voice = read_own_voice(settings.core_dir)   # her own licensed voice (docs/VOICE.md)
     tts = tts or TtsService(settings.data_dir / "voices", settings.elevenlabs_api_key, settings.tts_voice,
                             own=own_voice)
-    holder: dict[str, ChatProvider] = {
-        "provider": provider or make_provider(settings.chat_provider, settings)
-    }
+    def player_name() -> str | None:
+        nc = current_core()
+        return nc.user.name if nc.user and nc.user.name else None
+
+    # Every model call says the player's own name, not the developer's (nami/personalize.py).
+    # If a brain fails it retries once, then another brain the player has a key for answers.
+    holder: dict[str, ChatProvider] = ProviderHolder(provider or make_provider(settings.chat_provider, settings),
+                                                     player_name, backups_for(settings))
 
     # -- safety must-haves (backend/nami/safety, docs/SAFETY_PROTOCOL.md) ---------------
     safety_ledger = SafetyLedger(settings.data_dir / "safety.json")
@@ -533,6 +546,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     allowed_hosts = set(LOCAL_HOSTNAMES)
     if settings.host not in ("0.0.0.0", "::", ""):
         allowed_hosts.add(settings.host.lower())
+    register_backups(app, backups, restored)
+    backups.start()   # one backup a day while the app runs (first check after 90 s)
+    app.router.on_shutdown.append(backups.stop)
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
@@ -564,9 +580,30 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                      "retryable": e.retryable})
 
     # -- status / config ---------------------------------------------------
+    def phone_health() -> dict:
+        srv = phone_holder.get("server")
+        if srv is None:
+            return {"state": "off", "detail": ""}
+        return {"state": "running" if srv.running else ("error" if srv.error else "off"), "detail": srv.error or ""}
+
     @app.get("/api/health")
     async def health():
-        return {"ok": True}
+        """Is everything working? ok stays true while the backend answers (the shell checks it); the rest
+        says which brain is on, its recent failures, and how each helper program is doing."""
+        p = holder["provider"]
+
+        def helper(obj) -> dict:
+            try:
+                snap = obj.snapshot()
+            except Exception as e:   # a broken helper must not break the health check
+                return {"state": "error", "detail": str(e)[:200]}
+            return {"state": snap.get("phase"), "detail": snap.get("reason") or ""}
+
+        return {"ok": True, "version": APP_VERSION,
+                "brain": {"name": p.name, "model": p.model, "recent_failures": list(RECENT)[-5:]},
+                "helpers": {"minecraft": helper(mc), "discord": helper(dc),
+                            "phone": phone_health()},
+                "schema": datastore.versions(settings.data_dir / "nami.sqlite3")}
 
     @app.get("/api/config")
     async def get_config():
@@ -675,7 +712,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                                           memories=format_for_prompt(recent),
                                           situation=situation(body.session_id or "voice"))
         try:
-            s = await realtime.create(instructions, voice=call_voice(), language=language.code)
+            s = await realtime.create(personalize(instructions, player_name()), voice=call_voice(),
+                                      language=language.code)
         except ProviderError as e:
             raise provider_error(e) from e
         return {"session_id": body.session_id or uuid.uuid4().hex[:12],
@@ -795,6 +833,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             "refused_action": refused.model_dump() if refused else None,
             "reminder": reminder,
             "provider": result.provider, "model": result.model,
+            "fallback_from": result.fallback_from,
             "latency_ms": round(result.latency_ms, 1),
             "usage": {"input_tokens": result.usage.input_tokens,
                       "output_tokens": result.usage.output_tokens},
@@ -1065,7 +1104,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     async def forget_all_memories(body: ForgetAllIn):
         deleted = memories.forget_all(keep_pinned=body.keep_pinned)
         turns = store.clear() if body.conversation_log else 0
-        return {"deleted": deleted, "turns_deleted": turns,
+        gone = backups.clear() if body.backups else 0
+        return {"deleted": deleted, "turns_deleted": turns, "backups_deleted": gone,
                 "kept_core": len(memories.list(origin="core"))}
 
     @app.patch("/api/memories/{mem_id}")
@@ -1708,7 +1748,9 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         async def ask(task: str, image_url: str):
             system = build_instructions(persona(), mode="text", mood=state.mood_summary(),
                                         situation=scene.describe()) + "\n" + task
-            return await looker.look(system, "Here's Tally's screen right now.", image_url, SCREEN_SCHEMA)
+            n = player_name()
+            return await looker.look(personalize(system, n), personalize("Here's Tally's screen right now.", n),
+                                     image_url, SCREEN_SCHEMA)
         try:
             look = await watch.look(body.image, ask)
         except ScreenError as e:

@@ -33,7 +33,12 @@ class AnthropicProvider:
             resp = await self._client.beta.messages.create(
                 model=self.model,
                 max_tokens=2048,
-                system=instructions,
+                # Cache breakpoint on the system prompt: it starts with Nami's fixed
+                # identity text (prompt.build_instructions puts it first), so repeat
+                # turns read it at ~0.1x price. Prompts under the model's minimum
+                # cacheable length simply don't cache (no error).
+                system=[{"type": "text", "text": instructions,
+                         "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": m.role, "content": m.content} for m in messages],
                 output_config={
                     "effort": self.effort,

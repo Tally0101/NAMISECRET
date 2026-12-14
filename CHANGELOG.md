@@ -2,6 +2,56 @@
 
 ## Unreleased
 
+### Changed (cheaper AI bills)
+- Nami's prompt now starts with the text that never changes (who she is, voice or text mode) and
+  ends with what changes every turn (mood, memories, what's happening). Providers charge much less
+  for a repeated prompt start. Claude requests now mark that start for caching (cache reads cost
+  about a tenth of normal input). Real savings not measured yet: no live key in testing.
+- The spending panel shows this month's cost per feature (chat, voice, game talk, coach...), so
+  the expensive feature is easy to spot.
+
+### Added (she doesn't just go quiet when something breaks)
+- A brain that fails with a rate limit or network error gets one retry after 1.5 s; if it still
+  fails (or the key is bad), another cloud brain you have a key for answers (OpenAI, then Claude,
+  then NVIDIA). Chat shows a small line saying which one stepped in, and costs count against the
+  model that actually answered. The offline brain is never a silent fallback (it can take minutes
+  to load). backend/nami/intelligence/fallback.py.
+- /api/health now also reports the brain in use, its last few failures (what failed, never the
+  chat), the state of the Minecraft, Discord and phone helpers, and the data schema versions.
+- Eleven places that swallowed errors silently (trivia, chat votes, recap voice, console agent,
+  diary, game talk, photo trophies, clips) now write a warning to the log.
+
+### Changed (date logic in one place, tested in five time zones)
+- backend/nami/clock.py: a fake clock for tests and the shared local-calendar helpers (day bounds,
+  month start, week start, same time tomorrow). Focus stats, spend limits, the diary, the weekly
+  recap and daily reminders use them.
+- tests/backend/test_clock.py runs the date logic at local midnight, on every daylight-saving change
+  of 2027, and at month and year ends, in New York, London, Sydney, Kolkata and Auckland. No new bugs
+  turned up; the tests are there so the next one can't slip in like the midnight focus bug did.
+
+### Fixed (she calls every player by their own name)
+- Prompts, tool descriptions and app notes said "Tally" (the developer) hundreds of times, so a
+  buyer's Nami would have called them Tally. Everything sent to a model now goes through
+  backend/nami/personalize.py: the chat provider is wrapped (all chat, game, Minecraft, trivia,
+  Discord and offline calls), and voice-call instructions and screen watching are personalized too.
+  It uses the name from the welcome screen, or "the player" when none was given.
+- Notes the page sends straight into a voice call say "the player" (the name stays in the backend).
+- On-screen labels that said "Tally" (quiz and Neon Rally scores, clip captions) now say "You".
+
+### Added (protect her data: backups, restore, export)
+- Every database store now has a schema version and numbered upgrade steps (backend/nami/datastore.py),
+  so an update that changes a table upgrades old data instead of breaking or wiping it. Data from a
+  newer NAMI is refused rather than overwritten. The database runs in WAL mode with a busy timeout.
+- Backups: once a day while NAMI runs (and on demand), a zip of the databases, settings files and
+  the personal nami_core files goes to data/backups/, keeping the newest 7. Tokens, keys, voices,
+  speech models, clips, photos and avatar files are left out. Nothing leaves the computer.
+- 🧠 memory panel → backups: back up now, download a backup (this is "export my data"), or roll back.
+  A restore runs the next time NAMI starts, after first backing up what you have now.
+- "Forget everything" also deletes the backups (a tickbox, on by default), so an old copy can't bring
+  the memories back.
+- API: GET/POST /api/backups, GET /api/backups/file/{name}, POST/DELETE /api/backups/restore.
+  The updater should POST {"reason": "before-update"} before installing (wired when PR 40 merges).
+
 ### Fixed (see-through overlay)
 - Her mouth moves again in the see-through desk window: timed lip sync sends six mouth numbers
   and the backend only accepted four (every mouth update was rejected).
@@ -120,6 +170,7 @@
 - Script mods show exactly what they may do before install and need your OK. They run locked
   away: no internet, files, saved data or access to your keys, and they're stopped if they hang.
 - For creators: docs/MODDING.md, `python -m nami.modkit <folder>` and examples/mods/.
+
 
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in

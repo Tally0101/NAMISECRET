@@ -688,3 +688,45 @@ tally OKs deploying it.
 - Not done: Python mods (can't be sandboxed in the backend), a public gallery (needs moderation),
   CPU/memory accounting finer than the 3 s watchdog (browsers don't expose it for workers).
 - Tauri: the shell's CSP gains `worker-src 'self' blob:` so the sandbox can start its worker.
+
+## ADR-058: Schema steps per store, zip backups, restore at next start (2026-12-14)
+
+- Problem: nine stores share data/nami.sqlite3, each with CREATE TABLE IF NOT EXISTS and ad-hoc
+  ALTERs. Once the auto-updater ships, the first table change could break or wipe a buyer's memories.
+- Versions live in a `schema_versions(component, version)` table, not `PRAGMA user_version`, because
+  the stores share one file. Each store lists `MIGRATIONS`; step 1 is its old CREATE script, later
+  steps are idempotent (`add_column`), so installs from before versioning replay everything safely.
+  All steps of one store run in one transaction. A version higher than the build knows is refused.
+- One `datastore.connect()` for everyone: WAL (safer on sudden close), 5 s busy timeout.
+- Backups are zips (one file the player can download = "export my data"); databases are copied with
+  SQLite's online backup API so they're consistent while the app writes. Kept: newest 7.
+- Restore is staged (restore-pending.json) and applied at the next start, before any store opens the
+  database: swapping files under open connections is unsafe, and the Tauri shell restarts the backend
+  anyway. A "before-restore" backup is made first, so a restore can be undone.
+- Left out on purpose: tokens/keys (twitch_token.json, *.pem/*.key), downloaded models and voices,
+  media (clips, photos), avatar files. They are big, replaceable, or secrets.
+
+## ADR-059: Personalize at the model boundary instead of rewriting every "Tally" (2026-12-14)
+
+- About 330 strings across backend, frontend and config say "Tally", and many open branches edit the
+  same files. Rewriting them all now would conflict with every open PR, and new code keeps adding more.
+- Instead, one function (`nami/personalize.py`) swaps the whole word "Tally" for the profile name
+  (cleaned: no newlines or markup, 40 characters) or "the player". It runs where text leaves for a
+  model: a `NamedProvider` wrapper handed out by app.py's provider holder, the realtime session
+  instructions, and the screen-watching look. The page has a mirror (`lib/personalize.ts`) for notes
+  it sends into a live call; it always says "the player", because /api/config must not carry personal
+  details (tested).
+- Rule for new code (CLAUDE.md): write "the player", not a person's name. The literal strings can be
+  cleaned up file by file later; the boundary keeps buyers safe meanwhile.
+
+## ADR-060: Retry once, then another cloud brain; never fall back to offline silently (2026-12-14)
+
+- Providers already mark errors retryable. `FallbackProvider` (wrapped by the provider holder, so every
+  chat-style call gets it) retries a retryable error once after 1.5 s, then tries the other cloud
+  brains with keys set, in a fixed order. Non-retryable errors (bad key) skip the retry but still
+  fall back, because a player with two keys would rather hear an answer.
+- Not the offline brain: loading a local model can take minutes and the player chooses it on purpose.
+- Not in mock/dev mode (`chat_provider == "mock"`), so tests never reach a real API.
+- Helpers are reported in /api/health but not restarted automatically: restarting the Minecraft or
+  Discord bot would rejoin a server or call without the player asking.
+

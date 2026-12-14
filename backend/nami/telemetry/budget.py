@@ -13,13 +13,19 @@ the source of truth.
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
+from .. import clock as clk, datastore
 
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [
+    "CREATE TABLE IF NOT EXISTS spend ("
+    " id INTEGER PRIMARY KEY, created_at REAL NOT NULL, kind TEXT NOT NULL,"
+    " model TEXT, usd REAL NOT NULL, session_id TEXT);",
+]
 
 class BudgetExceeded(RuntimeError):
     def __init__(self, scope: str, spent: float, limit: float):
@@ -35,14 +41,8 @@ class Limits:
     warn_ratio: float = 0.8
 
 
-def _month_start(ts: float) -> float:
-    d = datetime.fromtimestamp(ts)
-    return datetime(d.year, d.month, 1).timestamp()
-
-
-def _day_start(ts: float) -> float:
-    d = datetime.fromtimestamp(ts)
-    return datetime(d.year, d.month, d.day).timestamp()
+_month_start = clk.month_start_of   # local calendar month (nami/clock.py)
+_day_start = clk.day_start_of
 
 
 class SpendLedger:
@@ -50,14 +50,8 @@ class SpendLedger:
         self.limits = limits or Limits()
         self._clock = clock
         self._lock = threading.Lock()
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS spend ("
-            " id INTEGER PRIMARY KEY, created_at REAL NOT NULL, kind TEXT NOT NULL,"
-            " model TEXT, usd REAL NOT NULL, session_id TEXT)"
-        )
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "spend", MIGRATIONS)
 
     def record(self, usd: float | None, *, kind: str, model: str | None = None,
                session_id: str | None = None) -> None:
@@ -75,6 +69,14 @@ class SpendLedger:
                                    (since,)).fetchone()
         return float(row[0])
 
+    def by_kind(self, since: float) -> dict[str, float]:
+        """Spend per feature (chat, voice, game_talk, coach...) since a time, largest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT kind, SUM(usd) FROM spend WHERE created_at >= ? GROUP BY kind "
+                "ORDER BY SUM(usd) DESC", (since,)).fetchall()
+        return {k: round(float(v), 4) for k, v in rows}
+
     def totals(self) -> dict:
         now = self._clock()
         day, month = self._sum_since(_day_start(now)), self._sum_since(_month_start(now))
@@ -91,6 +93,7 @@ class SpendLedger:
             "today_usd": round(day, 4), "month_usd": round(month, 4),
             "daily_limit_usd": lim.daily_usd, "monthly_limit_usd": lim.monthly_usd,
             "daily_status": status(day, lim.daily_usd), "monthly_status": status(month, lim.monthly_usd),
+            "month_by_feature": self.by_kind(_month_start(now)),
         }
 
     def check(self) -> None:

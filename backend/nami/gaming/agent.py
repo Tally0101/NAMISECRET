@@ -11,6 +11,7 @@ Safety rules the loop keeps:
 
 from __future__ import annotations
 
+import logging
 import asyncio
 import collections
 import time
@@ -166,6 +167,7 @@ class GamerAgent:
         try:
             self.remember(note + ".")
         except Exception:  # noqa: BLE001, S110 - memory is a nice-to-have here
+            logging.getLogger("nami").warning("console agent: saving a memory failed", exc_info=True)
             pass
 
     async def _ask(self, d) -> None:
@@ -183,6 +185,7 @@ class GamerAgent:
                 line = r.line
                 self.spent += r.cost or 0.0
             except Exception:  # noqa: BLE001 - ask in the policy's words instead
+                logging.getLogger("nami").warning("console agent: asking line failed", exc_info=True)
                 line = None
         self._emit("ask", line or d.help, scene=d.scene)
         self.on_playing(self.playing_label())
@@ -196,6 +199,7 @@ class GamerAgent:
                 line = r.line
                 self.spent += r.cost or 0.0
             except Exception:  # noqa: BLE001 - fall back to the policy's line
+                logging.getLogger("nami").warning("console agent: spoken line failed", exc_info=True)
                 line = None
         line = line or d.say
         if line:

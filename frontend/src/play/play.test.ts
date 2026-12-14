@@ -38,7 +38,7 @@ describe("clip", () => {
   it("wraps and expires captions", () => {
     expect(wrap("one two three four five six", 9)).toEqual(["one two", "three", "four five", "six"]);
     const c = new Captions();
-    c.add("Tally", "🎮 gg", 0);
+    c.add("You", "🎮 gg", 0);
     c.add("Nami", "rematch!", 0);
     c.add("Nami", "now!", 100);
     expect(c.current(200).map((x) => x.text)).toEqual(["rematch!", "now!"]);

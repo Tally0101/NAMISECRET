@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, _set_env_lines, env_file_of
 from .intelligence.providers import ChatMessage, ProviderError, make_provider
+from .personalize import unwrap
 from .intelligence.providers.local_provider import SUGGESTED_MODELS, LocalProvider, LocalStats, speed_advice
 
 MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,80}(:[A-Za-z0-9._-]{1,40})?$")
@@ -49,7 +50,7 @@ def register_offline(app: FastAPI, settings: Settings, holder: dict, instruction
     last: dict[str, dict | None] = {"bench": None}
 
     def local() -> LocalProvider:
-        p = holder["provider"]
+        p = unwrap(holder["provider"])
         if isinstance(p, LocalProvider):
             return p
         return LocalProvider(settings.local_url, settings.local_model, settings.local_api, settings.local_ctx)
@@ -71,7 +72,7 @@ def register_offline(app: FastAPI, settings: Settings, holder: dict, instruction
             settings.chat_provider = "local"
             holder["provider"] = make_provider("local", settings)
             values["NAMI_CHAT_PROVIDER"] = "local"
-        elif isinstance(holder["provider"], LocalProvider):
+        elif isinstance(unwrap(holder["provider"]), LocalProvider):
             holder["provider"] = make_provider("local", settings)
         _set_env_lines(env_file_of(settings), values)
         return await local_status()

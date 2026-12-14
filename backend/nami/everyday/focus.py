@@ -8,11 +8,11 @@ No streaks or "don't break your streak" pressure: totals only (project rule).
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
+from .. import clock as clk, datastore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS focus_sessions (
@@ -23,14 +23,16 @@ CREATE TABLE IF NOT EXISTS focus_sessions (
 );
 """
 
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
+
 
 class FocusLog:
     def __init__(self, path: Path, clock=time.time):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(path)
+        datastore.migrate(self._db, "focus", MIGRATIONS)
         self._clock = clock
         # runtime status (not persisted)
         self.phase = "off"          # off | focus | break
@@ -61,8 +63,8 @@ class FocusLog:
         A session counts on the day it finished, so one that started before midnight and
         ended after it shows up in today's total (what Tally just did), not yesterday's.
         """
-        today = datetime.fromtimestamp(self._clock()).date()
-        start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time()).timestamp()
+        today = clk.local_date(self._clock())
+        start = clk.day_start(today - timedelta(days=days - 1))
         with self._lock:
             # sessions are at most 240 min, so anything finishing in the window started after start - 240 min
             rows = self._db.execute("SELECT started_at, minutes FROM focus_sessions WHERE started_at >= ?",
@@ -70,7 +72,7 @@ class FocusLog:
         per = {(today - timedelta(days=i)).isoformat(): 0.0 for i in range(days - 1, -1, -1)}
         sessions_today = 0
         for at, mins in rows:
-            day = datetime.fromtimestamp(at + mins * 60).date()
+            day = clk.local_date(at + mins * 60)
             if day.isoformat() in per:
                 per[day.isoformat()] += mins
             sessions_today += day == today

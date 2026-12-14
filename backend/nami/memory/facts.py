@@ -24,6 +24,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
+from .. import datastore
 
 CATEGORIES = (
     "preference", "goal", "project", "conversation_history", "shared_fiction", "inside_joke",
@@ -53,6 +54,12 @@ CREATE TABLE IF NOT EXISTS memories (
 );
 CREATE INDEX IF NOT EXISTS memories_status ON memories(status);
 """
+
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [
+    SCHEMA,
+    datastore.add_column("memories", "pinned", "INTEGER NOT NULL DEFAULT 0"),  # made before pinning existed
+]
 
 _STOP = set(["a", "an", "the", "and", "or", "but", "if", "of", "to", "in", "on", "at", "for", "with", "by", "from", "as", "is", "are", "was", "were", "be", "been", "being", "it", "its", "this", "that", "these", "those", "i", "you", "he", "she", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "our", "their", "im", "youre", "hes", "shes", "do", "does", "did", "doing", "have", "has", "had", "not", "no", "so", "very", "just", "about", "into", "over", "than", "then", "there", "here", "what", "which", "who", "whom", "when", "where", "why", "how", "all", "any", "some", "can", "could", "would", "should", "will", "shall", "may", "might", "must", "also", "too", "ok", "okay", "lol", "lmao", "yeah", "yes"])
 
@@ -109,13 +116,8 @@ class MemoryStore:
 
     def __init__(self, db_path: Path, clock=time.time):
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.row_factory = sqlite3.Row
-        self._db.executescript(SCHEMA)
-        cols = {r[1] for r in self._db.execute("PRAGMA table_info(memories)")}
-        if "pinned" not in cols:  # databases made before pinning existed
-            self._db.execute("ALTER TABLE memories ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
-            self._db.commit()
+        self._db = datastore.connect(db_path, row_factory=sqlite3.Row)
+        datastore.migrate(self._db, "memories", MIGRATIONS)
         self._lock = threading.Lock()
         self._clock = clock
 

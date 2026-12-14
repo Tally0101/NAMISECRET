@@ -138,4 +138,4 @@ def test_endpoints_list_pick_and_report_the_game(settings):
         finally:
             screen.MIN_GAP_S = old
         # her scene line names the game, and the horror profile shapes how she watches
-        assert "(Tally is playing Horror game)" in looker.calls[-1] and "## The game: Horror game" in looker.calls[-1]
+        assert "(Sam is playing Horror game)" in looker.calls[-1] and "## The game: Horror game" in looker.calls[-1]

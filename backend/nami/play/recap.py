@@ -17,9 +17,9 @@ first time the app runs in a week it stores that week's starting values.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import json
 import re
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -28,6 +28,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from .. import clock as clk, datastore
 
 W, H = 540, 960                  # same 9:16 size as clips (light on integrated GPUs)
 FPS = 30
@@ -46,6 +47,9 @@ CREATE TABLE IF NOT EXISTS recap_weeks (
 );
 """
 
+# Numbered schema steps (see nami/datastore.py): add new steps at the end, never edit shipped ones.
+MIGRATIONS = [SCHEMA]
+
 
 class RecapError(Exception):
     def __init__(self, message: str, status: int = 400):
@@ -53,12 +57,8 @@ class RecapError(Exception):
         self.status = status
 
 
-def week_of(day: dt.date) -> dt.date:
-    return day - dt.timedelta(days=day.weekday())
-
-
-def _ts(day: dt.date) -> float:
-    return dt.datetime.combine(day, dt.time()).timestamp()
+week_of = clk.week_start   # Monday of the week (nami/clock.py)
+_ts = clk.day_start
 
 
 @dataclass
@@ -179,14 +179,13 @@ class RecapStore:
                  diary: Callable[[], list[dict]], clock=time.time):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._db = datastore.connect(db_path)
+        datastore.migrate(self._db, "recap", MIGRATIONS)
         self.stats_values, self.unlocked, self.achievements = stats_values, unlocked, achievements
         self.clips, self.diary, self.clock = clips, diary, clock
 
     def today(self) -> dt.date:
-        return dt.datetime.fromtimestamp(self.clock()).date()
+        return clk.local_date(self.clock())
 
     def _row(self, week: str):
         with self._lock:
@@ -326,6 +325,7 @@ class Renderer:
         try:
             audio, mime = self.synth(text)
         except Exception:  # noqa: BLE001 - no voice installed: the cards still show the words
+            logging.getLogger("nami").warning("weekly recap: narration voice failed", exc_info=True)
             return None, 0.0
         if "wav" not in mime:
             return None, 0.0
