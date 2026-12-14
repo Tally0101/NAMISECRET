@@ -246,7 +246,6 @@ Sprint 4.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
 
-
 ## 2026-12-14: wake word, timed lip sync
 - livekit-wakeword 2.1.4 on PyPI (Apache-2.0, Python >= 3.11; core deps numpy + onnxruntime;
   `[listener]` adds PyAudio, `[train]` adds torch etc.). Read the installed package:
@@ -381,3 +380,19 @@ Sprint 4.
   `WorkerGlobalScope.prototype.fetch` is blocked; localStorage, document, fetch are undefined.
 - Not checked: WebView2 inside the Tauri build on Windows (Tauri injects its own CSP into HTML it
   serves; tauri.conf.json now allows `worker-src 'self' blob:`).
+
+## 2026-12-13: sellable Nami avatar
+- VRoid Studio guidelines (vroid.com/en/studio/guidelines): anyone may sell or use commercially
+  "any mesh, texture, or preset item" exported from VRoid Studio unless an item shows special
+  licence terms; pixiv's presets and base models are not CC0; textures/hair you make are yours;
+  third-party (BOOTH) data follows its own licence; an app that generates or outputs 3D models
+  from VRoid meshes needs a separate pixiv licence.
+- VRoid help (article 15760756822297): Export → Export VRM → Export → choose VRM1.0, avatar name
+  and creator required. The page doesn't list the licence fields, so the guide names them by the
+  VRM 1.0 meta (same fields as vrm_meta.py, from @pixiv/types-vrmc-vrm-1.0) and the checker
+  reads the real file.
+- VRM Public License 1.0 (vrm.dev/en/licenses/1.0): avatar use, commercial use, redistribution
+  and modification are each only granted when the licence settings say so; technical changes
+  needed to use the model are not adaptations.
+- Not checked: a real VRoid 2.x export with commercial settings (none available here).
+

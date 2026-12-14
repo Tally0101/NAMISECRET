@@ -164,6 +164,9 @@ def test_avatar_listing(settings, tmp_path):
     (av / "outfits" / "summer.vrm").write_bytes(b"glTF")
     assert c.get("/api/avatars").json()["outfits"] == ["summer.vrm"]
     assert c.get("/avatars/nami.vrm").content == b"glTF"
+    # the official, sellable Nami wins over the player's own nami.vrm
+    (av / "nami-official.vrm").write_bytes(b"glTF")
+    assert c.get("/api/avatars").json()["default"] == "nami-official.vrm"
 
 
 def test_config_reports_core_without_personal_details(client):

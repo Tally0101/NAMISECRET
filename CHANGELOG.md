@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (official Nami avatar)
+- A sellable Nami: put `nami-official.vrm` in assets/avatars and NAMI loads her first.
+  `python -m nami.avatar_release` checks she can ship in the paid build (VRM licence allows
+  commercial use by players, plus a parts list showing every part is a VRoid preset, self-made
+  or properly licensed). VRoid export steps: docs/NAMI_AVATAR.md.
+
 ### Fixed (see-through overlay)
 - Her mouth moves again in the see-through desk window: timed lip sync sends six mouth numbers
   and the backend only accepted four (every mouth update was rejected).
@@ -118,6 +124,7 @@
 - Script mods show exactly what they may do before install and need your OK. They run locked
   away: no internet, files, saved data or access to your keys, and they're stopped if they hang.
 - For creators: docs/MODDING.md, `python -m nami.modkit <folder>` and examples/mods/.
+
 
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
@@ -241,6 +248,7 @@
   an OpenAI key turns on live voice calls without a restart. Nothing echoes a key back. Your name
   goes to `nami_core/user_profile.json` (POST /api/profile/name), keeping anything else in it.
 - The NAMI plan option needs the plans update (PR #9); until then it says to update NAMI.
+
 ### Added (auto-clips)
 - ✨ Auto-clips: while the clip buffer is on, Nami saves funny or hype moments herself. A local
   "hype meter" adds up laughing, hype words, shouting, game moments (Neon Rally, Minecraft deaths,
@@ -289,6 +297,7 @@
 
 ### Fixed
 - Holiday decorations (Christmas tree, pumpkins, balloons, cake) no longer stand in Nami's way: they pick a floor spot clear of her standing spots, seats, walk paths, the webcam's view of her and Tally's own furniture. The neon bedroom has no such spot, so the tree becomes a mini tree on the windowsill.
+
 
 ### Added (Nami on the game, see-through)
 - 🪟 now opens a menu. "On the game (see-through)" shows just Nami (no room, no window box)

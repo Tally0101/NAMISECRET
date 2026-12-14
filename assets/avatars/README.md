@@ -12,6 +12,13 @@ the 100Avatars collection (Polygonal Mind) via the open-source-avatars registry.
 For the real Nami, a custom model made in VRoid Studio or commissioned is the
 plan (see ROADMAP.md, Sprint 4).
 
+## Official Nami (sellable)
+
+`nami-official.vrm` is loaded ahead of `nami.vrm`. It is the only model the paid build may ship,
+and only when `cd backend && uv run python -m nami.avatar_release ../assets/avatars/nami-official.vrm`
+passes. Its `nami-official.parts.json` (which parts came from where) is committed; the `.vrm`
+stays git-ignored. Steps: docs/NAMI_AVATAR.md.
+
 ## Current default
 
 `nami.vrm` = "ryoko 2" by tally (VRM 1.0, made in VRoid). Licence metadata:
