@@ -169,7 +169,7 @@ class CompanionIn(BaseModel):
     speaking_style: str = Field(default="", max_length=400)
     relationship: Literal["friend", "partner", "gaming_buddy", "rival"] = "friend"
     archetype: str = Field(default="none", max_length=20)
-    voice: str = Field(default="browser", max_length=120, pattern=r"^(browser|piper:[\w.-]+|elevenlabs:[\w-]+)$")
+    voice: str = Field(default="browser", max_length=120, pattern=r"^(browser|piper:[\w.-]+|kokoro:[a-z_]+|elevenlabs:[\w-]+)$")
     realtime_voice: Literal["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse",
                             "marin", "cedar"] = "marin"
     based_on_real_person: bool = False

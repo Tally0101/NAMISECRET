@@ -18,6 +18,15 @@ dependencies = [
     # Free voice calls: local speech-to-text on the CPU (MIT; CTranslate2 Whisper models).
     "faster-whisper>=1.2.1",
     "websockets>=15",
+    "pywebpush>=2.5.0",
+]
+
+[project.optional-dependencies]
+# Free offline voice for Nami (uv sync --extra kokoro). Kokoro-82M is Apache-2.0, but kokoro-onnx pulls
+# phonemizer + espeakng-loader, which bundle espeak-ng (GPL-3.0): a user-installed extra, like Piper,
+# never part of the paid build. docs/VOICE.md.
+kokoro = [
+    "kokoro-onnx>=0.6.1",
 ]
 
 [dependency-groups]

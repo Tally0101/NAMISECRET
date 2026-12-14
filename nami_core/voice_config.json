@@ -2,5 +2,22 @@
   "$comment": "Voice delivery for calls. The voice MODEL is picked in config/router.json. NAMI_REALTIME_VOICE / NAMI_REALTIME_VAD in .env override these.",
   "voice": "marin",
   "turn_detection": "semantic_vad",
-  "delivery": "relaxed, expressive, playful and confident; quick when excited, softer when serious; natural laughter now and then"
+  "delivery": "relaxed, expressive, playful and confident; quick when excited, softer when serious; natural laughter now and then",
+  "own_voice": {
+    "$comment": "Nami's own licensed voice (docs/VOICE.md). Leave the ids empty until the actor's contract is signed; until then she uses the stock voices above. The ids are not secrets. Fill licence from the signed contract; the voice is only used when contract_ref is set and the actor is an adult who agreed to AI synthesis.",
+    "name": "",
+    "openai_voice_id": "",
+    "elevenlabs_voice_id": "",
+    "offline_voice": "kokoro:af_heart",
+    "offline_speed": 1.0,
+    "licence": {
+      "contract_ref": "",
+      "actor_is_adult": false,
+      "ai_synthesis": false,
+      "commercial_use": false,
+      "character_name": false,
+      "exclusive": false,
+      "term_ends": ""
+    }
+  }
 }

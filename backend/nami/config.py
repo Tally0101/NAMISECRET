@@ -63,8 +63,9 @@ class Settings(BaseModel):
     # Free voice calls: local speech-to-text (faster-whisper model name, CPU int8)
     stt_model: str = "base.en"
 
-    # Voice for text-chat replies: "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
-    tts_voice: str = "piper:en_US-hfc_female-medium"
+    # Voice for text-chat replies: "nami" (her own voice, best engine available: docs/VOICE.md),
+    # "kokoro:<voice>", "piper:<voice>", "elevenlabs:<voice_id>" or "browser"
+    tts_voice: str = "nami"
 
     # Realtime speech-to-speech
     realtime_model: str = "gpt-realtime-2.1-mini"
@@ -229,6 +230,12 @@ def load_settings(env_file: Path | None = None) -> Settings:
     )
 
     vc = read_voice_config(s.core_dir)
+    # Her own licensed voice (own_voice in voice_config.json) beats the stock preset for calls.
+    from .voice.own_voice import read_own_voice
+
+    own_live = read_own_voice(s.core_dir).live_voice()
+    if overrides["realtime_voice"] is None and own_live:
+        overrides["realtime_voice"] = own_live
     for key, value in (("realtime_model", vc.realtime_model), ("realtime_voice", vc.voice),
                        ("realtime_vad", vc.turn_detection)):
         if overrides[key] is None and value:

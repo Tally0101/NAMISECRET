@@ -145,7 +145,8 @@ class DiscordCall:
         self.tts = tts
         self.budget_check = budget_check
         self.record_cost = record_cost
-        self.voice = voice if voice and voice.startswith("piper:") else f"piper:{DEFAULT_PIPER_VOICE}"
+        # free local voices only (WAV, never billed): Kokoro or Piper
+        self.voice = voice if voice and voice.startswith(("piper:", "kokoro:")) else f"piper:{DEFAULT_PIPER_VOICE}"
         self.owner_name = owner_name
         self.on_call = on_call
         self.remember = remember
