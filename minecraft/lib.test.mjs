@@ -30,3 +30,12 @@ test("shapes turn with her facing", () => {
   assert.deepEqual(shapeCells("pillar", [0, -1])[0], [0, 0, -2]);
   assert.deepEqual(shapeCells("pillar", [1, 0])[0], [2, 0, 0]);
 });
+
+test("every blueprint is a shape she can build", async () => {
+  const { BLUEPRINTS } = await import("./lib.mjs");
+  for (const name of Object.keys(BLUEPRINTS)) assert.ok(SHAPES[name], name);
+});
+
+test("nothing is taller than she can reach from the ground (6 blocks)", () => {
+  for (const name of Object.keys(SHAPES)) assert.ok(shapeCells(name, [0, -1]).every(([, y]) => y <= 5), name);
+});

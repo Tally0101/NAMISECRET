@@ -20,6 +20,7 @@ import { CardGame } from "./games/CardGame";
 import { GardenGame } from "./games/GardenGame";
 import { QuizGame } from "./games/QuizGame";
 import { RhythmGame } from "./games/RhythmGame";
+import { ChatVotePanel } from "./ChatVotePanel";
 import { playApi, type AchievementView, type ClipInfo, type CoHostView, type GameName, type PlayNami, type PlayStatsView } from "./playApi";
 import { TabListener } from "./watchParty";
 import { photoApi } from "../photo/photoApi";
@@ -405,11 +406,12 @@ export function PlayLayer(props: { nami: PlayHost; stage: Stage | null; open: bo
                     </form>
                   )}
                   <ul className="feed">
-                    {cohost.feed.slice(-6).reverse().map((f) => <li key={f.id}><b>{f.kind === "thanks" ? "💖" : "💬"}</b> {f.about && <i>“{f.about}” → </i>}{f.text}</li>)}
+                    {cohost.feed.slice(-6).reverse().map((f) => <li key={f.id}><b>{f.kind === "thanks" ? "💖" : f.kind === "vote" ? "🗳" : "💬"}</b> {f.about && <i>“{f.about}” → </i>}{f.text}</li>)}
                   </ul>
                 </>
               )}
-              <p className="hint">Not built yet: Twitch follower alerts (need Twitch sign-in), a co-host plan limit.</p>
+              <ChatVotePanel open={props.open && tab === "cohost"} cohostOn={!!cohost?.active} toast={toast} />
+              <p className="hint">Not built yet: Twitch follower alerts, a co-host plan limit.</p>
             </div>
           )}
 

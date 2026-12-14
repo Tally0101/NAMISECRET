@@ -25,9 +25,22 @@ export interface McStatus {
   inventory?: string[]; players?: { name: string; distance: number | null }[];
   mobs?: { name: string; distance: number; hostile: boolean }[]; task?: string; mode?: string | null; version?: string;
 }
+export type McChallengeKind = "blueprint" | "hide_seek" | "protect" | "speedrun" | "hardcore";
+export interface McChallengeRun {
+  kind: McChallengeKind; title: string; phase: "running" | "done"; stage: string; outcome: string; result_text: string;
+  elapsed: number; opts: { blueprint?: string; role?: string }; blueprint_text: string;
+  splits: { key: string; label: string; t: number }[]; nami_done: boolean; tally_done: boolean;
+}
+export interface McChallengeView {
+  catalog: Record<McChallengeKind, { title: string; icon: string; blurb: string }>;
+  blueprints: Record<string, string>;
+  run: McChallengeRun | null;
+  records: { best: Record<string, number>; played: Record<string, number>; won: Record<string, number> };
+}
 export interface McView {
   phase: "off" | "starting" | "connecting" | "playing" | "ended" | "error"; reason: string; settings: McSettings;
   status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
+  challenge?: McChallengeView;
 }
 
 export interface ScreenState {
@@ -221,6 +234,9 @@ export const api = {
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
   mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
+  mcChallenge: (op: "start" | "end" | "tally_done" | "split" | "finished" | "found",
+    opts: { kind?: McChallengeKind; blueprint?: string; role?: "nami_hides" | "nami_seeks" } = {}) =>
+    post<McView>("/api/minecraft/challenge", { op, ...opts }),
   screen: () => call<ScreenState>("/api/screen"),
   screenStart: (mode: "game" | "watch" = "game", game?: string) => post<ScreenState>("/api/screen/start", game ? { mode, game } : { mode }),
   screenGames: () => call<{ games: ScreenGame[]; game: string }>("/api/screen/games"),

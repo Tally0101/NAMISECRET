@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { clockText, outcomeText, voteBars } from "./chatVote";
 import { Captions, clipLayout, coverCrop, isClipCommand, PieceRing, pickMime, wrap } from "./clip";
 import { bestSuit, canPlay, draw, namiTurn, newEights, pass, play, playable, top, type EightsState } from "./games/cards";
 import { accuracy, finished, judge, makeSong, namiPlays, newScore, press, sweep } from "./games/rhythm";
@@ -221,5 +222,19 @@ describe("auto-clips", () => {
     expect(c).toContain("#funny");
     expect(clipCaption({ kind: "laugh" }, 0)).toContain("#NAMI");
     expect(clipReason({ kind: "loot", game: "minecraft", why: "", score: 7 })).toBe("Minecraft loot");
+  });
+});
+
+
+describe("chat vs nami helpers", () => {
+  it("vote bars add up to 100", () => {
+    expect(voteBars([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(voteBars([0, 0])).toEqual([0, 0]);
+    expect(voteBars([3, 1]).reduce((a, b) => a + b, 0)).toBe(100);
+  });
+  it("formats run times and outcomes", () => {
+    expect(clockText(65)).toBe("1:05");
+    expect(clockText(3723)).toBe("1:02:03");
+    expect(outcomeText("tally_won")).toContain("You won");
   });
 });

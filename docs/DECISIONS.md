@@ -377,6 +377,25 @@ documented by Discord and may break with Discord changes. Not tested against rea
   (a player asking to forget should get a real delete).
 
 
+## ADR-034: Minecraft challenges and Chat vs Nami (2026-12-14)
+- Challenges live in `gaming/challenges.py` as pure logic (clock injected) that turns bot events,
+  statuses and job results into commands for her body and short prompts for her brain. They use
+  the same closed command set; three actions were added (`hide`, `seek`, `stay`). While a
+  challenge moment is being reacted to, the model's own command tag is ignored so it can't
+  break the game (e.g. following while hiding).
+- Hide and seek is honest: when she seeks, she only "finds" Tally after a line-of-sight raycast
+  within 12 blocks, even though the bot knows every player's position.
+- Losing is just a round ending: no penalties, no sulking; records are best times and counts in
+  `data/mc_challenges.json`.
+- Chat vs Nami reads chat through the co-host (so everything already passed ChatFilter) and
+  never runs viewer text: viewers pick catalog entries; `!nami` text is only matched to ticked
+  entries. A mean-request check (harm words aimed at people/builds/pets, griefing words,
+  insults, "say/repeat") refuses before matching. During a running challenge only emotes run.
+- Channel points use the streamer's OWN public Twitch app and the Device Code flow, so no client
+  secret exists and NAMI ships no Twitch credentials. We create the rewards ourselves because
+  only the creating app may update (refund) redemptions. Token in `data/twitch_token.json`,
+  never returned. Events over EventSub WebSocket (new dependency: `websockets`, BSD-3).
+
 ## ADR-033: First-launch welcome; keys can be pasted in the app (2026-12-13)
 - Buyers can't be expected to edit `.env`, so the welcome screen takes the key. It goes
   through POST /api/keys to `config.save_api_key`, which writes `.env` (replacing that line,
