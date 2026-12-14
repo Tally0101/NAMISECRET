@@ -16,7 +16,7 @@ import { MOVES, PHOTO_POSES } from "./moves";
 import type { BonePose, Vec3 } from "./body";
 import type { AvatarPose } from "./director";
 import type { Emotion } from "../lib/types";
-import { clampOrbit, orbitCamera, SHOT_PRESETS, type Orbit, type Rect } from "../photo/photo";
+import { clampOrbit, keepInside, orbitCamera, SHOT_PRESETS, type Orbit, type Rect } from "../photo/photo";
 import type { Gesture } from "../lib/types";
 import { ProceduralAvatar } from "./proceduralAvatar";
 import { disposeTree, type AvatarRig } from "./rig";
@@ -1010,6 +1010,7 @@ export class Stage {
         nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
     }
     this.lightFade.restore();
+    this.room.viewFrom?.(this.camera.position.x, this.camera.position.y, this.camera.position.z);
     this.room.update(t);
     this.lightFade.apply(w.x, w.z);   // a lamp right next to her can't light her arm white
     animateDecorations(this.holidayDecor, t);
@@ -1099,7 +1100,8 @@ export class Stage {
   }
 
   private photoCamera(ph: PhotoState, dt: number, x: number, z: number, facing: number) {
-    const { pos, aim } = orbitCamera(ph.orbit, { x, z }, this.focus.y, facing);
+    const { pos: free, aim } = orbitCamera(ph.orbit, { x, z }, this.focus.y, facing);
+    const pos = this.room.interior ? keepInside(free, aim, this.room.interior) : free;
     const k = 1 - Math.exp(-dt * 10);
     ph.pos.lerp(this.tmpV.set(pos.x, pos.y, pos.z), k);
     ph.aim.lerp(this.tmpV.set(aim.x, aim.y, aim.z), k);
@@ -1122,7 +1124,8 @@ export class Stage {
     if (this.photo) {   // snap the camera to where it's heading so the shot matches the preview
       const ph = this.photo;
       const w = this.walker.state;
-      const { pos, aim } = orbitCamera(ph.orbit, { x: w.x, z: w.z }, this.focus.y, w.yaw);
+      const { pos: free, aim } = orbitCamera(ph.orbit, { x: w.x, z: w.z }, this.focus.y, w.yaw);
+      const pos = this.room.interior ? keepInside(free, aim, this.room.interior) : free;
       ph.pos.set(pos.x, pos.y, pos.z); ph.aim.set(aim.x, aim.y, aim.z); ph.roll = ph.orbit.roll;
       this.camera.position.copy(ph.pos); this.camera.up.set(0, 1, 0); this.camera.lookAt(ph.aim);
       if (ph.roll) this.camera.rotateZ(ph.roll);
