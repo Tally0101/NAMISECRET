@@ -77,6 +77,28 @@ const MOUTH_RATE = 22;
 export const MAX_MOUTH = 0.5;
 /** Fraction of the smile removed at full mouth openness. */
 const SMILE_WHILE_TALKING_CUT = 0.7;
+/**
+ * VRoid's "angry" and "sad" morphs also pull the mouth (corners down, teeth bared) and
+ * lower the lids. Stacked on a talking mouth they read as a disgusted glare, so keep them
+ * small, cap the two together, and ease them (and "surprised", which also opens the
+ * mouth) off while she talks: her brows and voice carry the feeling instead.
+ */
+export const NEG_FACE_MAX = { angry: 0.3, sad: 0.45, both: 0.5 } as const;
+const NEG_WHILE_TALKING_CUT = 0.6;
+const SURPRISE_WHILE_TALKING_CUT = 0.5;
+
+/** Keep frowns gentle: caps angry/sad (alone and together) and eases them off while talking. */
+export function softenFace(face: Record<FaceKey, number>, mouthOpen: number): void {
+  const talk = Math.min(Math.max(mouthOpen, 0), 1);
+  let angry = Math.min(face.angry, NEG_FACE_MAX.angry);
+  let sad = Math.min(face.sad, NEG_FACE_MAX.sad);
+  const sum = angry + sad;
+  if (sum > NEG_FACE_MAX.both) { const k = NEG_FACE_MAX.both / sum; angry *= k; sad *= k; }
+  const cut = 1 - talk * NEG_WHILE_TALKING_CUT;
+  face.angry = angry * cut;
+  face.sad = sad * cut;
+  face.surprised *= 1 - talk * SURPRISE_WHILE_TALKING_CUT;
+}
 
 /**
  * Turn raw lip-sync shapes into natural speech visemes: mostly "aa" with some
@@ -213,6 +235,7 @@ export class AnimationDirector {
     // Many models' "happy" morph also opens and widens the mouth; while talking that
     // stacks into a wide flat slit, so ease the smile's mouth off as the mouth opens.
     p.face.happy *= 1 - Math.min(p.mouth.open, 1) * SMILE_WHILE_TALKING_CUT;
+    softenFace(p.face, p.mouth.open);
 
     // --- blinking: random 2-6 s, occasional double blink, ~150 ms close
     this.nextBlink -= dt;

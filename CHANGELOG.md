@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (face)
+- No more glaring, teeth-bared face: angry and sad are capped (alone and together) and ease off
+  while she talks, as does surprise. VRoid's angry/sad morphs also pull the mouth and lids, and
+  stacked on a talking mouth they looked disgusted (director.ts `softenFace`).
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).
