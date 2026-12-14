@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1KUP2NS9xJRNcEP4lFUJHhwoCXt1m7etqrowt2DMVj8=' blob:; worker-src blob:; connect-src 'none'; img-src 'none'; style-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<title>NAMI mod sandbox</title></head>
+<body><script>// NAMI mod sandbox (src/mods/sandbox.ts explains it). Runs in an iframe with sandbox="allow-scripts"
+// (opaque origin: no cookies, storage or access to the app) under the CSP above (no network).
+// The mod's code runs in a Worker made here, so NAMI can stop it if it hangs.
+(function () {
+  "use strict";
+  var PRELUDE = [
+    "(function(){",
+    "  'use strict';",
+    "  var post = self.postMessage.bind(self);",
+    "  var handlers = {};",
+    "  ['fetch','XMLHttpRequest','WebSocket','EventSource','importScripts','indexedDB','caches','BroadcastChannel','Worker','SharedWorker','WebTransport','navigator']",
+    "    .forEach(function (k) { try { Object.defineProperty(self, k, { value: undefined, writable: false, configurable: false }); } catch (e) {} });",
+    "  self.onmessage = function (e) {",
+    "    var d = e.data || {};",
+    "    if (d.__ping) { post({ __pong: 1 }); return; }",
+    "    if (d.__event) (handlers[d.__event] || []).forEach(function (fn) {",
+    "      try { fn(d.data); } catch (err) { post({ kind: 'log', text: String(err && err.message || err) }); }",
+    "    });",
+    "  };",
+    "  var nami = Object.freeze({",
+    "    on: function (name, fn) { if (typeof fn === 'function') (handlers[name] = handlers[name] || []).push(fn); },",
+    "    panel: function (p) { post({ kind: 'panel', panel: p === null ? null : p }); },",
+    "    express: function (e) { post({ kind: 'expression', expression: e }); },",
+    "    note: function (text) { post({ kind: 'context', text: text }); },",
+    "    log: function (text) { post({ kind: 'log', text: String(text) }); }",
+    "  });",
+    "  Object.defineProperty(self, 'nami', { value: nami, writable: false, configurable: false });",
+    "})();"
+  ].join("\n");
+
+  var port = null, worker = null, dead = false, lastPong = Date.now(), timers = [];
+
+  function kill(why, detail) {
+    if (dead) return;
+    dead = true;
+    timers.forEach(clearInterval);
+    try { worker && worker.terminate(); } catch (e) {}
+    port && port.postMessage({ type: "dead", why: why, detail: String(detail || "").slice(0, 200) });
+  }
+
+  function start(init) {
+    var code = String(init.code || "");
+    var blob = new Blob([PRELUDE + "\n;(function(){\n" + code + "\n}).call(undefined);\n"], { type: "text/javascript" });
+    var url = URL.createObjectURL(blob);
+    try { worker = new Worker(url); } catch (e) { kill("error", e && e.message); return; }
+    URL.revokeObjectURL(url);
+    worker.onmessage = function (ev) {
+      var d = ev.data;
+      if (d && d.__pong) { lastPong = Date.now(); return; }
+      port.postMessage({ type: "out", msg: d });
+    };
+    worker.onerror = function (ev) { ev.preventDefault(); kill("error", ev.message); };
+    timers.push(setInterval(function () {
+      if (dead) return;
+      if (Date.now() - lastPong > 3000) { kill("slow"); return; }
+      worker.postMessage({ __ping: 1 });
+    }, 1000));
+    var every = Math.max(10, Math.min(3600, Number(init.timer_s) || 60)) * 1000;
+    if ((init.events || []).indexOf("timer") >= 0) {
+      timers.push(setInterval(function () { if (!dead) worker.postMessage({ __event: "timer", data: {} }); }, every));
+    }
+    port.onmessage = function (ev) {
+      var d = ev.data || {};
+      if (d.type === "event" && !dead) worker.postMessage({ __event: String(d.name), data: d.data });
+      else if (d.type === "stop") kill("stopped");
+    };
+    port.postMessage({ type: "ready" });
+  }
+
+  window.addEventListener("message", function (e) {
+    if (port || !e.data || e.data.type !== "nami-mod-init" || !e.ports || !e.ports[0]) return;
+    port = e.ports[0];
+    start(e.data);
+  });
+})();
+</script></body></html>

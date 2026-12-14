@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Stage } from "../avatar/stage";
+import { callVia } from "../lib/types";
 import type { useNami } from "./useNami";
 import { bubbleMs, bubbleText, OVERLAY_FPS, OVERLAY_SIZES, saveOverlaySize, type OverlaySize } from "./overlay";
 
@@ -93,7 +94,7 @@ export function GameOverlay({ win, onTop, stage, nami, size, onSize, onClose }: 
           <button className="ov-btn end" onClick={nami.endCall} title="End the voice call">✆</button>
         ) : (
           <button className="ov-btn" onClick={() => void nami.startCall()}
-            disabled={!nami.config?.realtime_available && !nami.config?.free_voice_available}
+            disabled={callVia(nami.config) === null}
             title="Talk to Nami (voice call)">✆</button>
         )}
         <button className="ov-btn" onClick={nami.interrupt} title="Stop Nami talking">✋</button>

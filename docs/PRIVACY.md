@@ -106,6 +106,19 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   things about you in front of friends. The bot token is read only by config.py and passed to the
   bot process's environment; no endpoint returns it.
 
+## Phone notifications and her own voice (2026-12-14)
+- Notifications are off until you turn them on, on the phone, and you pick which kinds in 📱.
+  They go through your phone browser's push service (Google, Apple, Mozilla or Microsoft),
+  end-to-end encrypted to the browser, so the push service can't read them. By default the text
+  is generic ("Your 6:00 PM reminder"). Discord DMs instead go through Discord as normal messages
+  to you only. Data kept on the PC: data/phone/vapid.json (key pair, never sent), push.json
+  (subscriptions), notify.json (settings and today's send times). Removing a phone deletes its
+  subscriptions.
+- HTTPS through Tailscale puts the PC's Tailscale name in the public Certificate Transparency log.
+- Her own recorded voice (when set up) is an OpenAI custom voice and an ElevenLabs voice in the
+  account owner's accounts; what she says goes to them the same way as with stock voices. OpenAI
+  voice creation isn't compatible with Zero Data Retention.
+
 ## Custom companions and the phone page (2026-12-13)
 - Custom companions (👤) are stored in `data/companions/` (git-ignored). An imported VRM is
   copied there and never uploaded; exporting a companion to share it includes only the
@@ -166,3 +179,48 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
 - Room short codes and invites (website): the site stores the room code (item layout only), a
   SHA-256 hash of the sender's IP for rate limiting, invite codes, and which licence redeemed
   which invite. Nothing else about the player.
+
+## "Hey Nami" wake word (2026-12-14)
+- Off by default; turned on in Settings → "Hey Nami". While on, a 👂 dot sits in the top bar
+  (and the desk overlay's tray tooltip says "Listening for Hey Nami"); click the dot to turn it off.
+- The backend reads the microphone on this PC and checks each 80 ms of sound with a small local
+  model. The sound stays in memory, is never saved and never sent anywhere. Only "heard it" goes
+  to the app, which then starts a normal call (with its own 🎙 indicator).
+- The microphone is closed while she talks, during calls and while she is in a Discord call.
+- `data/wake.json` stores only on/off and the sensitivity.
+
+## Minecraft skill book (2026-12-14)
+- She keeps recipes of game moves that worked in `data/mc_skills.json` on this PC. A recipe holds
+  only commands like "collect coal 6" and "craft torch 4", the game mode and her best pickaxe:
+  no chat, voice, player names, server addresses or coordinates.
+- Minecraft panel → 📘 shows every recipe; you can forget one or all.
+- Sharing recipes with other players is off by default and not live: the checkbox only records
+  your choice and nothing is sent. Before it goes live it must follow docs/SKILLS.md (opt-in,
+  only the recipe format, delete-my-uploads).
+
+## Safety checks, crash reports and usage counts (2026-12-14)
+
+- **Crisis check**: every message is checked on this PC by a phrase list; with an OpenAI key, the
+  text is also sent to OpenAI's moderation endpoint (free; OpenAI is already the chat processor
+  then). Only a monthly count of helpline cards shown is stored (`data/safety.json`); the text is
+  never logged or saved by the check, and the triggering message is left out of the chat history.
+  See docs/SAFETY_PROTOCOL.md.
+- **Age**: `data/age.json` holds only `age_ok` or `refused`, never a birth date.
+- **Log file**: `data/logs/nami.log` (5 files of 2 MB) stays on the PC. Settings → Privacy & help
+  → "copy diagnostics" copies the version, graphics info and the last 200 log lines to the
+  clipboard, with user folders, e-mails and key-shaped strings removed. Nothing is sent.
+- **Crash reports (Sentry)**: off by default; asked at the end of the welcome and switchable in
+  Settings (`data/telemetry.json`). Only when on AND the build has a `NAMI_SENTRY_DSN`. No user
+  identity, no request bodies/headers, no local variables or source lines, no breadcrumbs, no
+  AI-library integrations; every string is scrubbed (user folders, e-mails, keys). App-window
+  errors go through the backend, so the same scrubber applies.
+- **Usage counts (Aptabase)**: off by default, same switch place. Only with `NAMI_APTABASE_KEY`.
+  A closed list of events with closed values (app started with quality/fps bucket/brain kind,
+  welcome step, panel opened, call kind, crash recovered). No chat text, names, memories, file
+  paths, device ids or cookies; a random session id per app run.
+
+- Mods (docs/MODDING.md): a script mod can read chat lines or game moments only if it listed
+  that permission and you OKed it on install. It runs with no network, storage or access to the
+  app, so what it reads can't leave the PC. Safe mode turns every mod off.
+- Language: your language choice is saved in `data/language.json` and only changes what language
+  Nami uses. It is never used to guess where you live.

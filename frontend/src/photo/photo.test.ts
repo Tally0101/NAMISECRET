@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampOrbit, dragOrbit, frameLayout, guideRect, orbitCamera, outputSize, photoFileName, shareLink, shareText,
-  siteHost, SHOT_PRESETS, toView, wrapAngle, zoomOrbit, FILTERS, FRAMES, PHOTO_FACES,
+  siteHost, SHOT_PRESETS, toView, wrapAngle, zoomOrbit, FILTERS, FRAMES, PHOTO_FACES, keepInside,
 } from "./photo";
 import { EMOTIONS } from "../lib/types";
 import { PHOTO_POSES } from "../avatar/moves";
@@ -111,6 +111,7 @@ describe("Discord status", () => {
   it("picks the most specific activity", () => {
     expect(presenceFor({}).activity).toBe("hangout");
     expect(presenceFor({ mcPlaying: true, sharing: "game", screenGame: "X" }).activity).toBe("minecraft");
+    expect(presenceFor({ mcPlaying: true, mcGame: "luanti" })).toEqual({ activity: "minecraft", title: "Luanti" });
     expect(presenceFor({ game: "rally" }).activity).toBe("rally");
     expect(presenceFor({ consoleTitle: "Retro Quest" })).toEqual({ activity: "console", title: "Retro Quest" });
     expect(presenceFor({ sharing: "game", screenGame: "Stardew" })).toEqual({ activity: "game", title: "Stardew" });
@@ -125,5 +126,24 @@ describe("Discord status", () => {
     expect(presenceProblem("off")).toBeNull();
     expect(presenceProblem("no_app_id")).toMatch(/NAMI_DISCORD_APP_ID/);
     expect(presenceProblem("discord_not_running")).toMatch(/isn't open/);
+  });
+});
+
+describe("keepInside", () => {
+  const room = { min: [-2, 0.1, -1.5], max: [2, 2.6, 2.2] } as { min: [number, number, number]; max: [number, number, number] };
+  it("leaves a camera that's already inside alone", () => {
+    expect(keepInside({ x: 0.5, y: 1.4, z: 1 }, { x: 0, y: 1.2, z: 0 }, room)).toEqual({ x: 0.5, y: 1.4, z: 1 });
+  });
+  it("slides a camera behind a wall back along the line to her", () => {
+    const p = keepInside({ x: 0, y: 1.6, z: -3.5 }, { x: 0, y: 1.2, z: 0 }, room);
+    expect(p.z).toBeCloseTo(-1.5);
+    expect(p.y).toBeGreaterThan(1.2);
+    expect(p.y).toBeLessThan(1.6);
+  });
+  it("handles a corner (two walls at once)", () => {
+    const p = keepInside({ x: 4, y: 1.2, z: 4 }, { x: 0, y: 1.2, z: 0 }, room);
+    expect(p.x).toBeLessThanOrEqual(2 + 1e-9);
+    expect(p.z).toBeLessThanOrEqual(2.2 + 1e-9);
+    expect(p.x).toBeCloseTo(p.z);
   });
 });

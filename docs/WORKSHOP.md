@@ -4,6 +4,7 @@
 Share outfits, moves, room layouts, room models and companions as one **`.namipack`** file.
 Make one in 👗 → 🧰 Share → "Make a pack"; a friend opens it in the same tab. There is **no
 online service, upload, gallery or payment** in this version.
+Packs can also carry **mods** (game profiles, extra lines, sandboxed scripts): see docs/MODDING.md.
 
 ### Pack format (`nami_pack: 1`)
 A zip file:

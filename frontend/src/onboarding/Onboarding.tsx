@@ -7,11 +7,15 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { BackendConfig, ExpressionEvent } from "../lib/types";
 import { ReplyVoicePicker } from "../ui/Panels";
 import { onboardingApi } from "./api";
+import { ConsentChoices } from "../safety/PrivacySettings";
+import { track } from "../safety/safetyApi";
 import {
-  brainSummary, defaultBrainChoice, keyHint, looksLikeLicence, nextStep, planShopUrl, prevStep, STEPS, tourStops,
+  brainSummary, defaultBrainChoice, keyHint, looksLikeLicence, planShopUrl, nextStep, prevStep, STEPS, tourStops,
   type BrainChoice, type OwnProvider, type StepId, type ToolbarButton, type TourStop,
 } from "./steps";
 import "./onboarding.css";
+import { t, useLang } from "../i18n";
+import { LanguagePicker } from "../ui/LanguagePicker";
 
 export interface OnboardingNami {
   config: BackendConfig | null;
@@ -50,6 +54,7 @@ function useSpotlight(el: HTMLElement | null) {
 
 export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; onClose: (finished: boolean) => void }) {
   const { nami } = props;
+  useLang();
   const herName = nami.config?.personality?.name || "Nami";
   const [step, setStep] = useState<StepId>("hello");
   const [name, setName] = useState("");
@@ -59,7 +64,6 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
 
   const [choice, setChoice] = useState<BrainChoice | null>(() => defaultBrainChoice(nami.config));
   const [ownProvider, setOwnProvider] = useState<OwnProvider>("nvidia");
-  const [key, setKey] = useState("");
   const [shop, setShop] = useState<string | null>(null);
   const [offlineMissing, setOfflineMissing] = useState(false);
   useEffect(() => {
@@ -70,6 +74,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const [key, setKey] = useState("");
 
   const [stopIdx, setStopIdx] = useState(0);
   const [toolbar, setToolbar] = useState<{ stops: TourStop[]; els: HTMLElement[] }>({ stops: [], els: [] });
@@ -79,9 +84,9 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   // Say each step out loud once, with a face to match
   useEffect(() => {
     const lines: Partial<Record<StepId, [string, ExpressionEvent]>> = {
-      hello: [`Hi! I'm ${herName}. Welcome to my room!`, { emotion: "excited", intensity: 0.7, gesture: "wave" }],
-      voice: ["Pick the voice you like best for me.", { emotion: "curious", intensity: 0.5, gesture: "head_tilt" }],
-      done: [`That's everything${savedName ? `, ${savedName}` : ""}. I'm really glad you're here!`, { emotion: "happy", intensity: 0.7, gesture: "cheer" }],
+      hello: [t("ob.sayHello", { name: herName }), { emotion: "excited", intensity: 0.7, gesture: "wave" }],
+      voice: [t("ob.sayVoice"), { emotion: "curious", intensity: 0.5, gesture: "head_tilt" }],
+      done: [savedName ? t("ob.sayDoneNamed", { name: savedName }) : t("ob.sayDone"), { emotion: "happy", intensity: 0.7, gesture: "cheer" }],
     };
     const l = lines[step];
     if (!l) return;
@@ -104,7 +109,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
     return () => window.removeEventListener("keydown", onKey, true);
   }, [props]);
 
-  const go = (s: StepId) => { setError(null); setStep(s); };
+  const go = (s: StepId) => { setError(null); setStep(s); track({ name: "onboarding_step", props: { step: s } }); };
   const next = () => go(nextStep(step));
 
   const saveName = async () => {
@@ -115,7 +120,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
       await onboardingApi.setName(n);
       setSavedName(n);
       nami.express({ emotion: "happy", intensity: 0.7, gesture: "nod" });
-      nami.sayLine(`Nice to meet you, ${n}!`);
+      nami.sayLine(t("ob.niceToMeet", { name: n }));
       void nami.refreshConfig();
       next();
     } catch (e) { setError((e as Error).message); }
@@ -129,19 +134,19 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
         await onboardingApi.saveKey(ownProvider, key);
         await nami.refreshConfig();
         nami.express({ emotion: "excited", intensity: 0.6, gesture: "victory" });
-        nami.sayLine("Ooh, I can think now. Thank you!");
+        nami.sayLine(t("ob.canThink"));
       } else if (choice === "plan") {
         const r = await onboardingApi.saveLicence(key);
         if (!r.ok) { setError(r.error); setBusy(false); return; }
         await nami.refreshConfig();
         nami.express({ emotion: "excited", intensity: 0.6, gesture: "victory" });
-        nami.sayLine("Your plan is on. Let's go!");
+        nami.sayLine(t("ob.planOn"));
       } else if (choice === "offline") {
         const r = await onboardingApi.tryOffline();
         if (!r.ok) { setOfflineMissing(true); setBusy(false); return; }
         await nami.refreshConfig();
         nami.express({ emotion: "happy", intensity: 0.6, gesture: "nod" });
-        nami.sayLine("Running on your PC now. Free, and private too!");
+        nami.sayLine(t("ob.offlineOn"));
       }
       setKey("");
       next();
@@ -157,7 +162,7 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   const cardStyle = step === "tour" && rect ? tourCardPosition(rect) : undefined;
 
   return (
-    <div className={`onboard ${step === "tour" ? "touring" : ""}`} role="dialog" aria-modal="true" aria-label={`Welcome to ${herName}`}>
+    <div className={`onboard ${step === "tour" ? "touring" : ""}`} role="dialog" aria-modal="true" aria-label={t("ob.welcomeTo", { name: herName })}>
       {step === "tour" && rect && (
         <div className="onboard-ring" style={{ left: rect.left - 6, top: rect.top - 6, width: rect.width + 12, height: rect.height + 12 }} />
       )}
@@ -166,106 +171,104 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
           <div className="onboard-dots" aria-hidden>
             {dots.map((s) => <i key={s} className={STEPS.indexOf(s) <= STEPS.indexOf(step) ? "on" : ""} />)}
           </div>
-          {step !== "done" && <button className="onboard-skip" onClick={() => props.onClose(false)}>skip</button>}
+          {step !== "done" && <button className="onboard-skip" onClick={() => { track({ name: "onboarding_step", props: { step: "skipped" } }); props.onClose(false); }}>{t("ob.skip")}</button>}
         </div>
 
         {step === "hello" && (
           <>
-            <h2>Hi, I'm {herName}! ✦</h2>
-            <p>I'm your AI companion. I live in this little room, chat and call with you, watch your games, and play with you.</p>
-            <p className="hint">This takes about a minute. You can skip any part and change everything later in ⚙ Settings.</p>
-            <div className="onboard-actions"><button className="pill-btn" onClick={next}>let's go</button></div>
+            <h2>{t("ob.helloTitle", { name: herName })}</h2>
+            <p>{t("ob.helloText")}</p>
+            <div className="onboard-lang"><LanguagePicker compact voice={nami.voice} onVoice={nami.setVoice} /></div>
+            <p className="hint">{t("ob.helloHint")}</p>
+            <div className="onboard-actions"><button className="pill-btn" onClick={next}>{t("ob.letsGo")}</button></div>
           </>
         )}
 
         {step === "name" && (
           <form onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
-            <h2>What should I call you?</h2>
-            <input type="text" value={name} autoFocus maxLength={40} placeholder="your name or nickname"
+            <h2>{t("ob.nameTitle")}</h2>
+            <input type="text" value={name} autoFocus maxLength={40} placeholder={t("ob.namePlaceholder")}
               onChange={(e) => setName(e.target.value)} />
-            <p className="hint">It stays on this PC. I only use it when I talk to you.</p>
+            <p className="hint">{t("ob.nameHint")}</p>
             <div className="onboard-actions">
-              <button type="button" className="pill-btn ghost" onClick={() => go(prevStep(step))}>back</button>
-              <button type="submit" className="pill-btn" disabled={busy}>{name.trim() ? "that's me" : "skip for now"}</button>
+              <button type="button" className="pill-btn ghost" onClick={() => go(prevStep(step))}>{t("ob.back")}</button>
+              <button type="submit" className="pill-btn" disabled={busy}>{name.trim() ? t("ob.thatsMe") : t("ob.skipForNow")}</button>
             </div>
           </form>
         )}
 
         {step === "voice" && (
           <>
-            <h2>{savedName ? `Okay ${savedName}, how` : "How"} should I sound?</h2>
+            <h2>{savedName ? t("ob.voiceTitleNamed", { name: savedName }) : t("ob.voiceTitle")}</h2>
             <div className="onboard-voice">
               <ReplyVoicePicker voice={nami.voice} onVoice={nami.setVoice} onPreview={nami.previewVoice} />
             </div>
-            <p className="hint">Press “test voice” to hear me. Free voices run on your PC; some download once (about 60 MB).</p>
+            <p className="hint">{t("ob.voiceHint")}</p>
             <div className="onboard-actions">
-              <button className="pill-btn ghost" onClick={() => go(prevStep(step))}>back</button>
-              <button className="pill-btn" onClick={next}>sounds good</button>
+              <button className="pill-btn ghost" onClick={() => go(prevStep(step))}>{t("ob.back")}</button>
+              <button className="pill-btn" onClick={next}>{t("ob.soundsGood")}</button>
             </div>
           </>
         )}
 
         {step === "brain" && (
           <>
-            <h2>Give me a brain</h2>
+            <h2>{t("ob.brainTitle")}</h2>
             {already
-              ? <p>I'm already set up with <b>{already}</b>. You can keep it, or switch below.</p>
-              : <p>I need an AI to think and talk. Pick one; you can change it any time in Settings.</p>}
+              ? <p>{t("ob.brainHave", { brain: already })}</p>
+              : <p>{t("ob.brainNeed")}</p>}
             <div className="onboard-choices" role="radiogroup">
               <Choice id="plan" cur={choice} set={setChoice} disabled={!shop}
-                title={shop ? "NAMI plan ✦" : "NAMI plan ✦ (coming soon)"}
-                text={shop ? "Plus or Gamer. Chat, live voice calls, watching your games and Minecraft. No AI account, no surprise bills."
-                           : "Plus and Gamer plans are coming soon. For now pick the free offline brain or your own AI key (Advanced)."} />
-              <Choice id="offline" cur={choice} set={setChoice} title="Free (offline)" text="A smaller brain that runs on this PC with the free Ollama app. Private, no account. Slower on modest PCs." />
-              <Choice id="later" cur={choice} set={setChoice} title={already ? "Keep what I have" : "Later"} text={already ? "Nothing changes." : "I'll give simple offline replies until you pick one."} />
+                title={shop ? t("ob.planNew") : t("ob.planSoon")}
+                text={shop ? t("ob.planNewText") : t("ob.planSoonText")} />
+              <Choice id="offline" cur={choice} set={setChoice} title={t("ob.offline")} text={t("ob.offlineText")} />
+              <Choice id="later" cur={choice} set={setChoice} title={already ? t("ob.keep") : t("ob.later")} text={already ? t("ob.keepText") : t("ob.laterText")} />
             </div>
 
             {choice === "plan" && (
               <div className="onboard-key">
                 <ol>
-                  <li>{shop
-                    ? <><a href={shop} target="_blank" rel="noreferrer">Get a plan on the NAMI website</a> (cancel any time).</>
-                    : <>Get a plan on the NAMI website (cancel any time).</>}</li>
-                  <li>Copy the licence key from the page you see after paying.</li>
-                  <li>Paste it here.</li>
+                  <li>{t("ob.planStep1")}{shop && <> <a href={shop} target="_blank" rel="noreferrer">↗</a></>}</li>
+                  <li>{t("ob.planStep2")}</li>
+                  <li>{t("ob.nvidia3")}</li>
                 </ol>
                 <input type="text" value={key} placeholder="NAMI-XXXX-XXXX-XXXX-XXXX" onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
-                <p className="hint">Each plan has a monthly allowance; Settings shows what's left. If it runs out, I switch to the free brain until it resets. Never an extra charge.</p>
+                <p className="hint">{t("ob.planAllowance")}</p>
               </div>
             )}
             {choice === "offline" && (
               <div className="onboard-key">
                 {offlineMissing ? (
                   <ol>
-                    <li>Install the free <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> app and start it.</li>
-                    <li>Open ⚙ Settings → <b>Offline brain</b>: I'll download my model (a few GB, once).</li>
-                    <li>Come back here, or just pick it in Settings.</li>
+                    <li>{t("ob.offline1")} <a href="https://ollama.com/download" target="_blank" rel="noreferrer">↗</a></li>
+                    <li>{t("ob.offline2")}</li>
+                    <li>{t("ob.offline3")}</li>
                   </ol>
-                ) : <p className="hint">I'll check whether the offline brain is ready on this PC.</p>}
+                ) : <p className="hint">{t("ob.offlineCheck")}</p>}
               </div>
             )}
 
             <details className="onboard-advanced" open={choice === "own"}>
-              <summary>Advanced: use my own AI key</summary>
-              <Choice id="own" cur={choice} set={setChoice} title="My own AI key" text="NVIDIA's free key, or your OpenAI / Anthropic account. That company bills you for what I use." />
+              <summary>{t("ob.advanced")}</summary>
+              <Choice id="own" cur={choice} set={setChoice} title={t("ob.own")} text={t("ob.ownAnyText")} />
               {choice === "own" && (
                 <div className="onboard-key">
                   <select value={ownProvider} onChange={(e) => setOwnProvider(e.target.value as OwnProvider)}>
-                    <option value="nvidia">NVIDIA (free key from build.nvidia.com)</option>
-                    <option value="openai">OpenAI (chat + live voice calls)</option>
-                    <option value="anthropic">Anthropic (chat)</option>
+                    <option value="nvidia">{t("ob.nvidiaOption")}</option>
+                    <option value="openai">{t("ob.openaiOption")}</option>
+                    <option value="anthropic">{t("ob.anthropicOption")}</option>
                   </select>
                   <KeyInput value={key} onChange={setKey} placeholder={ownProvider === "nvidia" ? "nvapi-…" : ownProvider === "openai" ? "sk-…" : "sk-ant-…"} />
-                  <p className="hint">{hint ?? "Your key is saved only on this PC (in NAMI's .env file) and sent only to that AI company. Set a spending limit in Settings."}</p>
+                  <p className="hint">{hint ?? `${t("ob.keyPrivacy")} ${t("ob.billing")}`}</p>
                 </div>
               )}
             </details>
 
             <div className="onboard-actions">
-              <button className="pill-btn ghost" onClick={() => go(prevStep(step))}>back</button>
+              <button className="pill-btn ghost" onClick={() => go(prevStep(step))}>{t("ob.back")}</button>
               {choice && choice !== "later"
-                ? <button className="pill-btn" disabled={busy || !canSave} onClick={() => void saveBrain()}>{busy ? "checking…" : choice === "offline" && offlineMissing ? "check again" : "use this"}</button>
-                : <button className="pill-btn" onClick={next}>{choice === "later" ? "continue" : "skip"}</button>}
+                ? <button className="pill-btn" disabled={busy || !canSave} onClick={() => void saveBrain()}>{busy ? t("ob.checking") : choice === "offline" && offlineMissing ? t("ob.checkAgain") : t("ob.useThis")}</button>
+                : <button className="pill-btn" onClick={next}>{choice === "later" ? t("ob.continue") : t("ob.skip")}</button>}
             </div>
           </>
         )}
@@ -275,30 +278,29 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
             <>
               <h2><span className="onboard-emoji">{stop.label}</span> {stop.heading}</h2>
               <p>{stop.text}</p>
-              <p className="hint">{stopIdx + 1} of {toolbar.stops.length}</p>
+              <p className="hint">{t("ob.stopOf", { n: stopIdx + 1, total: toolbar.stops.length })}</p>
               <div className="onboard-actions">
-                <button className="pill-btn ghost" onClick={() => (stopIdx > 0 ? setStopIdx(stopIdx - 1) : go(prevStep(step)))}>back</button>
-                <button className="pill-btn ghost" onClick={next}>skip tour</button>
-                <button className="pill-btn" onClick={() => (stopIdx + 1 < toolbar.stops.length ? setStopIdx(stopIdx + 1) : next())}>next</button>
+                <button className="pill-btn ghost" onClick={() => (stopIdx > 0 ? setStopIdx(stopIdx - 1) : go(prevStep(step)))}>{t("ob.back")}</button>
+                <button className="pill-btn ghost" onClick={next}>{t("ob.skipTour")}</button>
+                <button className="pill-btn" onClick={() => (stopIdx + 1 < toolbar.stops.length ? setStopIdx(stopIdx + 1) : next())}>{t("ob.next")}</button>
               </div>
             </>
           ) : (
             <>
-              <h2>Your buttons</h2>
-              <p>Everything you can do with me is in the row of buttons at the bottom. Hover any of them to see what it does.</p>
-              <div className="onboard-actions"><button className="pill-btn" onClick={next}>got it</button></div>
+              <h2>{t("ob.buttonsTitle")}</h2>
+              <p>{t("ob.buttonsText")}</p>
+              <div className="onboard-actions"><button className="pill-btn" onClick={next}>{t("ob.gotIt")}</button></div>
             </>
           )
         )}
 
         {step === "done" && (
           <>
-            <h2>All set{savedName ? `, ${savedName}` : ""}! ✦</h2>
-            <p>{brainSummary(nami.config)
-              ? <>Say hi with 💬, or press the green ✆ to call me.</>
-              : <>Type to me with 💬. When you want real conversations, add a brain in ⚙ Settings.</>}</p>
-            <p className="hint">See this again any time: ⚙ Settings → “welcome tour”.</p>
-            <div className="onboard-actions"><button className="pill-btn" autoFocus onClick={() => props.onClose(true)}>start</button></div>
+            <h2>{savedName ? t("ob.doneTitleNamed", { name: savedName }) : t("ob.doneTitle")}</h2>
+            <p>{brainSummary(nami.config) ? t("ob.doneBrain") : t("ob.doneNoBrain")}</p>
+            <ConsentChoices />
+            <p className="hint">{t("ob.doneHint")}</p>
+            <div className="onboard-actions"><button className="pill-btn" autoFocus onClick={() => props.onClose(true)}>{t("ob.start")}</button></div>
           </>
         )}
 
@@ -321,7 +323,7 @@ function Choice(props: { id: BrainChoice; cur: BrainChoice | null; set: (c: Brai
 function KeyInput(props: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <input type="password" value={props.value} placeholder={props.placeholder} autoComplete="off" spellCheck={false}
-      onChange={(e) => props.onChange(e.target.value)} aria-label="API key" />
+      onChange={(e) => props.onChange(e.target.value)} aria-label={t("ob.apiKey")} />
   );
 }
 

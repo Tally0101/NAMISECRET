@@ -9,7 +9,7 @@
   --lilac: #b9a7ff;
   --sky: #7ab8ff;
   --red: #ff4d6d;
-  --font: "Trebuchet MS", Verdana, Tahoma, system-ui, sans-serif;
+  --font: "Trebuchet MS", Verdana, Tahoma, system-ui, "Yu Gothic UI", "Meiryo UI", Meiryo, "Noto Sans JP", sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -525,3 +525,19 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .vote-bars li { position: relative; padding: 2px 4px; }
 .vote-bars .bar { display: inline-block; height: 8px; margin: 0 6px; border-radius: 4px; background: #ff4fd8; vertical-align: middle; }
 .hint.warn { color: var(--gold, #ffd36b); }
+
+/* languages (src/i18n): Japanese reads better a little taller */
+html[lang="ja"] body { line-height: 1.55; }
+.lang-pick { display: inline-flex; gap: 6px; align-items: center; margin: 6px 0; }
+.lang-pick select { max-width: 260px; }
+
+/* mods (src/mods): panels a script mod shows; always plain text */
+.mod-panels { position: fixed; left: 14px; bottom: 92px; display: flex; flex-direction: column; gap: 8px; z-index: 30; max-width: 280px; }
+.mod-panel { background: rgba(22, 15, 42, .92); border: 1px solid rgba(125, 249, 255, .35); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+.mod-panel header { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.mod-panel p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mod-panel small { opacity: .6; font-size: 11px; }
+.mod-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.mod-consent { border: 1px solid rgba(255, 200, 120, .5); border-radius: 10px; padding: 6px 10px; margin: 8px 0; }
+.mod-consent ul { margin: 4px 0 6px 18px; padding: 0; }
+.mod-item.off { opacity: .6; }

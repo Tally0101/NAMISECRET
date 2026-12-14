@@ -65,7 +65,7 @@ export function brainSummary(config: BackendConfig | null): string | null {
     local: "the free offline brain on this PC",
   };
   const brain = names[config.chat_provider] ?? config.chat_provider;
-  return config.realtime_available ? `${brain}, with live voice calls` : brain;
+  return config.realtime_available && (config.call_via ?? "live") === "live" ? `${brain}, with live voice calls` : brain;
 }
 
 /** Light check before sending a pasted key, so typos get a friendly hint. Not a gate: the backend decides. */

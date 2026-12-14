@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLOSED, EnvelopeFollower, rmsOf, shapeFrom } from "../audio/lipsync";
 import { toExpression } from "../lib/types";
-import { AnimationDirector } from "./director";
+import { AnimationDirector, NEG_FACE_MAX, softenFace } from "./director";
 
 function seeded(seed = 42) {
   let s = seed;
@@ -27,7 +27,7 @@ describe("AnimationDirector", () => {
   it("relaxes back toward a resting smile after an emotion", () => {
     const d = new AnimationDirector(seeded());
     d.express({ emotion: "sad", intensity: 1, gesture: "none" });
-    expect(run(d, 2).face.sad).toBeGreaterThan(0.4);
+    expect(run(d, 2).face.sad).toBeGreaterThan(0.35); // capped by softenFace, still clearly sad
     expect(run(d, 15).face.sad).toBeLessThan(0.05);
   });
 
@@ -147,5 +147,40 @@ describe("life moods", () => {
     expect(g.face.happy).toBeLessThan(base.face.happy);
     const odd = new AnimationDirector(() => 0.5); odd.setMood("evil");
     expect(odd.mood).toBe("cheerful");
+  });
+});
+
+describe("softenFace (no glaring, snarling face)", () => {
+  const face = (o: Partial<Record<"happy" | "angry" | "sad" | "relaxed" | "surprised" | "blush", number>>) =>
+    ({ happy: 0, angry: 0, sad: 0, relaxed: 0, surprised: 0, blush: 0, ...o });
+
+  it("caps angry and sad, alone and together", () => {
+    const f = face({ angry: 0.9, sad: 0.9 });
+    softenFace(f, 0);
+    expect(f.angry).toBeLessThanOrEqual(NEG_FACE_MAX.angry);
+    expect(f.sad).toBeLessThanOrEqual(NEG_FACE_MAX.sad);
+    expect(f.angry + f.sad).toBeLessThanOrEqual(NEG_FACE_MAX.both + 1e-9);
+  });
+
+  it("eases frowns and surprise off while the mouth is open", () => {
+    const quiet = face({ angry: 0.25, sad: 0.1, surprised: 0.6 });
+    const talking = face({ angry: 0.25, sad: 0.1, surprised: 0.6 });
+    softenFace(quiet, 0);
+    softenFace(talking, 1);
+    expect(talking.angry).toBeLessThan(quiet.angry * 0.5);
+    expect(talking.sad).toBeLessThan(quiet.sad * 0.5);
+    expect(talking.surprised).toBeLessThan(quiet.surprised);
+    expect(quiet.angry).toBeCloseTo(0.25);   // a small frown with a closed mouth stays as it was
+  });
+
+  it("an annoyed, grumpy, sulking Nami talking stays under the caps", () => {
+    const d = new AnimationDirector(() => 0.5);
+    d.setMood("grumpy");
+    d.express({ emotion: "frustrated", intensity: 1, gesture: "none" });
+    d.setPhase("speaking");
+    let p = d.update(0.016, { open: 1, aa: 1, oh: 0, ee: 0 });
+    for (let i = 0; i < 120; i++) p = d.update(0.016, { open: 1, aa: 1, oh: 0, ee: 0 });
+    expect(p.face.angry).toBeLessThanOrEqual(NEG_FACE_MAX.angry * 0.4 + 1e-6);
+    expect(p.face.angry + p.face.sad).toBeLessThanOrEqual(NEG_FACE_MAX.both * 0.4 + 1e-6);
   });
 });
