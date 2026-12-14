@@ -245,3 +245,13 @@ Sprint 4.
   FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
+
+## 2026-12-14: Claude prompt caching (AI cost)
+- Checked with the Claude API reference (claude-api skill, models cached 2026-11-03): manual
+  breakpoint = `system=[{"type":"text","text":...,"cache_control":{"type":"ephemeral"}}]`; render
+  order tools -> system -> messages; any byte change in the prefix invalidates it; max 4
+  breakpoints; minimum cacheable prefix is model-dependent (512-4096 tokens) and shorter prefixes
+  silently don't cache. Usage: `cache_read_input_tokens` (~0.1x input price),
+  `cache_creation_input_tokens` (~1.25x), `input_tokens` = uncached part.
+- So build_instructions now puts identity + mode text first and mood/memories/situation last.
+  Real cache hit rates not measured (no live key in the container).

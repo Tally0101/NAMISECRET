@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed (cheaper AI bills)
+- Nami's prompt now starts with the text that never changes (who she is, voice or text mode) and
+  ends with what changes every turn (mood, memories, what's happening). Providers charge much less
+  for a repeated prompt start. Claude requests now mark that start for caching (cache reads cost
+  about a tenth of normal input). Real savings not measured yet: no live key in testing.
+- The spending panel shows this month's cost per feature (chat, voice, game talk, coach...), so
+  the expensive feature is easy to spot.
+
 ### Added (she doesn't just go quiet when something breaks)
 - A brain that fails with a rate limit or network error gets one retry after 1.5 s; if it still
   fails (or the key is bad), another cloud brain you have a key for answers (OpenAI, then Claude,

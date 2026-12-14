@@ -453,6 +453,9 @@ export function SpendPanel() {
     <section className="spend">
       <h3>spending (estimated)</h3>
       <p>today <b>${t.today_usd.toFixed(2)}</b> <span className={`st ${t.daily_status}`}>{t.daily_status}</span> · this month <b>${t.month_usd.toFixed(2)}</b> <span className={`st ${t.monthly_status}`}>{t.monthly_status}</span></p>
+      {t.month_by_feature && Object.keys(t.month_by_feature).length > 0 && (
+        <p className="hint">this month by feature: {Object.entries(t.month_by_feature).map(([k, v]) => `${k.replace(/_/g, " ")} $${v.toFixed(2)}`).join(" · ")}</p>
+      )}
       <form className="row" onSubmit={(e) => { e.preventDefault(); api.setLimits(num(daily), num(monthly)).then(setT).catch(() => {}); }}>
         <label>daily $<input value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="decimal" size={5} placeholder="none" /></label>
         <label>monthly $<input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" size={5} placeholder="none" /></label>

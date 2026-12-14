@@ -69,6 +69,14 @@ class SpendLedger:
                                    (since,)).fetchone()
         return float(row[0])
 
+    def by_kind(self, since: float) -> dict[str, float]:
+        """Spend per feature (chat, voice, game_talk, coach...) since a time, largest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT kind, SUM(usd) FROM spend WHERE created_at >= ? GROUP BY kind "
+                "ORDER BY SUM(usd) DESC", (since,)).fetchall()
+        return {k: round(float(v), 4) for k, v in rows}
+
     def totals(self) -> dict:
         now = self._clock()
         day, month = self._sum_since(_day_start(now)), self._sum_since(_month_start(now))
@@ -85,6 +93,7 @@ class SpendLedger:
             "today_usd": round(day, 4), "month_usd": round(month, 4),
             "daily_limit_usd": lim.daily_usd, "monthly_limit_usd": lim.monthly_usd,
             "daily_status": status(day, lim.daily_usd), "monthly_status": status(month, lim.monthly_usd),
+            "month_by_feature": self.by_kind(_month_start(now)),
         }
 
     def check(self) -> None:

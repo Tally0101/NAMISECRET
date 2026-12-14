@@ -88,6 +88,7 @@ def test_ledger_totals_and_limits(tmp_path):
         ledger.check()
     ledger.limits.monthly_usd = None
     ledger.check()
+    assert ledger.totals()["month_by_feature"] == {"chat": 2.5, "voice": 0.55}
 
 
 def test_per_minute_pricing():

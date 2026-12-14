@@ -122,6 +122,8 @@ export interface SpendTotals {
   today_usd: number; month_usd: number;
   daily_limit_usd: number | null; monthly_limit_usd: number | null;
   daily_status: string; monthly_status: string;
+  /** This month's spend per feature (chat, voice, game_talk, coach...), largest first. */
+  month_by_feature?: Record<string, number>;
 }
 
 export interface RealtimeSessionInfo {

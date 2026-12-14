@@ -37,7 +37,9 @@ def build_instructions(
     memories: Sequence[str] = (),
     situation: str | None = None,
 ) -> str:
-    parts = [personality.body]
+    # Fixed text first, changing text last: providers discount a repeated prompt start (prompt
+    # caching), so the persona and the mode rules must come before mood, memories and the room.
+    parts = [personality.body, _VOICE_MODE if mode == "voice" else _TEXT_MODE]
     if mood:
         parts.append(f"## Current simulated mood\n{mood}. Let it color your delivery subtly.")
     if memories:
@@ -47,5 +49,4 @@ def build_instructions(
         )
     if situation:
         parts.append("## Your room right now (reported by the app; this is what's true)\n" + situation)
-    parts.append(_VOICE_MODE if mode == "voice" else _TEXT_MODE)
     return "\n\n".join(parts)
