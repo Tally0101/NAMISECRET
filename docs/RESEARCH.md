@@ -282,3 +282,20 @@ Sprint 4.
   the AI-usage plan, not measured; LAUNCH.md asks to check it against the first bill.
 - website e2e: 16 checks (screen look with a picture, plan voice mint/relay/tick/hang-up, rate
   limit, chargeback revoke) on the local Cloudflare runtime.
+
+## 2026-12-14: auto performance mode + auto-updater
+- tauri-plugin-updater 2.14.1 (crate source read, Cargo.lock): `UpdaterBuilder::header()` headers
+  are sent on the check and copied into `Update.headers` for the download; HTTP 204 = no update;
+  dynamic response = `{version, notes?, pub_date? (RFC 3339), url, signature}`; target string on
+  Windows is `windows`; `on_before_exit` runs before the installer exits the app on Windows;
+  `restart_after_install` defaults to true; the plugin config needs `pubkey` + `endpoints`, so
+  the shell registers the plugin only when that config exists.
+- Tauri CLI 2.13.1 `tauri build --help`: `-c/--config` can be given several times and merges in
+  order (used for release + updater configs).
+- `tauri signer generate/sign` (CLI 2.13.1) made a throwaway key for the local test only.
+- three-vrm 3.6 `VRM.update` = `VRMCore.update` + node constraints + spring bones + materials;
+  the half-rate hair path calls the same parts with spring bones every other frame.
+- Battery Status API (`navigator.getBattery`) and `WEBGL_debug_renderer_info` are used as
+  optional: missing → no battery cap / first guess "unknown GPU" (Balanced, warm-up decides).
+- Not measured: fps per tier. In the cloud container (SwiftShader software rendering) Auto chose
+  Low then Battery after the warm-up; that says nothing about real GPUs.

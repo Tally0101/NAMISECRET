@@ -13,6 +13,12 @@ what you send to the AI providers you configure.
 | Camera | **Nowhere.** Not implemented in this build; the button is disabled. | — |
 | Screen (window or whole screen you pick) | The vision model: NVIDIA (free mode) or OpenAI | Only while you share (🖥). A small JPEG (max 1024 px wide) when the picture changed, at most every 8 s, plus one per minute; the backend refuses frames when sharing is off and rate-limits to one per 5 s. |
 
+| Licence key + a random install id | Your NAMI website (update check) | Desktop app only, at start and every 6 hours, when a licence key is entered. The install id is random, kept in the app-data folder, and only decides who gets a staged update first. |
+| App version, Windows, CPU type | Your NAMI website (update check) | Same request (it's in the address). |
+
+The graphics chip's name (from WebGL) is used only on your PC to pick a graphics tier; it's
+stored in the browser storage next to the setting and never sent anywhere.
+
 Provider data handling is governed by their policies (OpenAI and Anthropic
 API terms). Ephemeral realtime secrets expire after 120 s; your API keys stay
 in `.env` and the backend process.

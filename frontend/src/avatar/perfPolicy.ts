@@ -7,7 +7,8 @@
  *   on first launch whose result is remembered.
  * - Hysteresis: step down after 6 s under the frame cap (with resolution already at the tier's
  *   lowest), step up only after 30 s steady at the cap, at most one change every 20 s. A step up
- *   that has to be undone doubles the wait before the next try, so it never flickers.
+ *   that has to be undone is undone at once, doubles the wait before the next try, and after two
+ *   failures that tier isn't tried again this session, so it never flickers.
  * - Context: the game overlay caps at Low, running on battery caps at Battery, and an idle
  *   window (not focused, she isn't talking) drops the frame rate.
  * - A manual choice in Settings turns Auto off (the tier then stays put; only context caps apply).

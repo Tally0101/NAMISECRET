@@ -2,6 +2,7 @@ import { CoachCard } from "../coach/CoachCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { savedGraphics, savedRoom, Stage, type StageStats } from "../avatar/stage";
 import type { GraphicsChoice } from "../avatar/perfPolicy";
+import { UpdateBanner } from "./UpdateBanner";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { StylePanel } from "./StylePanel";
@@ -249,6 +250,7 @@ export function App() {
         </div>
       )}
 
+      <UpdateBanner phase={nami.phase} />
       {phaseLabel[nami.phase] && <div className={`phase phase-${nami.phase}`}>{phaseLabel[nami.phase]}</div>}
       {nami.caption && <div className="caption">{nami.caption}</div>}
       {nami.recap && <CoachCard recap={nami.recap} onClose={nami.closeRecap} />}

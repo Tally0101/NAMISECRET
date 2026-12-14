@@ -185,6 +185,15 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ✅ First-launch welcome (name, voice, AI brain incl. pasting a key, toolbar tour), skippable,
   reopen from Settings (ADR-033). Next: try it on Tally's PC as a new player.
 
+## Performance mode + auto-updates (improvements 3 and 4 of the build plan, 2026-12-14) 🟡
+- ✅ Auto performance tiers (frontend/src/avatar/perfPolicy.ts, tested; Settings → Graphics).
+- ⬜ Measure each tier on an Intel integrated-graphics laptop with the debug panel; write the fps
+  in docs/RESEARCH.md (nothing measured yet).
+- ⬜ "Room lights baked" for the Battery tier (the plan's idea; Battery is Low + 15 fps idle for now).
+- ✅ Auto-updater: shell + backend relay + banner + website update service + CI publish (docs/UPDATES.md).
+- ⬜ Owner: signing keys, GitHub secrets, `packaging/updater.pub`; then test v0.1.0 → v0.1.1 on Windows.
+- ⬜ Install a waiting update when NAMI closes (today "Later" waits for the next start).
+
 ## Performance backlog
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU
   idle in a call, < 600 MB RAM total.

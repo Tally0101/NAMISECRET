@@ -9,6 +9,9 @@
 //!      backend serves the same UI as the browser version, so behaviour is identical),
 //!   4. stops the backend when NAMI closes.
 //! When a backend is already running (developer mode: `uv run python -m nami`), it is reused.
+//! Release builds with an updater config also check for updates (updater.rs).
+
+mod updater;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -19,7 +22,7 @@ use std::time::{Duration, Instant};
 use tauri::path::BaseDirectory;
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
-const BACKEND: &str = "127.0.0.1:8765";
+pub(crate) const BACKEND: &str = "127.0.0.1:8765";
 const START_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct Backend(Mutex<Option<Child>>);
@@ -65,6 +68,29 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
     }
 }
 
+/// Stop the bundled backend (before quitting or installing an update: Windows can't replace
+/// files a running program holds). A developer's own backend is left alone.
+pub(crate) fn stop_backend(app: &tauri::AppHandle) {
+    if let Some(mut child) = app.state::<Backend>().0.lock().unwrap().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// Start the bundled backend again (an update that failed to install stopped it) and wait
+/// until it answers. Returns whether it's up.
+pub(crate) fn restart_backend(app: &tauri::AppHandle) -> bool {
+    if !backend_healthy() {
+        let child = spawn_backend(app);
+        *app.state::<Backend>().0.lock().unwrap() = child;
+    }
+    let t0 = Instant::now();
+    while !backend_healthy() && t0.elapsed() < START_TIMEOUT {
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    backend_healthy()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -101,6 +127,7 @@ pub fn run() {
                 if let Some(splash) = handle.get_webview_window("splash") {
                     let _ = splash.close();
                 }
+                updater::start(&handle);
             });
             Ok(())
         })
@@ -109,10 +136,7 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(mut child) = handle.state::<Backend>().0.lock().unwrap().take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+            stop_backend(handle);
         }
     });
 }
