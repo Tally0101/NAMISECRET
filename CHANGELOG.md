@@ -498,6 +498,25 @@
   repeated items are instanced and neon glow is faked with additive sprites
   to stay light on integrated GPUs.
 
+### Changed (room TV)
+- The CRT in the neon room no longer shows the blocky pixel face. It now loops three original
+  animated channels (retro sunset drive, aquarium, space with a ringed planet), flipping every
+  24 s with a short burst of static (`frontend/src/avatar/tvShows.ts`, drawn at 10 fps on a
+  128x96 canvas as before).
+
+### Added (the rest of her room)
+- The neon bedroom now has a fourth wall, so photo mode and close shots look finished from every
+  side: a door (GAME ON sign, door hanger, hoodie and headphones on hooks, sneakers), a wardrobe
+  with stickers and boxes on top, a leaning mirror, a calendar and light switch, a laundry
+  basket, a low bookcase with manga, a record player and a plush cat, and a cork board. The side
+  walls got a framed landscape with a plushie shelf (left) and a moon tapestry (right); the
+  ceiling got a round light and glow-in-the-dark stars. All original procedural art, no new lights.
+- That front side hides itself while the camera stands near or behind the wall (the usual room
+  shot sits there), so the normal view is unchanged.
+- Photo mode's free camera stays inside the room's walls (`Room.interior`, `keepInside` in
+  photo.ts): it slides toward her instead of going behind a wall, which showed the back of the
+  monitors and vines hanging in the air.
+
 ## 0.1.0 — 2026-12-13 (Sprint 0 + Sprint 1)
 
 ### Added
