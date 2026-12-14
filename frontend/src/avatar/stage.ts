@@ -870,6 +870,9 @@ export class Stage {
       mouth: a.mouth ?? null,
       avatar: this.avatar,
       setMouth: (m: MouthShape | null) => { this.mouthOverride = m; },
+      /** Draw at most `fps` frames a second (0 = no cap). Browser tests on GPU-less CI use it so
+       *  the CPU-rendered room doesn't starve the page they click in. */
+      setFrameCap: (fps: number) => { this.baseCap = this.frameCap = Math.max(0, fps); },
       gesture: (g: Gesture, force = true) => this.director.playGesture(g, { force }),
       idle: (name: IdleClip) => this.director.body.playIdle(name),
       perform: (a: SceneAction) => this.perform(a),

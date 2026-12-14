@@ -29,6 +29,8 @@ const results = {};
 
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas");
+// this script checks the ✨ panel: keep the CPU-rendered room to a few frames so clicks aren't starved on CI
+await page.evaluate(() => window.namiStage?.debug.setFrameCap?.(8));
 await page.waitForTimeout(3000);
 // The ✨ panel can stay in the page while another drawer (chat) covers or hides it, so check that its
 // tabs are visible, not just present, and reopen it when they aren't.
