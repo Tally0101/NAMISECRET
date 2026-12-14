@@ -15,6 +15,7 @@ await page.addInitScript(() => {
     // This script checks the ✨ panel, not the 3D room. CI runners have no GPU, so the room renders
     // on the CPU (SwiftShader); on "high" it starves the page and clicks time out waiting for frames.
     localStorage.setItem("nami.graphics", "low");
+    localStorage.setItem("nami.maxFps", "4");   // CI drew ~2-3 fps uncapped; leave the page time for clicks
   } catch { /* sandboxed mod frames have no storage */ }
 });
 // GPU-less CI runners draw the page on the CPU and every step there is several times slower
