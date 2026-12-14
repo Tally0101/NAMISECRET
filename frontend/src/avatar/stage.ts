@@ -42,6 +42,8 @@ import { mergeWalk, PLACES, placesOf, Walker, walkPose, yawToward, type Place } 
 import { SHOTS, Webcam, type Shot } from "./webcam";
 import { DecorLayer, decorDef, type DecorItem } from "./decor";
 import { floorOf, walkSegments } from "./floor";
+import { duoFraming, gazeYaw, partnerSpot, stepToward } from "./duo";
+import type { CallPhase, ExpressionEvent } from "../lib/types";
 import { BUILTIN_ROOMS } from "./rooms";
 import { Pet, type PetConfig } from "./pets";
 import { applyLook, lookById, outfitLabel, saveOutfit, savedOutfit, type OutfitChoice } from "./outfits";
@@ -74,7 +76,7 @@ export interface VisitState {
 /** Room decorating UI state (what the Decorate tab shows). */
 export interface DecorUi { editing: boolean; placing: string | null; selected: string | null; message: string }
 
-export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean }
+export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean; partner?: string | null }
 
 export class Stage {
   readonly director = new AnimationDirector();
@@ -149,6 +151,17 @@ export class Stage {
   readonly transparent: boolean;
   /** The 3D canvas (the clip recorder captures it). */
   get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
+
+  /** Duo mode: the second companion beside her (null = solo). Max two on stage, for frame time. */
+  private partner: { avatar: AvatarRig; director: AnimationDirector; mover: THREE.Group; x: number; z: number;
+                     yaw: number; walkPhase: number; url: string } | null = null;
+  private partnerToken = 0;
+  partnerMouthSource: (dt: number) => MouthShape = () => CLOSED;
+  /** Who is talking right now (the other one looks at them). */
+  talker: "lead" | "partner" | null = null;
+  private gaze = { lead: 0, partner: 0 };
+  private partnerFocus = new THREE.Vector3();
+  private baseFaceDistance = 1.4;
 
   /** The mouth shape of the last frame drawn, and when (the desk overlay mirror reads it). */
   lastMouth: MouthShape = CLOSED;
@@ -283,7 +296,7 @@ export class Stage {
 
   private frameCamera() {
     // VRMs are real-scale (smaller head than the stylised placeholder): sit closer.
-    this.webcam.faceDistance = this.avatar.kind === "vrm" ? 1.4 : 1.75;
+    this.webcam.faceDistance = this.baseFaceDistance = this.avatar.kind === "vrm" ? 1.4 : 1.75;
     this.mover.updateMatrixWorld(true);
     this.avatar.focusPoint(this.focus);
     this.webcam.update(0, this.focus, this.feet.set(this.walker.state.x, 0, this.walker.state.z));
@@ -751,6 +764,83 @@ export class Stage {
     this.frameCamera();
   }
 
+  // ---- duo mode: a second companion beside her ----------------------------------
+
+  get hasPartner() { return this.partner !== null; }
+
+  /** Put a second companion in the room ("procedural" = the built-in placeholder), or null to remove them. */
+  async setPartner(url: string | null): Promise<void> {
+    const token = ++this.partnerToken;
+    if (url && this.partner?.url === url) return;
+    let next: AvatarRig | null = null;
+    if (url === "procedural") next = new ProceduralAvatar();
+    else if (url) next = await loadVrm(url);
+    if (token !== this.partnerToken) { next?.dispose(); return; }   // changed again while loading
+    this.removePartner();
+    if (!next) { this.frameCamera(); return; }
+    const mover = new THREE.Group();
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5),
+      new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.6, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.012;
+    blob.renderOrder = 2;
+    mover.add(blob, next.root);
+    const spot = partnerSpot({ x: this.walker.state.x, z: this.walker.state.z }, floorOf(this.roomName).bounds, this.solidRects());
+    mover.position.set(spot.x, 0, spot.z);
+    this.scene.add(mover);
+    const hi = this.quality === "high";
+    next.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = hi; });
+    this.partner = { avatar: next, director: new AnimationDirector(), mover, x: spot.x, z: spot.z, yaw: spot.yaw, walkPhase: 0, url: url ?? "" };
+    this.stats.partner = next.kind;
+    this.frameCamera();
+  }
+
+  private removePartner() {
+    if (!this.partner) return;
+    this.scene.remove(this.partner.mover);
+    this.partner.avatar.dispose();
+    disposeTree(this.partner.mover);
+    this.partner = null;
+    this.stats.partner = null;
+    this.talker = null;
+  }
+
+  /** The partner's face and gesture (validated ExpressionEvent, same as hers). */
+  partnerExpress(e: ExpressionEvent) {
+    const d = this.partner?.director;
+    if (!d) return;
+    d.express(e);
+    if (e.gesture && e.gesture !== "none") d.playGesture(e.gesture as Gesture);
+  }
+
+  setPartnerPhase(phase: CallPhase) { this.partner?.director.setPhase(phase); }
+
+  /** One frame for the partner: follow her to the spot beside her, animate, talk. */
+  private updatePartner(dt: number, her: { x: number; z: number }) {
+    const p = this.partner;
+    if (!p) return;
+    const spot = partnerSpot(her, floorOf(this.roomName).bounds, this.solidRects());
+    const step = stepToward(p, spot, dt);
+    p.x = step.x; p.z = step.z;
+    const walking = step.speed > 0.05;
+    const targetYaw = walking ? step.heading : spot.yaw;
+    p.yaw += Math.atan2(Math.sin(targetYaw - p.yaw), Math.cos(targetYaw - p.yaw)) * Math.min(1, dt * 6);
+    p.walkPhase = (p.walkPhase + dt * step.speed * 2.4) % 1;
+    const pose = p.director.update(dt, this.partnerMouthSource(dt));
+    if (walking) {
+      const walk = walkPose(p.walkPhase, Math.min(step.speed / 0.5, 1));
+      pose.bones = mergeWalk(pose.bones, walk.bones);
+      pose.bounce += walk.bob;
+    }
+    this.gaze.partner += (gazeYaw("partner", this.talker, p.x, her.x) - this.gaze.partner) * Math.min(1, dt * 5);
+    const shown = { ...pose, head: { ...pose.head, yaw: pose.head.yaw + this.gaze.partner } };
+    p.mover.position.set(p.x, 0, p.z);
+    p.mover.rotation.y = p.yaw;
+    p.avatar.apply(shown, this.camera);
+    p.avatar.update(dt);
+    p.mover.updateMatrixWorld();
+  }
+
   /** Debug/test hooks (window.namiStage in dev and the debug panel). */
   get debug() {
     const a = this.avatar as Partial<VrmAvatar>;
@@ -858,13 +948,31 @@ export class Stage {
     if (this.hum * still > 0.01 && pose.mouth.open < 0.05) {   // humming along: a small round "mm/oo" mouth
       pose.mouth = { open: 0.1 * this.hum, aa: 0, oh: 0.5 * this.hum, ee: 0 };
     }
+    // duo: she looks over at the partner while they talk (a copy: the director keeps its own pose)
+    let shown = pose;
+    if (this.partner) {
+      this.gaze.lead += (gazeYaw("lead", this.talker, w.x, this.partner.x) - this.gaze.lead) * Math.min(1, dt * 5);
+      shown = { ...pose, head: { ...pose.head, yaw: pose.head.yaw + this.gaze.lead } };
+    }
     this.mover.position.set(w.x, 0, w.z);
     this.mover.rotation.y = w.yaw;
-    this.avatar.apply(pose, this.camera);
+    this.updatePartner(dt, w);
+    this.avatar.apply(shown, this.camera);
     this.avatar.update(dt);
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
-    if (!this.editing) this.webcam.update(dt, this.focus, this.feet.set(w.x, 0, w.z));
+    if (!this.editing) {
+      this.feet.set(w.x, 0, w.z);
+      if (this.partner && (this.webcam.shot === "face" || this.webcam.shot === "full_body")) {
+        // two people in the shot: aim between them and step back to fit both
+        this.partner.avatar.focusPoint(this.partnerFocus);
+        const f = duoFraming(this.focus, this.partnerFocus, this.baseFaceDistance);
+        this.webcam.faceDistance = f.distance;
+        this.focus.set(f.focus.x, f.focus.y, f.focus.z);
+        this.feet.set((w.x + this.partner.x) / 2, 0, (w.z + this.partner.z) / 2);
+      } else this.webcam.faceDistance = this.baseFaceDistance;
+      this.webcam.update(dt, this.focus, this.feet);
+    }
     this.room.near?.(w.x, w.z);
     if (this.editing) {
       // decorating: a high three-quarter view over the whole floor
@@ -1048,6 +1156,7 @@ export class Stage {
     disposeTree(this.room.group);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.ro.disconnect();
+    this.removePartner();
     this.avatar.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

@@ -504,3 +504,9 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .recap-offer { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 40; display: flex; gap: 8px; align-items: center;
   max-width: min(560px, 92vw); padding: 10px 12px; border-radius: 14px; background: rgba(28, 16, 52, .94); border: 1px solid rgba(255, 110, 199, .5); font-size: 13px; }
 .recap-offer .pill-btn { white-space: nowrap; }
+
+/* duo mode: who said each line; offline mode panel */
+.bubble .who { color: var(--accent, #ff7ad9); font-weight: 600; }
+.duo-picker { margin-top: 14px; }
+.duo-picker select { margin-left: 6px; }
+.offline .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }

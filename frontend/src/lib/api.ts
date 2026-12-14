@@ -127,6 +127,33 @@ export interface ChatReply {
   action?: SceneAction | null;
   /** An action she picked that this room can't do (not performed). */
   refused_action?: SceneAction | null;
+  /** Duo mode: both companions' lines, in the order they speak. */
+  duo?: { order: DuoRole[]; lead: DuoLine | null; partner: DuoLine | null };
+}
+
+// ---- duo mode: two companions in the room, taking turns --------------------------
+export type DuoRole = "lead" | "partner";
+export interface DuoLine {
+  id: string; name: string; reply: string; expression: ExpressionEvent;
+  action: SceneAction | null; refused_action: SceneAction | null; provider: string; model: string;
+}
+export interface DuoSpeaker { id: string; name: string; builtin: boolean; voice: string | null; has_avatar: boolean; updated_at: number }
+export interface DuoState { on: boolean; max_on_stage: number; lead: DuoSpeaker; partner: DuoSpeaker | null; partner_id: string | null }
+
+// ---- offline mode: a model running on this PC (Ollama) ---------------------------
+export interface LocalStatsView {
+  load_ms: number; prompt_tokens: number; prompt_ms: number; output_tokens: number;
+  output_ms: number; total_ms: number; tokens_per_s: number;
+}
+export interface LocalBench {
+  model: string; first: LocalStatsView; warm: LocalStatsView;
+  advice: { verdict: "good" | "ok" | "slow" | "unknown"; message: string };
+}
+export interface LocalPull { state: "downloading" | "done" | "failed"; done: number; total: number; status: string; error: string | null }
+export interface LocalStatus {
+  active: boolean; model: string; url: string; api: string; running: boolean; models: string[]; has_model: boolean;
+  suggested: { id: string; label: string }[]; pulls: Record<string, LocalPull>;
+  last: LocalStatsView | null; bench: LocalBench | null;
 }
 
 export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "move" | "pet" | "none"; target: string }
@@ -165,6 +192,12 @@ export interface GamerView {
 export const api = {
   config: () => call<BackendConfig>("/api/config"),
   setProvider: (chat_provider: string) => post<BackendConfig>("/api/config", { chat_provider }),
+  duo: () => call<DuoState>("/api/duo"),
+  setDuo: (partner: string | null) => post<DuoState>("/api/duo", { partner }),
+  local: () => call<LocalStatus>("/api/local"),
+  useLocal: (model: string, use = true) => post<LocalStatus>("/api/local", { model, use }),
+  pullLocal: (model: string) => post<LocalPull>("/api/local/pull", { model }),
+  benchLocal: () => post<LocalBench>("/api/local/bench", {}),
   realtimeSession: (session_id: string) =>
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),

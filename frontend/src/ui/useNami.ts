@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PERSISTENT_KEYS, type Mood } from "../state/characterStore";
 import type { Stage } from "../avatar/stage";
 import { savedPet } from "../avatar/pets";
-import { api, ApiError, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
+import { api, ApiError, type ChatReply, type DuoState, type GamerEvent, type GamerStatus, type McView, type SceneAction } from "../lib/api";
+import { partnerPitch } from "../avatar/duo";
 import { loadMcSettings } from "../games/MinecraftPanel";
 import { type BackendConfig, type CallPhase, type CharacterState, type ExpressionEvent, toExpression } from "../lib/types";
 import { ReplyVoice, VOICE_KEY } from "../voice/replyVoice";
@@ -20,7 +21,10 @@ import type { Reaction } from "../games/banter";
 import type { GameSummary } from "../games/RallyGame";
 import type { RtAction } from "../voice/realtimeEvents";
 
-export interface ChatLine { id: number; role: "user" | "assistant" | "system"; text: string; channel: "voice" | "text" }
+export interface ChatLine { id: number; role: "user" | "assistant" | "system"; text: string; channel: "voice" | "text"; who?: string }
+
+/** Nami's reply voice id while a custom companion is active (App keeps it here). */
+export const BUILTIN_VOICE_KEY = "nami.builtinVoice";
 
 export interface DebugInfo {
   provider: string;
@@ -74,6 +78,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const freeRef = useRef<FreeCall | null>(null);   // free call: local speech-to-text + chat provider + Piper
   const sendTextRef = useRef<(t: string, channel?: "text" | "voice") => Promise<void>>(async () => {});
   const speechRef = useRef(new ReplyVoice());
+  /** Duo mode: the second companion's own voice (and mouth). */
+  const partnerSpeechRef = useRef(new ReplyVoice());
+  const [duo, setDuoState] = useState<DuoState | null>(null);
+  const duoRef = useRef<DuoState | null>(null);
+  duoRef.current = duo;
   const [voice, setVoiceState] = useState<string>(() => localStorage.getItem(VOICE_KEY) ?? "");
   const sessionRef = useRef(newSessionId());
   const [mcView, setMcViewState] = useState<McView | null>(null);
@@ -102,8 +111,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
   const expressedThisTurn = useRef(false);
   const captionRef = useRef("");
 
-  const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"]) => {
-    setLines((l) => [...l.slice(-199), { id: ++lineId, role, text, channel }]);
+  const addLine = (role: ChatLine["role"], text: string, channel: ChatLine["channel"], who?: string) => {
+    setLines((l) => [...l.slice(-199), { id: ++lineId, role, text, channel, who }]);
     playBus.emit({ type: "line", role, text });   // clip captions, "Nami, clip that!"
   };
   const logDebug = (msg: string) =>
@@ -163,6 +172,7 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     const s = stage.current;
     if (!s) return;
     s.mouthSource = (dt) => callRef.current?.lipSync?.sample(dt) ?? speechRef.current.sample(dt);
+    s.partnerMouthSource = (dt) => partnerSpeechRef.current.sample(dt);
   });
 
   // her spot / webcam / walking changes go to the backend so the prompt says what's true
@@ -339,9 +349,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     setDebug((d) => ({ ...d, latencies: [], tokensIn: 0, tokensOut: 0, sessionCost: 0, interruptions: 0 }));
     const call = new FreeCall({
       inputDeviceId: devices.input,
-      isNamiTalking: () => speechRef.current.speaking,
+      isNamiTalking: () => speechRef.current.speaking || partnerSpeechRef.current.speaking,
       onBargeIn: () => {
         speechRef.current.cancel();
+        partnerSpeechRef.current.cancel();
         setDebug((d) => ({ ...d, interruptions: d.interruptions + 1 }));
         logDebug("user interrupted Nami");
       },
@@ -421,7 +432,9 @@ export function useNami(stage: React.RefObject<Stage | null>) {
 
   const interrupt = useCallback(() => {
     callRef.current?.interrupt();
-    if (speechRef.current.speaking) { speechRef.current.cancel(); setPhase("idle"); }
+    if (speechRef.current.speaking || partnerSpeechRef.current.speaking) {
+      speechRef.current.cancel(); partnerSpeechRef.current.cancel(); setPhase("idle");
+    }
   }, [setPhase]);
 
   const setMuted = useCallback((m: boolean) => {
@@ -453,6 +466,49 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase("idle"), sessionRef.current);
   }, [addLine, express, setPhase]);
 
+  // ---- duo mode: two companions in the room, taking turns --------------------------
+  /** Load who's on stage (lead + partner) and their voices; App loads the partner's look. */
+  const refreshDuo = useCallback(async () => {
+    try { setDuoState(await api.duo()); } catch { setDuoState(null); }
+  }, []);
+  useEffect(() => { void refreshDuo(); }, [refreshDuo]);
+  const setDuo = useCallback(async (partner: string | null) => {
+    try { setDuoState(await api.setDuo(partner)); } catch (e) { pushError((e as Error).message); }
+  }, []);
+  // the partner's voice: their own reply voice (Nami's saved one if she's the partner); higher if it's the same as the lead's
+  useEffect(() => {
+    const p = duo?.partner;
+    if (!p) return;
+    const v = partnerSpeechRef.current;
+    v.voice = p.voice ?? localStorage.getItem(BUILTIN_VOICE_KEY) ?? speechRef.current.voice;
+    v.pitch = partnerPitch(speechRef.current.voice, v.voice);
+    v.onError = (m) => { pushError(m); logDebug(m); };
+  }, [duo, voice]);
+  useEffect(() => { void partnerSpeechRef.current.setOutput(devices.output); }, [devices.output]);
+
+  /** Show both lines, then speak them one after the other, each with their own face, voice and mouth. */
+  const playDuo = (r: ChatReply, channel: ChatLine["channel"], rest: () => void) => {
+    const d = r.duo!;
+    const s = stage.current;
+    const turns = d.order.map((role) => ({ role, line: d[role]! })).filter((x) => x.line);
+    for (const x of turns) addLine("assistant", x.line.reply, channel, x.line.name);
+    if (d.lead) express(d.lead.expression);
+    const next = (i: number) => {
+      if (i >= turns.length) { if (s) { s.talker = null; s.setPartnerPhase("idle"); } rest(); return; }
+      const { role, line } = turns[i];
+      const voice = role === "lead" ? speechRef.current : partnerSpeechRef.current;
+      if (role === "partner") s?.partnerExpress(toExpression(line.expression));
+      voice.speak(line.reply, () => {
+        if (s) s.talker = role;
+        if (role === "lead") setPhase("speaking"); else { s?.setPartnerPhase("speaking"); setPhase("idle"); }
+      }, () => {
+        if (role === "partner") s?.setPartnerPhase("idle");
+        next(i + 1);
+      }, sessionRef.current);
+    };
+    next(0);
+  };
+
   const sendText = useCallback(async (text: string, channel: "text" | "voice" = "text") => {
     const t = text.trim();
     if (!t) return;
@@ -477,12 +533,14 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     }
     // Text mode: provider chat + browser voice.
     speechRef.current.cancel();
+    partnerSpeechRef.current.cancel();
     setPhase("thinking");
     const started = performance.now();
     try {
       const r = await api.chat(sessionRef.current, t);
-      addLine("assistant", r.reply, channel);
-      express(r.expression);
+      if (r.duo) playDuo(r, channel, rest);
+      else addLine("assistant", r.reply, channel);
+      if (!r.duo) express(r.expression);
       setCharState(r.state);
       if (r.action && r.action.type !== "none") {
         void runAction(r.action, t).then((res) => {
@@ -497,8 +555,10 @@ export function useNami(stage: React.RefObject<Stage | null>) {
         sessionCost: r.session_cost_usd ?? d.sessionCost,
         memoriesUsed: (r.memories_used ?? []).map((m) => m.text),
       }));
-      speechRef.current.speak(r.reply, () => setPhase("speaking"), rest, sessionRef.current);
-      if (!speechRef.current.supported) rest();
+      if (!r.duo) {
+        speechRef.current.speak(r.reply, () => setPhase("speaking"), rest, sessionRef.current);
+        if (!speechRef.current.supported) rest();
+      }
     } catch (e) {
       const msg = (e as Error).message;
       pushError(msg);
@@ -752,6 +812,8 @@ export function useNami(stage: React.RefObject<Stage | null>) {
     callStart, debug, devices, setDevices, startCall, endCall, interrupt, setMuted, sendText, switchProvider,
     voice: voice || speechRef.current.voice, setVoice, previewVoice,
     sharing, startScreen, stopScreen, screenGame, recap, closeRecap: () => setRecap(null), setScreenGame, setClockWindow, mcView, setMcView, notice,
+
+    duo, setDuo, refreshDuo,
     say, runAction, sessionId: sessionRef.current,
     // play-together features (src/play): speak a line in her voice, her face, the shared screen, her voice audio
     express, sayLine: (line: string) => speechRef.current.speak(line, () => setPhase("speaking"), () => setPhase(freeRef.current ? "listening" : "idle"), sessionRef.current),

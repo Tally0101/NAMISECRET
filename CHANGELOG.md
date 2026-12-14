@@ -29,6 +29,26 @@
   line, narrated by her Piper voice, made locally with ffmpeg. Offered once a week with a
   dismissable card; never posted, no streaks.
 
+### Added (offline mode)
+- Nami can think on your own PC with Ollama: no key, no internet, no cost per message.
+  Settings → Offline mode shows whether Ollama is running, downloads a model with a progress bar
+  (qwen3.5:2b light, qwen3.5:4b balanced, qwen3.5:9b), and switches her brain to it (saved in `.env`).
+- "Test speed" times two real replies with her full prompt on your PC (the first includes loading
+  the model) and says plainly whether it's comfortable, usable or too slow, with what to try.
+- Works with llama.cpp's `llama-server` or LM Studio too (`NAMI_LOCAL_API=openai`).
+- Free voice calls are fully offline with it (local speech-to-text + this model + Piper).
+- The old no-AI placeholder is now called "placeholder (no AI)" so it isn't confused with this.
+
+### Added (duo mode)
+- 👤 Companions → Duo mode: bring a second companion into the room (Nami or one you made).
+  Both answer each message: whoever you name goes first, the other adds a short line.
+- The second companion stands beside her (her right, or her left near a wall or furniture),
+  follows her when she walks, and the webcam frames both of them. Whoever listens looks at whoever talks.
+- Each speaks with their own reply voice; if both use the same voice, the second one is pitched up.
+- Chat bubbles show who said what. Only the main companion walks to places or changes the room.
+- Two on stage at most, to keep integrated graphics smooth. Voice calls on OpenAI Realtime stay
+  one-on-one; free calls get both.
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.
