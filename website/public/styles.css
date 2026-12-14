@@ -58,3 +58,11 @@ input[type=text] { width: 100%; font: 16px ui-monospace, Consolas, monospace; pa
 .legal h1 { margin-top: 40px; }
 .legal .draft { border: 2px solid #ffcf6e; color: #ffcf6e; border-radius: 12px; padding: 12px 16px; }
 @media (max-width: 800px) { .hero { grid-template-columns: 1fr; } nav a:not(.keep) { display: none; } }
+.shot { margin: 0; padding: 0; overflow: hidden; }
+.shot img { width: 100%; height: auto; display: block; border-radius: inherit; }
+.shot figcaption { font-size: 12px; opacity: .7; padding: 6px 10px; }
+.adult { display: block; margin: 14px 0 4px; font-weight: 600; }
+.adult.need { color: #ffb1c8; }
+.adult input { width: auto; margin-right: 6px; vertical-align: middle; }
+.crisis { border: 1px solid rgba(255,177,200,.5); border-radius: 12px; padding: 12px 14px; background: rgba(255,79,150,.08); }
+.legal blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #ff6fc1; opacity: .9; }

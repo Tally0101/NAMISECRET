@@ -18,6 +18,10 @@ but the official sites and the Cloudflare/Stripe dashboards. Prices change: chec
    Minecraft and live voice (gpt-6.2-sol, gpt-6.3-astra, gpt-realtime-2.1-mini, gpt-transcribe):
    check the project's model access allows those.
 5. **Support email** on your domain: Cloudflare → Email Routing forwards it to your inbox for free.
+6. *(Optional)* **Resend** (resend.com) to email licence keys after purchase and run "lost your
+   key?" on the account page. Verify your domain there, make an API key, then set the
+   `RESEND_API_KEY` secret and the `EMAIL_FROM` / `SUPPORT_EMAIL` vars. Until then both stay off
+   and the account page shows only the support address.
 
 ## 2. Decisions
 
@@ -28,9 +32,13 @@ but the official sites and the Cloudflare/Stripe dashboards. Prices change: chec
 - **Sales tax / VAT**: either turn on Stripe Tax (Stripe charges per transaction for it) and
   register where required, or sell through a "merchant of record" (Paddle, Lemon Squeezy) that
   handles tax for you for a higher fee. That would change the checkout code; ask first.
-- **Minimum age** for the terms page (13+ is common; companion apps often choose 16+ or 18+).
-- **Legal pages**: `website/public/terms.html`, `privacy.html`, `refunds.html` are drafts with
-  `{{PLACEHOLDERS}}`. Fill them in and have someone who knows consumer law check them.
+- **Minimum age**: the site and app say 18+ (`MIN_AGE` in wrangler.toml; pages, checkout and
+  the legal pages read it). Checkout requires ticking "I'm 18 or older". Change it only with advice.
+- **Legal pages**: `website/public/terms.html`, `privacy.html`, `refunds.html` and the public
+  `safety.html` (crisis protocol, AI notices, 18+) are drafts with `{{PLACEHOLDERS}}`
+  (BUSINESS_NAME, ADDRESS, SUPPORT_EMAIL, DATE, AI_PROVIDER, EMAIL_PROVIDER, REFUND_DAYS). Fill them in and have someone who knows consumer law check them.
+- **Requirements** on the product page (8 GB RAM, ~1 GB disk, 16 GB for the offline brain) are
+  estimates, not measured: check them on a modest PC before launch.
 - **Default avatar** for the public app: commission or make a VRM that allows commercial use and
   redistribution (docs/LICENSING.md). Until then buyers see the code-drawn Nami.
 

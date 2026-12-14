@@ -20,7 +20,7 @@ export function purposeOf(req: Request): Purpose {
 }
 
 /** Rate limit: count this request in the current minute. True when over the limit. */
-async function overRate(env: Env, key: string): Promise<boolean> {
+export async function overRate(env: Env, key: string): Promise<boolean> {
   const minute = Math.floor(Date.now() / 60_000);
   const [, row] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO request_minutes (license_key, minute, n) VALUES (?, ?, 1)

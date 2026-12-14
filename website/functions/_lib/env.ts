@@ -14,7 +14,12 @@ export interface Env {
   AI_API_KEY: string;             // secret: the only AI key, never sent to players
   INSTALLER_OBJECT: string;
   TIERS: string;                  // JSON, see wrangler.toml
-  RATE_PER_MINUTE?: string;       // AI requests per key per minute (default 20)
+  RATE_PER_MINUTE?: string;
+  MIN_AGE?: string;               // minimum age shown and confirmed at checkout (default 18)
+  RESEND_API_KEY?: string;        // secret: licence-key emails (off when unset)
+  EMAIL_FROM?: string;            // e.g. "NAMI <keys@your-domain>" (a domain verified in Resend)
+  SUPPORT_EMAIL?: string;
+  EMAIL_API_BASE?: string;        // tests only (default https://api.resend.com)       // AI requests per key per minute (default 20)
 }
 
 export type Ctx = EventContext<Env, string, Record<string, unknown>>;

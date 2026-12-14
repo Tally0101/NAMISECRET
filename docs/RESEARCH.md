@@ -299,3 +299,8 @@ Sprint 4.
   optional: missing → no battery cap / first guess "unknown GPU" (Balanced, warm-up decides).
 - Not measured: fps per tier. In the cloud container (SwiftShader software rendering) Auto chose
   Low then Battery after the warm-up; that says nothing about real GPUs.
+
+- Resend send email (resend.com/docs/api-reference/emails/send-email, read 2026-12-14): `POST
+  https://api.resend.com/emails`, Bearer key, JSON `from`, `to`, `subject`, `text`/`html`;
+  `Idempotency-Key` header (24 h). OpenAI moderation guide (2026-12-14): `POST /v1/moderations`
+  `{model: "omni-moderation-latest", input}`, free to use.

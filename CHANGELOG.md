@@ -36,6 +36,12 @@
   is ever charged extra. A minute before plan voice time ends, Nami says goodbye.
 - Fair-use limits on plans: a daily share, requests per minute, one voice call at a time, and a
   pause for keys used from many places in one day. Steam-sold keys get a smaller allowance.
+- Website safety and store pages: a public safety protocol page (helplines, AI notices, 18+),
+  an "I'm 18 or older" box at checkout, a product section with requirements, the AI notice and the
+  Minecraft disclaimer, and updated draft terms and privacy pages. Plan players' messages can be
+  checked by the free moderation service through the site (for the crisis check).
+- Licence keys by email after purchase, and "Lost your key?" on the account page (both off until
+  the owner sets up an email service).
 - Welcome screen: the NAMI plan comes first, the offline brain is the free option, and pasting
   your own AI key moved under Advanced.
 

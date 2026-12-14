@@ -137,6 +137,10 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   For fair use the site also keeps, per key: cost per day and per feature, requests per minute,
   voice call start/end times and the provider's call id, and salted SHA-256 hashes of the
   networks (IP addresses) a key was used from that day. Chargebacks and refunds are logged.
+- Website moderation route (plan players' crisis check): the text goes to the provider's free
+  moderation model and back; the site doesn't store or log it. Licence-key emails go to the
+  checkout email (via Resend, once set up); "lost your key" requests keep only hashed email and
+  hashed network, for rate limiting. Checkout records that the buyer confirmed 18+.
 - Packaged app: everything personal (settings, memories, history, licence, the player's avatars
   and rooms) lives in the app-data folder; the installer and updates never include or overwrite it.
 - Website: no analytics or ad cookies; the account page remembers the key in the browser's local
