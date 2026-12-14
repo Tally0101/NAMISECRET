@@ -520,6 +520,8 @@ redistribution, and piper-tts is GPL-3.0.
   margins hold whatever the conversation length. Running out falls back to the player's own
   key / free mode; plans never touch affection or mood (fairness rules).
 - No DRM in the app: the download is gated, the app isn't.
+- Room short codes and friend invites (ADR-037's contract) live on the same site and D1 database;
+  invites are tied to licence keys, reward cosmetic only.
 
 **Alternatives.** Merchant of record (Paddle/Lemon Squeezy) instead of Stripe: simpler tax, higher
 fees; kept as an owner decision (docs/LAUNCH.md). Supabase accounts: one more service and

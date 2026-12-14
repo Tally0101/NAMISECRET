@@ -152,3 +152,6 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
   your screen, memories or your name. Off switch: Settings → Discord status (also hides it
   straight away). Your Discord friends can see the status, as with any game.
+- Room short codes and invites (website): the site stores the room code (item layout only), a
+  SHA-256 hash of the sender's IP for rate limiting, invite codes, and which licence redeemed
+  which invite. Nothing else about the player.

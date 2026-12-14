@@ -53,3 +53,22 @@ describe("reply cost", () => {
     expect(replyCost(tier, undefined)).toBe(0);
   });
 });
+
+import { isShort, normalise, randomCode, validLongCode } from "../functions/_lib/codes";
+
+describe("room and invite codes", () => {
+  it("makes 6-character Crockford codes and reads them the way the app writes them", () => {
+    for (let i = 0; i < 200; i++) expect(isShort(randomCode())).toBe(true);
+    expect(normalise("nami-7kq2xm", "NAMI")).toBe("7KQ2XM");
+    expect(normalise("FRIEND-7KQ2XM", "FRIEND")).toBe("7KQ2XM");
+    expect(normalise("FRIEND7KQ2XM", "FRIEND")).toBe("7KQ2XM");   // the app strips dashes first
+    expect(isShort("7KQ2XO")).toBe(false);                          // O isn't Crockford
+  });
+  it("accepts long room codes by shape only and refuses junk", () => {
+    expect(validLongCode("NAMI-0426-WSBF-DR1G-3440")).toBe("NAMI-0426-WSBF-DR1G-3440");
+    expect(validLongCode("NAMI-7KQ2XM")).toBeNull();               // that's a short code
+    expect(validLongCode("<script>")).toBeNull();
+    expect(validLongCode("NAMI-" + "A".repeat(700))).toBeNull();
+    expect(validLongCode(42)).toBeNull();
+  });
+});

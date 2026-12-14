@@ -172,6 +172,44 @@ try {
     assert.equal((await fetch(`${SITE}/api/download?key=${key}`)).status, 503); // no installer uploaded locally
   });
 
+  await check("room short codes: same code → same short, round trip, junk refused", async () => {
+    const long = "NAMI-0426-WSBF-DR1G-3440-ABCD-EF12";
+    const a = await (await post("/api/rooms", { code: long })).json();
+    assert.match(a.short, /^[0-9A-HJKMNP-TV-Z]{6}$/);
+    assert.equal((await (await post("/api/rooms", { code: long })).json()).short, a.short);
+    assert.equal((await (await fetch(`${SITE}/api/rooms/${a.short}`)).json()).code, long);
+    assert.equal((await (await fetch(`${SITE}/api/rooms/nami-${a.short.toLowerCase()}`)).json()).code, long);
+    assert.equal((await fetch(`${SITE}/api/rooms/ZZZZZZ`)).status, 404);
+    assert.equal((await post("/api/rooms", { code: "<script>" })).status, 400);
+  });
+
+  await check("invites: one code per licence, friend redeems once, both get the cosmetic poster", async () => {
+    assert.equal((await post("/api/invites", {})).status, 401);
+    const inv = await (await post("/api/invites", {}, { authorization: `Bearer ${key}` })).json();
+    assert.match(inv.code, /^FRIEND-[0-9A-HJKMNP-TV-Z]{6}$/);
+    assert.equal(inv.link, `${SITE}/i/${inv.code.slice(7)}`);
+    assert.equal((await (await post("/api/invites", {}, { authorization: `Bearer ${key}` })).json()).code, inv.code);
+    // own invite refused
+    assert.equal((await post("/api/invites/redeem", { code: inv.code }, { authorization: `Bearer ${key}` })).status, 409);
+    // the inviter has nothing yet
+    let r = await (await fetch(`${SITE}/api/invites/rewards`, { headers: { authorization: `Bearer ${key}` } })).json();
+    assert.deepEqual(r.rewards, []);
+    // a friend buys the app, then redeems (the app sends the code without dashes)
+    await post("/api/checkout", { product: "app" });
+    const friend = (await (await fetch(`${SITE}/api/session?id=${[...sessions.keys()].at(-1)}`)).json()).key;
+    assert.notEqual(friend, key);
+    const red = await post("/api/invites/redeem", { code: inv.code.replace("-", "") }, { authorization: `Bearer ${friend}` });
+    assert.deepEqual((await red.json()).rewards, ["friend_poster"]);
+    assert.equal((await post("/api/invites/redeem", { code: inv.code }, { authorization: `Bearer ${friend}` })).status, 200); // retry ok
+    r = await (await fetch(`${SITE}/api/invites/rewards`, { headers: { authorization: `Bearer ${key}` } })).json();
+    assert.deepEqual(r.rewards, ["friend_poster"]);
+    assert.equal((await post("/api/invites/redeem", { code: "FRIEND-ZZZZZZ" }, { authorization: `Bearer ${friend}` })).status, 404);
+    // the invite link goes to the invite page
+    const link = await fetch(inv.link, { redirect: "manual" });
+    assert.equal(link.status, 302);
+    assert.match(link.headers.get("location"), new RegExp(`/invite\\.html\\?code=${inv.code.slice(7)}$`));
+  });
+
   await check("no response anywhere contains a secret", async () => {
     for (const path of ["/", "/api/ai/v1/me"]) {
       const t = await (await fetch(SITE + path, { headers: { authorization: `Bearer ${key}` } })).text();

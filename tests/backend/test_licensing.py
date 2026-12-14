@@ -131,3 +131,31 @@ def test_packaged_app_keeps_personal_files_in_the_user_folder(tmp_path, monkeypa
     assert not (home / "nami_core" / "user_profile.json").exists()  # personal files never shipped
     assert s.nami_license_key == KEY and s.chat_provider == "nami-cloud"
     assert s.cloud_url == "https://shop.example"
+
+
+def test_licence_entered_in_settings_reaches_room_codes_and_invites(settings, monkeypatch):
+    """Short codes / invites (docs/ROOMS.md) use the same website and the key entered in Settings."""
+    import nami.rooms as rooms_mod
+
+    sent: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append(req)
+        return httpx.Response(200, json={"code": "FRIEND-7K2M9X", "link": "https://shop.example/i/7K2M9X"})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(rooms_mod.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler)))
+
+    async def fake_status(url, key, client=None):
+        return {"ok": True, "tier": "free"}
+
+    monkeypatch.setattr("nami.app.plan_status", fake_status)
+    s = settings.model_copy(update={"cloud_url": "https://shop.example"})
+    with TestClient(create_app(s, provider=MockProvider(seed=1))) as c:
+        assert c.post("/api/license", json={"key": KEY}).status_code == 200
+        assert c.post("/api/invites").json()["code"] == "FRIEND-7K2M9X"
+        assert str(sent[-1].url) == "https://shop.example/api/invites"
+        assert sent[-1].headers["authorization"] == f"Bearer {KEY}"
+        c.delete("/api/license")
+        c.post("/api/invites")
+        assert "authorization" not in sent[-1].headers

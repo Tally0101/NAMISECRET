@@ -461,6 +461,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
 
     # -- NAMI plan (Plus / Gamer): licence key from the website ------------------
     license_path = settings.data_dir / "license.json"
+    # room short codes + invites use the same website and licence key (docs/ROOMS.md)
+    room_cloud = CloudClient(settings.cloud_url, settings.nami_license_key)
 
     @app.get("/api/license")
     async def get_license():
@@ -478,14 +480,14 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         if not key:
             raise HTTPException(400, "That doesn't look like a NAMI licence key (NAMI-XXXX-XXXX-XXXX-XXXX).")
         write_license_key(license_path, key)
-        settings.nami_license_key = key
+        settings.nami_license_key = room_cloud.licence = key
         holder["provider"] = make_provider("nami-cloud", settings)  # paying for the plan = use it
         return await get_license()
 
     @app.delete("/api/license")
     async def clear_license():
         write_license_key(license_path, None)
-        settings.nami_license_key = None
+        settings.nami_license_key = room_cloud.licence = None
         if holder["provider"].name == "nami-cloud":
             fallback = next((p for p in ("openai", "anthropic", "nvidia") if p in settings.available_providers), "mock")
             holder["provider"] = make_provider(fallback, settings)
@@ -1484,7 +1486,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         return {"room": room, "items": decor_store.put(room, body)}
 
     # -- room codes + friend invites (nami/rooms.py, docs/ROOMS.md) -------------
-    register_rooms(app, decor_store, settings.data_dir, CloudClient(settings.cloud_url, settings.nami_license_key))
+    register_rooms(app, decor_store, settings.data_dir, room_cloud)
 
     # -- hand-made moves (user-supplied .vrma files in assets/animations) -----
     anims_dir = settings.animations_dir

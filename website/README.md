@@ -17,6 +17,11 @@ calls the REST API and verifies webhook signatures by hand (docs.stripe.com, che
    stronger), the AI key from its secrets, and stops at the plan's monthly budget.
 5. `account.html`: plan status, download, Stripe billing portal (cancel, card, invoices).
 
+6. Rooms and invites (docs/ROOMS.md): `POST /api/rooms` / `GET /api/rooms/<short>` turn a long
+   room code into a short one and back; `/api/invites`, `/api/invites/redeem`,
+   `/api/invites/rewards` run friend invites (licence key required, cosmetic reward only);
+   `/i/<code>` links open `invite.html`.
+
 Plans: edit `TIERS` in `wrangler.toml` (model, monthly AI budget per player in USD, the message
 estimate shown, model prices). Budgets leave room for Stripe's fee: Plus $4.99 → $2.50 AI budget,
 Gamer $9.99 → $5.50.

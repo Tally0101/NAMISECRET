@@ -10,6 +10,9 @@
   download, account page with Stripe's billing portal, draft legal pages.
 - NAMI plans: Settings → NAMI plan takes the licence key; Plus and Gamer give Nami a cloud brain
   with no AI key of your own (Gamer uses the stronger model). Monthly allowance per plan.
+- Website side of room short codes and friend invites: short codes for room codes, one invite
+  code per player, invite links with their own page, and the best friends poster for both
+  friends (decoration only). The licence key entered in Settings is used for invites right away.
 - Release gate: builds fail if an avatar/room model, personal file, Piper or GPL FFmpeg is inside.
 
 ### Changed
