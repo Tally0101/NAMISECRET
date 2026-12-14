@@ -86,6 +86,7 @@ def _seed(data: Path, core: Path) -> None:
     db.execute("CREATE TABLE IF NOT EXISTS notes (t TEXT)")
     db.execute("INSERT INTO notes VALUES ('first')")
     db.commit()
+    db.close()
     (data / "decor.json").write_text('{"posters": 1}')
     (data / "twitch_token.json").write_text('{"token": "SECRET"}')
     (data / "voices").mkdir()

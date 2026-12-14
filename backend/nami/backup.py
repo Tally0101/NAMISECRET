@@ -122,13 +122,12 @@ class BackupManager:
                 name = f"nami-backup-{stamp}-{n}-{reason}.zip"
             tmp = self.dir / (name + ".tmp")
             members: list[str] = []
-            with tempfile.TemporaryDirectory(dir=self.dir) as td, \
-                    zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
                 for path, arc in self._data_files() + self._core_files():
                     if path.suffix in DB_SUFFIXES:
-                        copy = Path(td) / path.name
-                        _copy_db(path, copy)
-                        z.write(copy, arc)
+                        # A consistent snapshot through SQLite, in memory: no temp file that
+                        # Windows could keep locked.
+                        z.writestr(arc, _snapshot_db(path))
                     else:
                         z.write(path, arc)
                     members.append(arc)
@@ -242,8 +241,14 @@ class BackupManager:
 
     def _restore_from(self, src: Path, members: list[str]) -> None:
         # Remove what the backup set covers today, so files made after the backup don't linger.
-        for path, _arc in self._data_files():
-            path.unlink(missing_ok=True)
+        wanted = set(members)
+        for path, arc in self._data_files():
+            if path.suffix in DB_SUFFIXES and arc in wanted:
+                continue   # overwritten in place below, through SQLite
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:   # a database still open elsewhere (Windows): leave it
+                continue
             if path.suffix in DB_SUFFIXES:
                 for extra in ("-wal", "-shm", "-journal"):
                     Path(str(path) + extra).unlink(missing_ok=True)
@@ -252,6 +257,9 @@ class BackupManager:
                 top, rel = arc.split("/", 1)
                 dest = (self.data_dir if top == "data" else self.core_dir) / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
+                if dest.suffix in DB_SUFFIXES:
+                    _load_db(z.read(arc), dest)
+                    continue
                 with z.open(arc) as fin, open(dest, "wb") as fout:
                     shutil.copyfileobj(fin, fout)
 
@@ -279,14 +287,34 @@ class BackupManager:
         self._stop.set()
 
 
-def _copy_db(src: Path, dest: Path) -> None:
+def _snapshot_db(src: Path) -> bytes:
+    """The database's bytes as of now, taken with SQLite's online backup (safe while in use)."""
     s = sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True)
+    m = sqlite3.connect(":memory:")
+    try:
+        s.backup(m)
+        data = bytearray(m.serialize())
+        # A WAL database's header says "WAL" (bytes 18-19 = 2); such bytes can't be opened as a
+        # single file later, so mark the snapshot as a plain rollback-journal database.
+        if len(data) > 19:
+            data[18] = data[19] = 1
+        return bytes(data)
+    finally:
+        m.close()
+        s.close()
+
+
+def _load_db(data: bytes, dest: Path) -> None:
+    """Replace a database's contents through SQLite itself. Works even if another connection
+    still has the file open (Windows refuses to delete an open file)."""
+    m = sqlite3.connect(":memory:")
     d = sqlite3.connect(str(dest))
     try:
-        s.backup(d)
+        m.deserialize(data)
+        m.backup(d)
     finally:
         d.close()
-        s.close()
+        m.close()
 
 
 def _check_zip(p: Path) -> list[str]:

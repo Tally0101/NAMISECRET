@@ -535,6 +535,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
         allowed_hosts.add(settings.host.lower())
     register_backups(app, backups, restored)
     backups.start()   # one backup a day while the app runs (first check after 90 s)
+    app.router.on_shutdown.append(backups.stop)
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
