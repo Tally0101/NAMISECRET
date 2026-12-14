@@ -37,10 +37,16 @@ export interface McChallengeView {
   run: McChallengeRun | null;
   records: { best: Record<string, number>; played: Record<string, number>; won: Record<string, number> };
 }
+export interface McRecipe {
+  id: string; goal: string; text: string; wins: number; tries: number; rate: number; source: "mine" | "shared";
+  learned_at: number; last_used: number;
+}
+export interface McSkillsView { recipes: McRecipe[]; sharing: boolean; sync_live: boolean; goals_tracked: number }
 export interface McView {
   phase: "off" | "starting" | "connecting" | "playing" | "ended" | "error"; reason: string; settings: McSettings;
   status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
   challenge?: McChallengeView;
+  skills?: { count: number; sharing: boolean };
 }
 
 export interface ScreenState {
@@ -242,6 +248,10 @@ export const api = {
   mcConnect: (s: McSettings) => post<McView>("/api/minecraft/connect", s),
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
   mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
+  mcSkills: () => call<McSkillsView>("/api/minecraft/skills"),
+  mcSkillForget: (id: string) => call<McSkillsView>(`/api/minecraft/skills/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  mcSkillsForgetAll: () => call<McSkillsView>("/api/minecraft/skills", { method: "DELETE" }),
+  mcSkillsSharing: (on: boolean) => post<McSkillsView>("/api/minecraft/skills/sharing", { on }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   mcChallenge: (op: "start" | "end" | "tally_done" | "split" | "finished" | "found",
     opts: { kind?: McChallengeKind; blueprint?: string; role?: "nami_hides" | "nami_seeks" } = {}) =>

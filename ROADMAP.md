@@ -98,6 +98,13 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ⬜ Challenges in a real Minecraft world (tally's version still unknown)
 - ⬜ Chat vs Nami outside Minecraft beyond emotes (room moves, outfits)
 
+## Nami gets better the more people play (skill book, 2026-12-14) 🟡
+- ✅ Phase 1: local recipes learned from fail-then-succeed, replayed once on the next failure,
+  listed in her prompt; 📘 panel with forget (unit + API tested with a fake bot)
+- ⬜ Try phase 1 in a real Minecraft world
+- ⬜ Phase 2: opt-in sharing through the sales site (D1 tables, quorum, caps; docs/SKILLS.md); needs tally's OK to deploy
+- ⬜ Sandbox replay of shared recipes on a headless test server before publishing
+
 ## Discord voice calls (feature 5 of the follow-up list, 2026-12-13) 🟡
 - ✅ Own bot account, 🎧 panel, /nami join|leave|ignore-me|listen-to-me, consent notice, wake word + follow-up, hush/leave by voice, RAM-only call text (docs/DISCORD.md, ADR-031)
 - ⬜ Live test in a real Discord call on the PC (latency, Whisper accuracy on Discord audio, DAVE)

@@ -277,3 +277,11 @@ Sprint 4.
   user content (Python README). `usage.input_tokens` excludes `cache_read_input_tokens`, so NAMI
   adds them back before the spend ledger subtracts cached tokens.
 - Installed SDK: anthropic 2.20.0 (backend/uv.lock). No live call made from the cloud container.
+
+## Skill book (2026-12-14)
+- Voyager: An Open-Ended Embodied Agent with Large Language Models, Wang et al., arXiv 2305.16291
+  (NeurIPS 2023), checked at arxiv.org/abs/2305.16291: an ever-growing skill library of verified
+  skills, retrieved for new tasks, is what drives its improvement, with no model retraining. NAMI
+  keeps the library idea but stores closed-set commands instead of executable code (ADR-042).
+- No new dependencies. The sharing server is design only; nothing was checked against live
+  Cloudflare D1 because nothing was built for it.

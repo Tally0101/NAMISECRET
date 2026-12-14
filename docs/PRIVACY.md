@@ -150,3 +150,12 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   to the app, which then starts a normal call (with its own 🎙 indicator).
 - The microphone is closed while she talks, during calls and while she is in a Discord call.
 - `data/wake.json` stores only on/off and the sensitivity.
+
+## Minecraft skill book (2026-12-14)
+- She keeps recipes of game moves that worked in `data/mc_skills.json` on this PC. A recipe holds
+  only commands like "collect coal 6" and "craft torch 4", the game mode and her best pickaxe:
+  no chat, voice, player names, server addresses or coordinates.
+- Minecraft panel → 📘 shows every recipe; you can forget one or all.
+- Sharing recipes with other players is off by default and not live: the checkbox only records
+  your choice and nothing is sent. Before it goes live it must follow docs/SKILLS.md (opt-in,
+  only the recipe format, delete-my-uploads).

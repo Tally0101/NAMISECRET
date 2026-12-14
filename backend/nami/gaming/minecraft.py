@@ -28,6 +28,7 @@ from pathlib import Path
 
 from ..intelligence.providers import ChatMessage, ProviderError
 from .challenges import BLUEPRINTS, Challenges, Step
+from .skills import SkillBook, describe_steps
 
 SHAPES = ("pillar", "wall", "tower", "hut", "heart", "bridge", *[b for b in BLUEPRINTS if b not in ("hut", "tower", "heart")])
 EMOTES = ("jump", "spin", "crouch", "dance")
@@ -190,7 +191,7 @@ did something once a result below says it worked; if it failed, own it with humo
 No tag when you're just chatting.
 
 Challenge games (hide, seek, stay) are started by Tally from the NAMI panel; don't start them yourself.
-{challenge}
+{challenge}{skills}
 Live game status:
 {status}
 What happened recently (oldest first):
@@ -246,7 +247,7 @@ class MinecraftAgent:
                  remember: Callable[[str], None] | None = None,
                  spawn: Callable[..., Awaitable[object]] | None = None,
                  clock: Callable[[], float] = time.monotonic,
-                 records_path: Path | None = None):
+                 records_path: Path | None = None, skills_path: Path | None = None):
         self.dir = bot_dir(repo_root)
         self.get_provider = get_provider
         self.instructions = instructions      # (query) -> system prompt with personality + memories
@@ -278,6 +279,8 @@ class MinecraftAgent:
         self.counters = Counters()
         self.spent = 0.0
         self.challenges = Challenges(lambda: self.settings.owner, records_path, clock=clock)
+        self.skills = SkillBook(skills_path)
+        self._replay_task: asyncio.Task | None = None
 
     # -- small helpers ---------------------------------------------------------------
     def _emit(self, kind: str, text: str, expression: dict | None = None) -> None:
@@ -291,6 +294,7 @@ class MinecraftAgent:
         return {"phase": self.phase, "reason": self.reason, "settings": self.settings.public(),
                 "status": self.status, "installed": self.installed(), "node": find_node() is not None,
                 "spent_usd": round(self.spent, 4), "challenge": self.challenges.public(),
+                "skills": {"count": len(self.skills.recipes), "sharing": self.skills.sharing},
                 "events": [e.public() for e in self.events if e.id > since]}
 
     def playing_label(self) -> str:
@@ -469,9 +473,16 @@ class MinecraftAgent:
             fut = self._pending.pop(m.get("id"), None) if isinstance(m.get("id"), int) else None
             if fut and not fut.done():
                 fut.set_result({"ok": ok, "detail": detail})
+            if a.get("type") and m.get("id") != "auto":     # her own reflexes aren't lessons
+                note = self.skills.record(a, ok, self.status)
+                if note:
+                    self._log.append(f"[skill] {note}")
+                    self._emit("info", f"📘 {note}"[:200])
             step = self.challenges.on_done(a, ok, detail) if a.get("type") else Step()
             if step.prompt:
                 self._challenge_step(step)
+                return
+            if not ok and m.get("id") != "auto" and self._maybe_replay(a, detail):
                 return
             # her own jobs: react when they finish (a fail she should own, or a win worth a cheer)
             if not ok and a.get("type"):
@@ -545,13 +556,14 @@ class MinecraftAgent:
                     self.budget_check()
                     task = MC_TASK.format(bot=self.settings.username, owner=self.settings.owner or "Tally",
                                           challenge=self.challenges.prompt_text(),
+                                          skills=self.skills.prompt_text(self.status),
                                           status=self.status_text(), log="\n".join(self._log) or "(nothing yet)")
                     result = await p.respond(self.instructions(prompt) + "\n" + task,
                                              [*self._history, ChatMessage("user", prompt)])
                     cost = self.record_cost(result)
                     self.spent += cost or 0.0
                     line, action = split_reply(result.text)
-                    if kind in ("challenge", "stream"):
+                    if kind in ("challenge", "stream", "skill"):
                         action = None      # the challenge already drives her body at these moments
                     expression = result.expression.model_dump()
                 except ProviderError as e:
@@ -577,9 +589,39 @@ class MinecraftAgent:
                     and kind != "talk" and kind != "chat":
                 self._emit("info", f"not retrying '{describe_action(action)}' right after it failed")
                 action = None          # don't loop on the same failure (Tally can still ask again)
+            if action is not None and kind not in ("talk", "chat") and self._replay_task and not self._replay_task.done():
+                action = None          # she's working through a recipe; only Tally can interrupt it
             if action is not None and self.phase == "playing":
                 await self.act(action)
             return {"line": line, "action": action, "expression": expression}
+
+    # -- skills: replay what worked before -------------------------------------------
+    def _maybe_replay(self, action: dict, detail: str) -> bool:
+        """A goal failed and she has a trusted recipe for it: run the recipe once, in order."""
+        if self.challenges.active() or (self._replay_task and not self._replay_task.done()):
+            return False
+        recipe = self.skills.recipe_for(action, self.status)
+        if recipe is None:
+            return False
+        self.skills.start_replay(recipe)
+        self._emit("info", f"📘 she knows this one: {describe_steps(recipe.steps)}"[:200])
+        self._log.append(f"[skill] using what worked before: {describe_steps(recipe.steps)}")
+        self._spawn_brain("skill", f"[game] your '{describe_action(action)}' failed ({detail}), but you remember "
+                          f"how you did it before: {describe_steps(recipe.steps)}. You're doing that now. "
+                          "React in one short line (no command tag needed).", important=False)
+        self._replay_task = asyncio.create_task(self._replay(recipe.steps))
+        self._tasks.add(self._replay_task)
+        self._replay_task.add_done_callback(self._tasks.discard)
+        return True
+
+    async def _replay(self, steps: list[dict]) -> None:
+        for s in steps:
+            if self.phase != "playing":
+                break
+            res = await self.act(dict(s), wait=True)
+            if not res.get("ok") or res.get("detail", "").startswith("still doing"):
+                self.skills.replay_failed()
+                break
 
     # -- challenges -----------------------------------------------------------------
     def _challenge_step(self, step: Step) -> None:

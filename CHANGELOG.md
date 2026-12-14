@@ -45,6 +45,14 @@
 ### Fixed (Claude costs)
 - Claude's cached prompt tokens were subtracted twice in the spend estimate; they're counted once now.
 
+### Added (Minecraft skill book, phase 1)
+- Nami learns from her own Minecraft play: when something fails and she then gets it working,
+  she keeps the steps that worked as a recipe (only steps the game confirmed). The next time it
+  fails she follows the recipe once by herself, and her prompt lists what she has learned and
+  what usually fails. Local only, in data/mc_skills.json.
+- Minecraft panel → 📘 What she learned: see each recipe and its record, forget one or all. A
+  sharing switch records the choice but sends nothing yet (docs/SKILLS.md has the shared design).
+
 ### Fixed (study sessions)
 - A focus session that ends just after midnight now counts on the day it finished, so it shows in
   today's total (it was filed under yesterday, and a test failed after midnight).

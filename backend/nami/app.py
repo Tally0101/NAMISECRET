@@ -252,6 +252,10 @@ class McTalkIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+class McSharingIn(BaseModel):
+    on: bool
+
+
 class McDoIn(BaseModel):
     command: str = Field(min_length=1, max_length=80)
 
@@ -1225,7 +1229,8 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
     mc = MinecraftAgent(REPO_ROOT, lambda: holder["provider"], mc_instructions, ledger.check, record_mc_cost,
                         on_playing=lambda label: scene.report(SceneReport(playing=label)),
                         remember=remember_game, spawn=minecraft_spawn,
-                        records_path=settings.data_dir / "mc_challenges.json")
+                        records_path=settings.data_dir / "mc_challenges.json",
+                        skills_path=settings.data_dir / "mc_skills.json")
     app.state.minecraft = mc
 
     async def mc_shutdown():   # never leave her bot running in someone's world
@@ -1274,6 +1279,28 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return mc.challenge_mark(body.op)
         except MinecraftError as e:
             raise mc_error(e) from e
+
+    # Her skill book (gaming/skills.py): what she learned works. Local only; sharing is opt-in
+    # and has no server yet, so the switch only records the choice (docs/SKILLS.md).
+    @app.get("/api/minecraft/skills")
+    async def mc_skills():
+        return mc.skills.public()
+
+    @app.delete("/api/minecraft/skills/{rid}")
+    async def mc_skill_forget(rid: str):
+        if not mc.skills.forget(rid):
+            raise HTTPException(404, detail={"message": "no such recipe"})
+        return mc.skills.public()
+
+    @app.delete("/api/minecraft/skills")
+    async def mc_skills_forget_all():
+        mc.skills.forget_all()
+        return mc.skills.public()
+
+    @app.post("/api/minecraft/skills/sharing")
+    async def mc_skills_sharing(body: McSharingIn):
+        mc.skills.set_sharing(body.on)
+        return mc.skills.public()
 
     @app.post("/api/minecraft/do")
     async def mc_do(body: McDoIn):
