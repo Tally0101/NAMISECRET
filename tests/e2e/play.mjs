@@ -30,7 +30,12 @@ const results = {};
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas");
 await page.waitForTimeout(3000);
-const open = async () => { if (!(await page.$(".play-tabs"))) await page.click('button[title^="Mini-games"]'); await page.waitForSelector(".play-tabs"); };
+// The ✨ panel can stay in the page while another drawer (chat) covers or hides it, so check that its
+// tabs are visible, not just present, and reopen it when they aren't.
+const open = async () => {
+  if (!(await page.isVisible(".play-tabs"))) await page.click('button[title^="Mini-games"]');
+  await page.waitForSelector(".play-tabs", { state: "visible" });
+};
 const tab = async (name) => { await open(); await page.click(`.play-tab:has-text("${name}")`); await page.waitForTimeout(300); };
 
 // clip buffer on early so it has something to save
