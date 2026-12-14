@@ -82,6 +82,7 @@ def test_build_activity_texts_and_button():
     a = build_activity("minecraft", started=100.0, site_url="https://nami.example/")
     assert a["details"] == "Minecraft with Nami" and a["status_display_type"] == 2 and a["type"] == 0
     assert a["timestamps"] == {"start": 100_000}
+    assert build_activity("minecraft", title="Luanti", show_game=False)["details"] == "Luanti with Nami"
     assert a["buttons"] == [{"label": "Get NAMI", "url": "https://nami.example/?ref=discord"}]
     assert "buttons" not in build_activity("hangout", site_url=None)
     assert "buttons" not in build_activity("hangout", site_url="javascript:alert(1)")

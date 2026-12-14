@@ -87,6 +87,14 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - ✅ Discord status ("Playing X with Nami", timer, Get NAMI button, off switch + hide game name) — protocol unit-tested against a fake Discord
 - ⬜ Live test with the Discord app on the PC; upload a "nami" Rich Presence art asset; set NAMI_SITE_URL when the site is live
 
+## Luanti, the free Minecraft-like game (2026-12-14) 🟡
+- ✅ nami_buddy mod (entity body, HTTP link with token), game switch in the 🕹 panel, one-click mod
+  install, same commands/brain/challenges as Minecraft (docs/LUANTI.md, ADR-051)
+- ✅ Checked against a real Minetest 5.6.1 server + Minetest Game: join, dance, chop, craft planks
+  and a pickaxe, dig, build, walk, fight a test monster, hide (tests/e2e/luanti_e2e.py)
+- ⬜ Live test on tally's Windows PC with Luanti 5.15 (VoxeLibre/Mineclonia and Mobs Redo untested)
+- ⬜ Her own look in Luanti (uses the game's default character for now)
+
 ## Chat vs Nami + Minecraft challenges (ideas 1-2 of the 10-ideas doc, 2026-12-14) 🟡
 - ✅ Challenges: build-off from a blueprint set, hide and seek (both ways), protect Nami for a night,
   speedrun buddy with splits, Nami hardcore (game logic unit-tested; API tested with a fake bot)

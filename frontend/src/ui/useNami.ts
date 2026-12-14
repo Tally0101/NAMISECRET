@@ -216,9 +216,11 @@ export function useNami(stage: React.RefObject<Stage | null>) {
       const saved = loadMcSettings();
       try {
         const cur = await api.mc();
-        if (cur.phase === "playing") res = { ok: true, detail: "you're already in Tally's Minecraft world" };
-        else if (!cur.installed || !saved.owner) res = { ok: false, detail: "the Minecraft panel is open; Tally needs to finish setup and press 'Let Nami join'" };
-        else { await api.mcConnect(saved); res = { ok: true, detail: `joining ${saved.host}:${saved.port} as ${saved.username}; you'll say hi in game when you're in` }; }
+        const lt = saved.game === "luanti";
+        const gameName = lt ? "Luanti" : "Minecraft";
+        if (cur.phase === "playing") res = { ok: true, detail: `you're already in Tally's ${cur.settings.game === "luanti" ? "Luanti" : "Minecraft"} world` };
+        else if ((!lt && !cur.installed) || (lt && !cur.luanti?.linked) || !saved.owner) res = { ok: false, detail: `the ${gameName} panel is open; Tally needs to finish setup${lt ? ", open their Luanti world" : ""} and press 'Let Nami join'` };
+        else { await api.mcConnect(saved); res = { ok: true, detail: lt ? `joining Tally's Luanti world as ${saved.username}; you'll say hi in game when you're in` : `joining ${saved.host}:${saved.port} as ${saved.username}; you'll say hi in game when you're in` }; }
       } catch (e) {
         res = { ok: false, detail: `couldn't join: ${(e as Error).message}. The Minecraft panel is open for Tally` };
       }

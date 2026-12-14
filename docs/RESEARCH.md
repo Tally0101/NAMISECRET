@@ -285,3 +285,28 @@ Sprint 4.
   keeps the library idea but stores closed-set commands instead of executable code (ADR-042).
 - No new dependencies. The sharing server is design only; nothing was checked against live
   Cloudflare D1 because nothing was built for it.
+
+## 2026-12-14: Luanti (free Minecraft-like game) for Nami
+- luanti.org downloads: latest Windows build 5.15.1 (sourceforge mirror lists luanti-5.15.1-win64.zip).
+  docs.luanti.org/for-players/migrate-portable-data: since Dec 2025 Windows ships as an installer
+  (`luanti-5.XX.X.exe`), user data no longer in the program folder; config is still `minetest.conf`,
+  folders mods/, worlds/, games/. Exact Windows user-data path isn't documented: the game's
+  About > "Open User Data Directory" shows it. NAMI guesses %APPDATA%\Luanti etc. and asks otherwise.
+- docs.luanti.org/for-players/installing-mods: new mods are off per world; enable via world
+  Configure/Select Mods (`load_mod_<name>` in world.mt).
+- docs.luanti.org/for-creators/api/http-api: `core.request_http_api()` (call from init.lua, keep it
+  local), `fetch(req, callback)`, req fields url/method/data/extra_headers/timeout; result
+  completed/succeeded/timeout/code/data. Mod must be in `secure.http_mods` (or trusted_mods);
+  engine needs cURL (Windows builds have it).
+- Options compared for "an AI player in Luanti": (a) a client-protocol bot: no maintained library
+  like Mineflayer exists, the protocol changes between versions; (b) Miney (pypi, Python) talks to
+  a mod through files and only scripts the world, it adds no character; (c) **a server-side mod
+  with an entity body, linked to NAMI over the HTTP API** (what NPC mods do). Picked (c): works in
+  singleplayer, same on Windows, no extra install, nothing to sign in.
+- Licences: Luanti engine LGPL-2.1, artwork mostly CC BY-SA 3.0 (docs.luanti.org/about/luanti).
+  VoxeLibre code GPLv3+, media CC BY-SA 3.0/4.0/CC0 (libregamewiki). Our mod ships no art: it uses
+  the running game's own `character.b3d`/`character.png` (player_api / mcl_player) at runtime.
+  No Minecraft assets anywhere.
+- Tested here against Ubuntu's minetest-server 5.6.1 + Minetest Game (the oldest version the mod
+  supports); not yet on Luanti 5.15 or on Windows, and not with VoxeLibre/Mineclonia or a mobs mod
+  (a test-only monster entity stood in for one).

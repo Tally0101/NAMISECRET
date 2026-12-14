@@ -6,6 +6,7 @@
 - Desktop shell: `cd frontend && npx tauri dev`; compile check `cd frontend/src-tauri && cargo check`.
 - Nami on the game (see-through window): `cd desk-overlay && npm install && npm start` (Electron; shows /desk, mirrors the app via /api/desk/*); `npm test` for its layout.
 - Minecraft body: `cd minecraft && npm install && npm test` (Mineflayer bot driven by backend/nami/gaming/minecraft.py).
+- Luanti body: Lua mod `luanti/nami_buddy` (installed by the backend, link in backend/nami/gaming/luanti.py); real-engine check `python3 tests/e2e/luanti_e2e.py` (needs minetestserver/luantiserver + Minetest Game).
 - Discord body: `cd discord && npm install && npm test` (discord.js bot driven by backend/nami/voice/discord_call.py).
 - Browser smoke: backend running + `node tests/e2e/smoke.mjs http://127.0.0.1:8765 <outdir>` (needs Playwright).
 - CI: `.github/workflows/ci.yml` runs all of the above on every PR (no secrets, mock brain). Keep it green; add new test suites there.

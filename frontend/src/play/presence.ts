@@ -8,7 +8,8 @@ import type { PresenceActivity } from "../photo/photoApi";
 export interface PresenceInput {
   photo?: boolean;
   game?: string | null;            // the app's game panel: "rally" | "console" | "minecraft"
-  mcPlaying?: boolean;             // Nami is in a Minecraft world
+  mcPlaying?: boolean;             // Nami is in a Minecraft or Luanti world
+  mcGame?: "minecraft" | "luanti"; // which of the two
   consoleTitle?: string | null;    // the emulator game she plays (only while it runs)
   sharing?: false | "game" | "watch";
   screenGame?: string | null;      // the game Tally picked for screen watching
@@ -21,7 +22,7 @@ export interface PresenceUpdate { activity: PresenceActivity; title: string | nu
 
 export function presenceFor(s: PresenceInput): PresenceUpdate {
   if (s.photo) return { activity: "photo", title: null };
-  if (s.mcPlaying || s.game === "minecraft") return { activity: "minecraft", title: null };
+  if (s.mcPlaying || s.game === "minecraft") return { activity: "minecraft", title: s.mcGame === "luanti" ? "Luanti" : null };
   if (s.game === "rally") return { activity: "rally", title: null };
   if (s.consoleTitle) return { activity: "console", title: s.consoleTitle };
   if (s.sharing === "game") return { activity: "game", title: s.screenGame ?? null };

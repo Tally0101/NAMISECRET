@@ -184,7 +184,7 @@ export function App() {
   const wakeDot = wakeLabel(nami.wake);
   const gameView = !!nami.gamer && ["launching", "running", "paused", "asking"].includes(nami.gamer.status);
   // "Playing Minecraft with Nami" on Tally's Discord profile (off switch in Settings)
-  usePresence({ photo, game: nami.game, mcPlaying, consoleTitle: gameView ? nami.gamer?.game?.title ?? null : null,
+  usePresence({ photo, game: nami.game, mcPlaying, mcGame: nami.mcView?.settings.game, consoleTitle: gameView ? nami.gamer?.game?.title ?? null : null,
                 sharing: nami.sharing, screenGame: nami.screenGame,
                 focus: everyday.focus.phase === "focus" || everyday.focus.phase === "break", music: !!everyday.now, inCall });
   const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
@@ -236,11 +236,15 @@ export function App() {
           {nami.sharing === "game" && <GamePick title={nami.screenGame} onTitle={nami.setScreenGame} />}
           <FocusPill ev={everyday} />
           {everyday.now && <span className="indicator on" title={`Playing: ${everyday.now.title}`}>🎵 {everyday.now.title}</span>}
-          {mcPlaying && (
+          {mcPlaying && (nami.mcView?.settings.game === "luanti" ? (
+            <span className="indicator on" title="Nami is in your Luanti world. Leave from the Luanti panel (🕹).">
+              🌱 in Luanti
+            </span>
+          ) : (
             <span className="indicator on" title="Nami is in your Minecraft world as a player. Leave from the Minecraft panel (🕹).">
               ⛏ in Minecraft
             </span>
-          )}
+          ))}
           {gameView && (
             <span className="indicator on" title="Nami is looking at the emulator window only (to play the game). Stop her in the Play panel.">
               🕹 game view {nami.gamer?.status === "paused" ? "paused" : "on"}
