@@ -141,3 +141,12 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   a timer, and optionally the name of the game you picked for her to watch. Never chat, voice,
   your screen, memories or your name. Off switch: Settings → Discord status (also hides it
   straight away). Your Discord friends can see the status, as with any game.
+
+## "Hey Nami" wake word (2026-12-14)
+- Off by default; turned on in Settings → "Hey Nami". While on, a 👂 dot sits in the top bar
+  (and the desk overlay's tray tooltip says "Listening for Hey Nami"); click the dot to turn it off.
+- The backend reads the microphone on this PC and checks each 80 ms of sound with a small local
+  model. The sound stays in memory, is never saved and never sent anywhere. Only "heard it" goes
+  to the app, which then starts a normal call (with its own 🎙 indicator).
+- The microphone is closed while she talks, during calls and while she is in a Discord call.
+- `data/wake.json` stores only on/off and the sensitivity.

@@ -508,3 +508,35 @@ tests and the six browser scripts against a mock brain, with no secrets.
 **Consequences.** Opening the API through a LAN IP or another name no longer works (it never
 should have). A per-launch token for local programs is the next step. ADR number 050 skips
 041-049, which open PRs already use.
+
+## ADR-044: Lip sync from timed visemes; eye contact as a small set of habits (2026-12-14)
+- Replies we synthesise come with their mouth shapes: `/api/tts/timed` returns the audio plus
+  visemes (aa ih ou ee oh, mm for m/b/p, rest) from Piper's phoneme alignments, else its phonemes
+  spread over each sentence, else ElevenLabs' character timings (backend/nami/voice/visemes.py).
+  The app plays them against `AudioContext.currentTime` (minus output latency), not timers, so a
+  slow frame can't drift the mouth off the voice. Openness still comes from the audio's loudness;
+  the track picks the shape and closes the lips on m/b/p. Neighbouring shapes cross-fade over 70 ms
+  (coarticulation). Older backends (404) fall back to the loudness-only path.
+- Live calls have no timing data, so the analysis improved instead: three formant-ish bands (F1
+  300-900 Hz, F2 900-1600 / 1600-3200 Hz) pick among all five vowels. wLipSync (MFCC, MIT) was
+  not used: its profiles need Unity to make.
+- Tally's approved mouth stays: PACK teeth, dark mouth interior, MAX_MOUTH 0.5, oh-heavy mix, little
+  ee. The new ih is kept small like ee (both flatten the lips); ou is allowed more.
+- Eyes: `avatar/gaze.ts`, pure and tested. Listening: steady contact with small nods. Thinking:
+  look up/aside 0.5-1.5 s. Talking: at you at the start and at pauses (0.3 s of closed mouth =
+  sentence end), short glances away between. Watching the shared screen: on the game, back to you
+  when she reacts. Idle: looks around, comes back every few seconds. Micro-saccades every
+  0.5-2 s; the head follows 30% of the eye turn and not the saccades. The desk overlay aims at the
+  middle of the screen. No webcam face tracking (biometric data; needs legal review first).
+
+## ADR-045: "Hey Nami" runs in the backend with a LiveKit WakeWord model, opt-in (2026-12-14)
+- Engine: livekit-wakeword (Apache-2.0 code and weights). openWakeWord's pretrained models are
+  CC BY-NC-SA (non-commercial); Porcupine is commercial. sherpa-onnx keyword spotting is the
+  fallback if training isn't possible.
+- In the backend, not the browser tab: it keeps listening while the window is minimised or a game
+  is in front. sounddevice for the mic (bundled PortAudio on Windows). The model file is trained
+  once by a developer and loaded from assets/wake/hey_nami.onnx; without it the switch is disabled.
+- Opt-in, remembered in data/wake.json; 👂 dot in the header and the desk tray tooltip; microphone
+  closed while she talks, in calls and in Discord calls. Events go to the app over SSE.
+- Threshold 0.6 at the middle of the slider (library default 0.5) and a 2.5 s refractory period:
+  false wake-ups in games are the main risk. Accuracy targets wait for the real model.

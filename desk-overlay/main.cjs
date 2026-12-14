@@ -10,7 +10,7 @@
 const { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, screen } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { CORNERS, SIZES, boundsFor, cleanSettings, pageUrl } = require("./layout.cjs");
+const { CORNERS, SIZES, boundsFor, cleanSettings, pageUrl, trayTip } = require("./layout.cjs");
 
 const BASE = process.env.NAMI_URL || "http://127.0.0.1:8765";
 const ICON = path.join(__dirname, "..", "frontend", "src-tauri", "icons", "32x32.png");
@@ -133,9 +133,16 @@ function create() {
 
   const icon = nativeImage.createFromPath(ICON);
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
-  tray.setToolTip("Nami on your game (right-click for options)");
+  tray.setToolTip(trayTip(null));
   tray.on("click", () => setEditing(!editing));
   refreshMenu();
+  // "Hey Nami" privacy indicator: the tooltip says when the backend is listening on the mic
+  setInterval(async () => {
+    try {
+      const r = await fetch(new URL("/api/wake", BASE));
+      if (tray && r.ok) tray.setToolTip(trayTip(await r.json()));
+    } catch { /* backend not running */ }
+  }, 3000);
 
   // self-check (tests/e2e): save what the window shows, then quit
   if (process.env.NAMI_DESK_SNAPSHOT) {

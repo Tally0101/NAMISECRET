@@ -245,3 +245,24 @@ Sprint 4.
   FULFILLED|CANCELED}; only the app that created the reward may update its redemptions.
 - websockets 17.4 on PyPI (BSD-3). Twitch hosts are blocked from the cloud container: tested
   only against a fake Twitch in tests/backend/test_challenges_chatvote.py.
+
+
+## 2026-12-14: wake word, timed lip sync
+- livekit-wakeword 2.1.4 on PyPI (Apache-2.0, Python >= 3.11; core deps numpy + onnxruntime;
+  `[listener]` adds PyAudio, `[train]` adds torch etc.). Read the installed package:
+  `WakeWordModel(models=[path])`, `.predict(int16_or_float_mono) -> {name: score}` (80 ms = 1280
+  samples at 16 kHz per step, any length accepted), `.reset()`. Models need a `chunk` input
+  (v2 streaming); v1/openWakeWord models are refused. NOTICE: source and model weights Apache-2.0;
+  models trained partly on synthetic speech. Training needs LiveKit Cloud (LiveKit Inference TTS)
+  and a CUDA GPU or Apple silicon; terms of that speech for commercial models not yet checked.
+- sounddevice (MIT) for the microphone instead of PyAudio: Windows/macOS wheels bundle PortAudio,
+  so no compiler; imported lazily because Linux CI has no PortAudio.
+- piper-tts 1.9.1 (installed): `PiperVoice.load(..., include_alignments=True)` patches the model in
+  memory (needs `onnx`, the `[alignment]` extra) and `synthesize(text, include_alignments=True)`
+  yields one AudioChunk per sentence with `phonemes` and `phoneme_alignments`
+  (phoneme, num_samples). Checked on the en_US-amy-low voice: alignments came back and add up to
+  the audio length exactly (4.784 s for a 3-sentence line).
+- ElevenLabs `POST /v1/text-to-speech/{voice_id}/with-timestamps` (docs read 2026-12-14): JSON
+  `audio_base64` + `alignment` / `normalized_alignment` with `characters`,
+  `character_start_times_seconds`, `character_end_times_seconds`. Same price as plain TTS.
+  Not called live (no key in the cloud); tested with a fake transport.

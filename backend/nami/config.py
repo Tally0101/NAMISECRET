@@ -78,6 +78,8 @@ class Settings(BaseModel):
     pricing_path: Path = Field(default=REPO_ROOT / "config" / "pricing.json")
     data_dir: Path = Field(default=REPO_ROOT / "data")
     avatars_dir: Path = Field(default=REPO_ROOT / "assets" / "avatars")
+    # "Hey Nami" wake word model (LiveKit WakeWord .onnx, trained once; docs/WAKE_WORD.md)
+    wake_model: Path = Field(default=REPO_ROOT / "assets" / "wake" / "hey_nami.onnx")
     # extra rooms (user-supplied 3D models, may carry their own licences; git-ignored)
     rooms_dir: Path = Field(default=REPO_ROOT / "assets" / "rooms")
     animations_dir: Path = Field(default=REPO_ROOT / "assets" / "animations")
@@ -193,6 +195,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         "local_api": _env("NAMI_LOCAL_API"),
         "local_ctx": _env("NAMI_LOCAL_CTX"),
         "tts_voice": _env("NAMI_TTS_VOICE"),
+        "wake_model": _env("NAMI_WAKE_MODEL"),
         "realtime_model": _env("NAMI_REALTIME_MODEL"),
         "realtime_voice": _env("NAMI_REALTIME_VOICE"),
         "realtime_vad": _env("NAMI_REALTIME_VAD"),

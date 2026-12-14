@@ -5,6 +5,7 @@ Run: `uv run python -m nami` from backend/ (see README).
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -17,7 +18,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -74,6 +75,7 @@ from .voice.discord_call import DiscordCall, DiscordError
 from .voice.realtime import RealtimeSessionFactory
 from .voice.stt import LocalTranscriber, SttError, Transcriber
 from .voice.tts import ELEVENLABS_MODEL, TtsError, TtsService
+from .voice.wake import PAUSE_REASONS, WakeService
 from .world import WorldState, load_world, save_world
 
 log = logging.getLogger("nami")
@@ -100,6 +102,16 @@ class TurnIn(BaseModel):
     role: str = Field(pattern=r"^(user|assistant)$")
     text: str = Field(min_length=1, max_length=8000)
     channel: str = Field(default="voice", pattern=r"^(voice|text)$")
+
+
+class WakeIn(BaseModel):
+    enabled: bool | None = None
+    sensitivity: float | None = Field(default=None, ge=0, le=1)
+
+
+class WakePauseIn(BaseModel):
+    reason: Literal[PAUSE_REASONS]  # type: ignore[valid-type]
+    on: bool
 
 
 class TtsIn(BaseModel):
@@ -294,7 +306,7 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                realtime: RealtimeSessionFactory | None = None,
                tts: TtsService | None = None, game_desktop=None, game_policy=None,
                stt: Transcriber | None = None, screen_looker=None, minecraft_spawn=None,
-               discord_spawn=None) -> FastAPI:
+               discord_spawn=None, wake: WakeService | None = None) -> FastAPI:
     settings = settings or load_settings()
     core = CoreCache(settings.core_dir)
     core.get()  # fail fast at startup if nami_core/ is broken
@@ -826,6 +838,24 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
                           model=ELEVENLABS_MODEL, session_id=body.session_id)
         return Response(audio, media_type=mime, headers={"cache-control": "no-store"})
 
+    @app.post("/api/tts/timed")
+    async def speak_timed(body: TtsIn):
+        """Same voice as /api/tts, plus mouth shapes timed to the audio (voice/visemes.py)."""
+        import base64
+
+        paid = body.voice.startswith("elevenlabs:")
+        if paid:
+            budget_check()
+        try:
+            audio, mime, track, source = await run_in_threadpool(tts.synthesize_timed, body.voice, body.text)
+        except TtsError as e:
+            raise tts_error(e) from e
+        if paid:
+            ledger.record(costs.per_1k_chars(ELEVENLABS_MODEL, len(body.text)), kind="tts",
+                          model=ELEVENLABS_MODEL, session_id=body.session_id)
+        return JSONResponse({"audio": base64.b64encode(audio).decode("ascii"), "mime": mime,
+                             "visemes": track, "source": source}, headers={"cache-control": "no-store"})
+
     # -- long-term memories (approved facts, jokes, preferences) -------------
     @app.get("/api/memories")
     async def list_memories(status: str | None = None):
@@ -1288,6 +1318,50 @@ def create_app(settings: Settings | None = None, *, provider: ChatProvider | Non
             return dc.ignore(body.user_id, body.on)
         except DiscordError as e:
             raise dc_error(e) from e
+
+    # -- "Hey Nami" wake word (voice/wake.py): opt-in, microphone read here, nothing stored ----
+    # Paused while she talks or a call runs (the app reports those) and while her Discord bot
+    # sits in a voice channel, so she never wakes herself up.
+    wake = wake or WakeService(settings.wake_model, settings.data_dir / "wake.json",
+                               extra_pause=lambda: "discord" if dc.phase == "in_call" else None)
+    app.state.wake = wake
+    if wake.enabled:
+        wake.configure(enabled=True)   # re-check the model/microphone and start listening
+    app.router.on_shutdown.append(lambda: wake.stop())
+
+    @app.get("/api/wake")
+    async def wake_status():
+        return wake.status()
+
+    @app.post("/api/wake")
+    async def wake_set(body: WakeIn):
+        return await run_in_threadpool(wake.configure, body.enabled, body.sensitivity)
+
+    @app.post("/api/wake/pause")
+    async def wake_pause(body: WakePauseIn):
+        return wake.pause(body.reason, body.on)
+
+    @app.get("/api/wake/events")
+    async def wake_events(request: Request):
+        q = wake.subscribe()
+
+        async def events():
+            try:
+                yield "retry: 2000\n\n"
+                yield f"data: {json.dumps({'type': 'status', **wake.status()})}\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        ev = await asyncio.wait_for(q.get(), timeout=15)
+                        yield f"data: {json.dumps(ev)}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": keep-alive\n\n"
+            finally:
+                wake.unsubscribe(q)
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     # -- screen watching: Tally shares a window/screen, Nami watches along --------
     # Opt-in only (the browser picker + a visible "watching" pill); frames are looked at once

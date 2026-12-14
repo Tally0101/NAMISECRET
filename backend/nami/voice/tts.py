@@ -20,6 +20,8 @@ from pathlib import Path
 
 import httpx
 
+from . import visemes as vz
+
 
 class TtsError(RuntimeError):
     def __init__(self, engine: str, message: str, status: int = 502):
@@ -56,6 +58,10 @@ ELEVENLABS_VOICES: dict[str, tuple[str, str]] = {
 }
 ELEVENLABS_MODEL = "eleven_flash_v2_5"  # low latency, cheapest tier ($0.04 / 1K chars on Starter)
 ELEVENLABS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+# Same voice, plus a start/end time per character (docs: text-to-speech/convert-with-timestamps,
+# checked 2026-12-14): {"audio_base64", "alignment"|"normalized_alignment": {"characters",
+# "character_start_times_seconds", "character_end_times_seconds"}}.
+ELEVENLABS_TIMED_URL = ELEVENLABS_URL + "/with-timestamps"
 
 MAX_CHARS = 1200
 _PIPER_NAME = re.compile(r"^[a-z]{2}_[A-Z]{2}-[A-Za-z0-9_]+-(x_low|low|medium|high)$")
@@ -130,14 +136,57 @@ class PiperEngine:
         if not _PIPER_NAME.match(voice) or not self.installed(voice):
             raise TtsError(self.name, f"voice {voice} isn't installed", 404)
         with self._lock:
-            pv = self._loaded.get(voice)
-            if pv is None:
-                pv = mod.PiperVoice.load(self.dir / f"{voice}.onnx")
-                self._loaded[voice] = pv
+            pv = self._voice(mod, voice)
             buf = io.BytesIO()
             with wave.open(buf, "wb") as wf:
                 pv.synthesize_wav(text, wf)
         return buf.getvalue(), "audio/wav"
+
+    def _voice(self, mod, voice: str):
+        pv = self._loaded.get(voice)
+        if pv is None:
+            try:   # in-memory patch so each phoneme reports its length (needs the onnx package)
+                pv = mod.PiperVoice.load(self.dir / f"{voice}.onnx", include_alignments=True)
+            except TypeError:   # older piper-tts without alignments
+                pv = mod.PiperVoice.load(self.dir / f"{voice}.onnx")
+            self._loaded[voice] = pv
+        return pv
+
+    def synthesize_timed(self, voice: str, text: str) -> tuple[bytes, str, list[dict], str]:
+        """WAV plus visemes timed to it. Source: "alignment" when Piper reported phoneme lengths,
+        else "phonemes" (each sentence's phonemes spread over that sentence's audio)."""
+        mod = self._module()
+        if mod is None:
+            raise TtsError(self.name, "piper-tts is not installed (run: uv sync in backend)", 503)
+        if not _PIPER_NAME.match(voice) or not self.installed(voice):
+            raise TtsError(self.name, f"voice {voice} isn't installed", 404)
+        track: list[dict] = []
+        source = "alignment"
+        with self._lock:
+            pv = self._voice(mod, voice)
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                rate = pv.config.sample_rate
+                wf.setframerate(rate)
+                wf.setsampwidth(2)
+                wf.setnchannels(1)
+                t = 0.0
+                try:
+                    chunks = pv.synthesize(text, include_alignments=True)
+                except TypeError:
+                    chunks = pv.synthesize(text)
+                for ch in chunks:
+                    data = ch.audio_int16_bytes
+                    wf.writeframes(data)
+                    secs = len(data) / 2 / ch.sample_rate
+                    al = getattr(ch, "phoneme_alignments", None)
+                    if al:
+                        track += vz.from_alignments([(a.phoneme, a.num_samples / ch.sample_rate) for a in al], t)
+                    else:
+                        source = "phonemes"
+                        track += vz.from_phonemes(ch.phonemes, secs, t)
+                    t += secs
+        return buf.getvalue(), "audio/wav", track, source
 
 
 class ElevenLabsEngine:
@@ -181,6 +230,44 @@ class ElevenLabsEngine:
             raise TtsError(self.name, f"API error {r.status_code}")
         return r.content, "audio/mpeg"
 
+    def synthesize_timed(self, voice: str, text: str) -> tuple[bytes, str, list[dict], str]:
+        """MP3 plus visemes from ElevenLabs' per-character timings."""
+        import base64
+
+        if not self.api_key:
+            raise TtsError(self.name, "ELEVENLABS_API_KEY is not set", 503)
+        if not re.fullmatch(r"[A-Za-z0-9]{8,40}", voice):
+            raise TtsError(self.name, "bad voice id", 400)
+        client = self._client or httpx.Client(timeout=30.0)
+        try:
+            r = client.post(ELEVENLABS_TIMED_URL.format(voice_id=voice),
+                            params={"output_format": "mp3_44100_128"},
+                            headers={"xi-api-key": self.api_key, "accept": "application/json"},
+                            json={"text": text, "model_id": self.model})
+        except httpx.HTTPError as e:
+            raise TtsError(self.name, "network error", 503) from e
+        finally:
+            if self._client is None:
+                client.close()
+        if r.status_code == 401:
+            raise TtsError(self.name, "API key was rejected")
+        if r.status_code == 429:
+            raise TtsError(self.name, "rate limited or out of characters", 503)
+        if r.status_code >= 400:
+            raise TtsError(self.name, f"API error {r.status_code}")
+        try:
+            body = r.json()
+            audio = base64.b64decode(body["audio_base64"])
+        except (ValueError, KeyError, TypeError) as e:
+            raise TtsError(self.name, "unexpected reply") from e
+        al = body.get("alignment") or body.get("normalized_alignment") or {}
+        try:
+            track = vz.from_characters(al["characters"], al["character_start_times_seconds"],
+                                       al["character_end_times_seconds"])
+            return audio, "audio/mpeg", track, "characters"
+        except (KeyError, TypeError, ValueError):
+            return audio, "audio/mpeg", [], "none"
+
 
 class TtsService:
     def __init__(self, voices_dir: Path, elevenlabs_key: str | None, default_voice: str | None = None):
@@ -207,3 +294,11 @@ class TtsService:
             raise TtsError("tts", "nothing to say", 400)
         engine, voice = self.engine(voice_id)
         return engine.synthesize(voice, text)
+
+    def synthesize_timed(self, voice_id: str, text: str) -> tuple[bytes, str, list[dict], str]:
+        """Audio plus a viseme track (see visemes.py) for lip sync that follows the words."""
+        text = speakable(text)
+        if not text:
+            raise TtsError("tts", "nothing to say", 400)
+        engine, voice = self.engine(voice_id)
+        return engine.synthesize_timed(voice, text)

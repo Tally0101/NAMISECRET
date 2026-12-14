@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added (lip sync and eye contact)
+- Her mouth follows the actual words for replies in Piper and ElevenLabs voices: the voice comes
+  with timed mouth shapes, played against the audio clock. Lips close on m, b and p, and shapes
+  blend into each other instead of snapping. All five mouth shapes are used (aa, ih, ou, ee, oh).
+- Live calls: better sound analysis picks the five shapes from the voice's frequencies.
+- Same mouth Tally approved: PACK teeth, dark inside, 0.5 cap, rounded "oh"-heavy mix.
+- Eyes with habits: steady eye contact and little nods while you talk, glances up while she thinks,
+  looks away mid-sentence and back at the end, watches your game and looks back when she reacts,
+  tiny eye movements, and her head follows her eyes a bit. In the overlay she looks toward the
+  middle of your screen.
+
+### Added ("Hey Nami")
+- Settings → "Hey Nami": say her name and she turns to you and starts a call. Off by default; a 👂
+  dot shows when it's listening; pauses while she talks, in calls and in Discord calls. Sound is
+  checked on your PC only. Needs the trained model file (docs/WAKE_WORD.md), which isn't in yet.
+
 ### Fixed (face)
 - No more glaring, teeth-bared face: angry and sad are capped (alone and together) and ease off
   while she talks, as does surprise. VRoid's angry/sad morphs also pull the mouth and lids, and

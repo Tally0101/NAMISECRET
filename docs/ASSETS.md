@@ -16,6 +16,7 @@ copied. Rooms and props use original, look-alike-free art.
 | Decorating items, pets (cat, robot) | Procedural primitives | Ours | `frontend/src/avatar/decor.ts`, `pets.ts` |
 | Moves (dance, groove, victory, sulk, twirl, bow, pet) | Keyframed in code | Ours | `frontend/src/avatar/moves.ts` |
 | Outfit colour looks | Runtime tints of the user's model | Ours (model untouched) | `frontend/src/avatar/outfits.ts` |
+| "Hey Nami" wake-word model | Trained by a developer with livekit-wakeword (docs/WAKE_WORD.md); not in the repo yet | Apache-2.0 runtime/encoders; training-speech terms to confirm before selling | `assets/wake/hey_nami.onnx` |
 | Optional `.vrma` moves, outfit `.vrm` files | Supplied by the user | Per file: list each one here before shipping | `assets/animations/`, `assets/avatars/outfits/` (git-ignored) |
 
 ## Needed for later sprints

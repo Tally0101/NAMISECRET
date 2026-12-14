@@ -12,12 +12,12 @@ export const MOUTH_STALE_MS = 260;
 
 export function packMouth(m: MouthShape): number[] {
   const r = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
-  return [r(m.open), r(m.aa), r(m.oh), r(m.ee)];
+  return [r(m.open), r(m.aa), r(m.oh), r(m.ee), r(m.ih ?? 0), r(m.ou ?? 0)];
 }
 export function unpackMouth(a: unknown): MouthShape {
   if (!Array.isArray(a)) return CLOSED;
   const v = (i: number) => { const x = Number(a[i]); return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0; };
-  return { open: v(0), aa: v(1), oh: v(2), ee: v(3) };
+  return { open: v(0), aa: v(1), oh: v(2), ee: v(3), ih: v(4), ou: v(5) };   // 4-number packets: ih/ou 0
 }
 
 /** Send a mouth sample only when it's open or just closed (one closing frame), not while silent. */
@@ -45,6 +45,8 @@ export class MouthFollower {
     c.aa += (t.aa - c.aa) * k;
     c.oh += (t.oh - c.oh) * k;
     c.ee += (t.ee - c.ee) * k;
+    c.ih = (c.ih ?? 0) + ((t.ih ?? 0) - (c.ih ?? 0)) * k;
+    c.ou = (c.ou ?? 0) + ((t.ou ?? 0) - (c.ou ?? 0)) * k;
     return c;
   }
 }

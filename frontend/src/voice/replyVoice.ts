@@ -5,7 +5,8 @@
  * backend can't speak). Voice calls use the realtime path instead.
  */
 import { AnalyserLipSync, type MouthShape } from "../audio/lipsync";
-import { api } from "../lib/api";
+import { VisemeTrack, mouthFromTrack, parseTrack } from "../audio/visemeTrack";
+import { ApiError, api } from "../lib/api";
 import { BrowserSpeech } from "./browserSpeech";
 
 export const VOICE_KEY = "nami.ttsVoice";
@@ -22,6 +23,12 @@ export class ReplyVoice {
   private source: AudioBufferSourceNode | null = null;
   private token = 0;
   private playing = false;
+  /** Timed mouth shapes for the reply that's playing, and when (audio clock) it started. */
+  private track: VisemeTrack | null = null;
+  private trackStart = 0;
+  private rate = 1;
+  /** false after the backend answered 404 (older backend without /api/tts/timed). */
+  private timedOk = true;
 
   get supported() { return true; }
   get speaking() { return this.playing || this.browser.speaking; }
@@ -59,7 +66,28 @@ export class ReplyVoice {
   }
 
   sample(dt: number): MouthShape {
-    return this.playing && this.lip ? this.lip.sample(dt) : this.browser.lipSync.sample(dt);
+    if (!this.playing || !this.lip) return this.browser.lipSync.sample(dt);
+    if (!this.track) return this.lip.sample(dt);
+    // Visemes by the audio clock (not timers), so slow frames can't drift the mouth off the voice.
+    const ctx = this.lip.ctx;
+    const lag = (ctx as AudioContext & { outputLatency?: number }).outputLatency ?? ctx.baseLatency ?? 0;
+    const t = (ctx.currentTime - this.trackStart - lag) * this.rate;
+    return mouthFromTrack(this.track.at(t), this.lip.level(dt));
+  }
+
+  /** Audio and (when the backend can) the timed visemes for it. */
+  private async fetchSpeech(text: string, sessionId?: string): Promise<{ data: ArrayBuffer; track: VisemeTrack | null }> {
+    if (this.timedOk) {
+      try {
+        const r = await api.ttsTimed(text, this.voice, sessionId);
+        const segs = parseTrack(r.visemes);
+        return { data: r.audio, track: segs.length ? new VisemeTrack(segs) : null };
+      } catch (e) {
+        if (!(e instanceof ApiError && (e.status === 404 || e.status === 405))) throw e;
+        this.timedOk = false;
+      }
+    }
+    return { data: await api.tts(text, this.voice, sessionId), track: null };
   }
 
   speak(text: string, onStart?: () => void, onEnd?: () => void, sessionId?: string) {
@@ -76,7 +104,7 @@ export class ReplyVoice {
     }
     void (async () => {
       try {
-        const data = await api.tts(text, this.voice, sessionId);
+        const { data, track } = await this.fetchSpeech(text, sessionId);
         await lip.resume();
         const buf = await lip.ctx.decodeAudioData(data);
         if (token !== this.token) return; // cancelled while loading
@@ -92,7 +120,10 @@ export class ReplyVoice {
         };
         this.source = src;
         this.playing = true;
-        src.start();
+        this.track = track;
+        this.rate = this.pitch;
+        this.trackStart = lip.ctx.currentTime;
+        src.start(this.trackStart);
         onStart?.();
       } catch (e) {
         if (token !== this.token) return;
@@ -108,6 +139,7 @@ export class ReplyVoice {
     const src = this.source;
     this.source = null;
     this.playing = false;
+    this.track = null;
     try { src?.stop(); } catch { /* not started */ }
   }
 }
