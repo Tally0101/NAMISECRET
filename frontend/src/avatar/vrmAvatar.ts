@@ -5,7 +5,7 @@
 import { DEFAULT_LEGS, type Legs } from "./sitting";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { VRM, VRMCore, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { AvatarPose } from "./director";
 import type { AvatarRig } from "./rig";
 import type { BoneName, Vec3 } from "./body";
@@ -190,9 +190,26 @@ export class VrmAvatar implements AvatarRig {
   /** The VRM itself, for outfit tints and similar (read-only use). */
   get model(): VRM { return this.vrm; }
 
+  /** Performance mode: hair/skirt physics (spring bones) every Nth frame. */
+  hairEvery = 1;
+  private hairTick = 0;
+  private hairDt = 0;
+
   update(dt: number) {
     this.vrma.update(dt);
-    this.vrm.update(dt);
+    if (this.hairEvery <= 1) this.vrm.update(dt);
+    else {
+      // VRM.update without the spring bones (same order as three-vrm's VRM.update), then the
+      // spring bones on every Nth frame with the time they missed
+      VRMCore.prototype.update.call(this.vrm, dt);
+      this.vrm.nodeConstraintManager?.update();
+      this.hairDt += dt;
+      if (++this.hairTick % this.hairEvery === 0) {
+        this.vrm.springBoneManager?.update(Math.min(this.hairDt, 0.1));
+        this.hairDt = 0;
+      }
+      this.vrm.materials?.forEach((m) => (m as { update?: (d: number) => void }).update?.(dt));
+    }
     this.mouth?.update(); // after expressions resolve, so the jaw matches the lips
   }
 

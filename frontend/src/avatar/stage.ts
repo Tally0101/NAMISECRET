@@ -1,9 +1,10 @@
 /**
  * Three.js stage: renderer, camera, room, avatar and the frame loop.
  * Tuned for integrated GPUs: capped pixel ratio that adapts to frame time and
- * rendering paused while the window is hidden. Room graphics have two levels:
- * "high" adds one soft shadow map and a bloom pass on the neon; "low" has
- * neither (and is chosen automatically if "high" can't keep up).
+ * rendering paused while the window is hidden. Graphics come in four tiers
+ * (perfPolicy.ts: High / Balanced / Low / Battery) picked automatically from the GPU,
+ * a warm-up and the frame times, or chosen in Settings. "high" rooms add one soft
+ * shadow map (and on the High tier a bloom pass on the neon); "low" rooms have neither.
  */
 import * as THREE from "three";
 import { dancePose, easeEnergy, mergeDance } from "./dance";
@@ -30,16 +31,20 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  firstGuess, frameCapFor, GRAPHICS_KEY, LEARNED_KEY, NO_CONTEXT, parseChoice, parseLearned, PerfGovernor, TIERS,
+  type GraphicsChoice, type PerfChange, type PerfContext, type Tier,
+} from "./perfPolicy";
 
-const QUALITY_KEY = "nami.graphics";
 const ROOM_KEY = "nami.room";
 /** The built-in neon bedroom; other names are folders in assets/rooms. */
 export const BUILTIN_ROOM = "neon";
 export function savedRoom(): string {
   try { return localStorage.getItem(ROOM_KEY) || BUILTIN_ROOM; } catch { return BUILTIN_ROOM; }
 }
-export function savedQuality(): RoomQuality {
-  try { return localStorage.getItem(QUALITY_KEY) === "low" ? "low" : "high"; } catch { return "high"; }
+/** Settings → Graphics: "auto" or a fixed tier (old "high"/"low" saves migrate, see parseChoice). */
+export function savedGraphics(): GraphicsChoice {
+  try { return parseChoice(localStorage.getItem(GRAPHICS_KEY)); } catch { return "auto"; }
 }
 import { loadVrm, type VrmAvatar } from "./vrmAvatar";
 import { mergeWalk, PLACES, placesOf, Walker, walkPose, yawToward, type Place } from "./locomotion";
@@ -89,7 +94,11 @@ interface PhotoState {
   face: Emotion | null;
 }
 
-export interface StageStats { fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; autoLowered: boolean; partner?: string | null }
+export interface StageStats {
+  fps: number; pixelRatio: number; avatar: string; quality: RoomQuality; partner?: string | null;
+  /** Performance mode: tier in use, Settings choice, why it last changed, frame cap, GPU name. */
+  tier: Tier; graphics: GraphicsChoice; tierReason: string; cap: number; gpu: string;
+}
 
 export class Stage {
   readonly director = new AnimationDirector();
@@ -134,12 +143,21 @@ export class Stage {
   /** Debug/test: pin the mouth to a fixed shape (null = use mouthSource). */
   private mouthOverride: MouthShape | null = null;
   private lightFade = new LightFader();
-  stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", autoLowered: false };
-  private quality: RoomQuality = savedQuality();
+  stats: StageStats = { fps: 0, pixelRatio: 1, avatar: "procedural", quality: "high", tier: "high", graphics: "auto",
+                        tierReason: "", cap: 0, gpu: "" };
+  private quality: RoomQuality = "high";
+  /** Performance mode (null on the see-through pages, which keep their own caps). */
+  private governor: PerfGovernor | null = null;
+  private gpu = "";
+  private bloom = true;
+  private onBattery = false;
+  private lastTalkAt = 0;
+  private lastLower = -Infinity;
+  private frameNo = 0;
+  private petDt = 0;
   private composer: EffectComposer | null = null;
   private envMap: THREE.Texture | null = null;
-  private slowChecks = 0;
-  /** Drop to "low" automatically when "high" is too slow (tests turn this off). */
+  /** Let Auto graphics react to frame times (tests turn this off). */
   autoQuality = true;
   private roomName = BUILTIN_ROOM;
   private roomToken = 0;
@@ -184,10 +202,20 @@ export class Stage {
   constructor(private host: HTMLElement, opts: { transparent?: boolean; fps?: number } = {}) {
     this.transparent = !!opts.transparent;
     this.baseCap = this.frameCap = opts.fps ?? 0;
-    if (this.transparent) this.quality = "low";   // bloom/post-processing would paint over the alpha
+    if (this.transparent) { this.quality = "low"; this.bloom = false; }   // bloom/post-processing would paint over the alpha
     this.homeHost = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "default", alpha: this.transparent });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.gpu = gpuName(this.renderer);
+    this.stats.gpu = this.gpu;
+    let maxPr = 1.5;
+    if (!this.transparent) {
+      const spec = TIERS[this.startGovernor(savedGraphics())];
+      this.quality = spec.room;
+      this.bloom = spec.bloom;
+      maxPr = spec.maxPixelRatio;
+      watchBattery((on) => { this.onBattery = on; });
+    }
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, maxPr);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
@@ -903,17 +931,22 @@ export class Stage {
   private loop = () => {
     this.raf = this.win.requestAnimationFrame(this.loop);
     let dt = this.clock.getDelta();
-    if (this.frameCap) {
-      // overlay: skip frames above the cap (the screen still refreshes at its own rate)
+    const cap = this.currentCap();
+    if (cap) {
+      // skip frames above the cap (the screen still refreshes at its own rate); the remainder
+      // carries over so a 45 cap on a 60 Hz screen averages 45, not 30
       this.sinceFrame += dt;
-      if (this.sinceFrame < 1 / this.frameCap - 0.004) return;
+      const step = 1 / cap;
+      if (this.sinceFrame < step - 0.004) return;
       dt = Math.min(this.sinceFrame, 0.1);
-      this.sinceFrame = 0;
+      this.sinceFrame = Math.min(Math.max(this.sinceFrame - step, 0), step);
     }
+    this.frameNo++;
     const t = this.clock.elapsedTime;
     const ph = this.photo;
     const adt = ph?.frozen ? 0 : dt;   // photo mode pause: her body, steps and hair hold still
     const mouth = this.mouthOverride ?? (ph ? CLOSED : this.mouthSource(dt));
+    if (mouth.open > 0.03) this.lastTalkAt = performance.now();
     this.lastMouth = mouth;
     this.lastMouthAt = performance.now();
     const pose = this.director.update(dt, mouth);
@@ -976,6 +1009,8 @@ export class Stage {
     this.mover.rotation.y = w.yaw;
     this.updatePartner(adt, w);   // photo pause freezes the duo partner too
     this.avatar.apply(shown, this.camera);
+    const spec = TIERS[this.stats.tier];
+    if (!this.transparent) this.avatar.hairEvery = spec.hairEvery;
     this.avatar.update(adt);
     this.mover.updateMatrixWorld();
     this.avatar.focusPoint(this.focus);
@@ -1003,20 +1038,22 @@ export class Stage {
       this.camera.lookAt(cx, 0, cz - 0.1);
       if (this.camera.fov !== 52) { this.camera.fov = 52; this.camera.updateProjectionMatrix(); }
     }
-    if (this.pet) {
+    this.petDt += dt;
+    if (this.pet && (spec.petEvery <= 1 || this.frameNo % spec.petEvery === 0)) {
+      const pdt = this.petDt;
       const fl = floorOf(this.roomName);
       const bed = this.decor.petBed();
-      this.pet.update(dt, { herX: w.x, herZ: w.z, herYaw: w.yaw, herWalking: w.walking, map: fl, rects: this.solidRects(),
+      this.pet.update(pdt, { herX: w.x, herZ: w.z, herYaw: w.yaw, herWalking: w.walking, map: fl, rects: this.solidRects(),
         nap: bed ?? fl.nap ?? null, napLabel: bed ? "in its pet bed" : fl.nap ? "on your bed" : "on the floor" });
     }
+    if (!this.pet || spec.petEvery <= 1 || this.frameNo % spec.petEvery === 0) this.petDt = 0;
     this.lightFade.restore();
     this.room.update(t);
     this.lightFade.apply(w.x, w.z);   // a lamp right next to her can't light her arm white
-    animateDecorations(this.holidayDecor, t);
+    if (spec.decorAnim || this.transparent) animateDecorations(this.holidayDecor, t);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
-    if (!this.frameCap) this.adapt(dt, t);
-    else this.stats.fps = Math.round(1 / Math.max(dt, 0.001));
+    this.adapt(dt, t, cap);
   };
 
   // ---- photo mode (src/photo): pause her, pose, face, orbit camera, high-res capture ----
@@ -1151,20 +1188,92 @@ export class Stage {
     return out;
   }
 
-  /** Drop resolution if the GPU can't keep up (integrated graphics). */
-  private adapt(dt: number, t: number) {
+  /** Resolution first, then the graphics tier (perfPolicy.ts), when the GPU can't keep up. */
+  private adapt(dt: number, t: number, cap: number) {
     this.frameMs = this.frameMs * 0.95 + dt * 1000 * 0.05;
     this.stats.fps = Math.round(1000 / this.frameMs);
     this.stats.pixelRatio = this.pixelRatio;
+    this.stats.cap = cap;
+    const spec = this.governor ? TIERS[this.governor.tier] : { maxPixelRatio: 1.5, minPixelRatio: 0.6 };
+    const maxPr = Math.min(window.devicePixelRatio || 1, spec.maxPixelRatio);
+    const minPr = Math.min(spec.minPixelRatio, maxPr);
+    if (this.governor && this.autoQuality) {
+      const change = this.governor.sample(dt * 1000, t, this.perfContext(), cap,
+                                          this.pixelRatio <= minPr + 1e-3, this.pixelRatio >= maxPr - 1e-3);
+      if (change) this.applyTier(change);
+    }
     if (t - this.lastAdapt < 3) return;
     this.lastAdapt = t;
-    let next = this.pixelRatio;
-    if (this.frameMs > 30 && this.pixelRatio > 0.6) next = Math.max(0.6, this.pixelRatio - 0.25);
-    else if (this.frameMs < 14 && this.pixelRatio < Math.min(window.devicePixelRatio || 1, 1.5)) next = this.pixelRatio + 0.25;
-    // "high" still too slow at the lowest resolution: drop to "low" for this session
-    if (this.autoQuality && this.quality === "high" && this.frameMs > 40 && this.pixelRatio <= 0.6) {
-      if (++this.slowChecks >= 2) { this.stats.autoLowered = true; this.setQuality("low", false); return; }
-    } else this.slowChecks = 0;
+    const budget = 1000 / (cap || 60);
+    let next = Math.min(Math.max(this.pixelRatio, minPr), maxPr);
+    if (this.frameMs > budget * 1.25 && next > minPr) { next = Math.max(minPr, next - 0.25); this.lastLower = t; }
+    else if (this.frameMs <= budget * 1.05 && next < maxPr && t - this.lastLower > 30) next = Math.min(maxPr, next + 0.25);
+    if (next !== this.pixelRatio) {
+      this.pixelRatio = next;
+      this.renderer.setPixelRatio(next);
+      this.resize();
+    }
+  }
+
+  // ---- performance mode (perfPolicy.ts) ---------------------------------------
+
+  /** The frame cap in force: the page's/overlay's own cap, and on the app stage the tier's. */
+  private currentCap(): number {
+    if (!this.governor) return this.frameCap;
+    return frameCapFor(this.governor.tier, this.perfContext(), this.frameCap);
+  }
+
+  private perfContext(): PerfContext {
+    if (!this.governor) return NO_CONTEXT;
+    const talking = performance.now() - this.lastTalkAt < 3000;
+    let focused = true;
+    try { focused = document.hasFocus(); } catch { /* not in a browser */ }
+    return { overlay: this.overlaid, onBattery: this.onBattery, idle: !focused && !talking && !this.overlaid };
+  }
+
+  /** Start (or restart) the governor for a Settings choice; returns the tier to use. */
+  private startGovernor(choice: GraphicsChoice): Tier {
+    let learnedRaw: string | null = null;
+    try { learnedRaw = localStorage.getItem(LEARNED_KEY); } catch { /* private mode */ }
+    const learned = parseLearned(learnedRaw, this.gpu);
+    const guess = firstGuess(this.gpu);
+    this.governor = new PerfGovernor({
+      choice,
+      start: learned?.tier ?? guess.tier,
+      startReason: learned ? "remembered from last time on this GPU" : guess.reason,
+      warmup: !learned,
+    });
+    this.stats.tier = this.governor.tier;
+    this.stats.graphics = choice;
+    this.stats.tierReason = this.governor.reason;
+    return this.governor.tier;
+  }
+
+  /** Settings → Graphics. "auto" lets it pick; a tier fixes it (battery still caps it). */
+  setGraphics(choice: GraphicsChoice) {
+    try { localStorage.setItem(GRAPHICS_KEY, choice); } catch { /* private mode */ }
+    if (this.transparent) return;
+    const tier = this.startGovernor(choice);
+    this.applyTier({ tier, reason: this.governor!.reason });
+  }
+
+  get graphics(): GraphicsChoice { return this.governor?.choice ?? "low"; }
+
+  private applyTier(change: PerfChange) {
+    const g = this.governor;
+    if (!g) return;
+    this.stats.tier = change.tier;
+    this.stats.tierReason = change.reason;
+    if (g.auto) {
+      try { localStorage.setItem(LEARNED_KEY, JSON.stringify({ tier: g.learned, gpu: this.gpu, at: Date.now() })); } catch { /* private mode */ }
+    }
+    const spec = TIERS[change.tier];
+    const bloomChanged = spec.bloom !== this.bloom;
+    this.bloom = spec.bloom;
+    if (spec.room !== this.quality) this.setQuality(spec.room);   // rebuilds the room, then applyQuality
+    else if (bloomChanged) this.applyQuality();
+    const maxPr = Math.min(window.devicePixelRatio || 1, spec.maxPixelRatio);
+    const next = Math.min(Math.max(this.pixelRatio, Math.min(spec.minPixelRatio, maxPr)), maxPr);
     if (next !== this.pixelRatio) {
       this.pixelRatio = next;
       this.renderer.setPixelRatio(next);
@@ -1176,9 +1285,8 @@ export class Stage {
 
   get roomQuality() { return this.quality; }
 
-  /** Switch room graphics (rebuilds the room). `remember` saves it for next launch. */
-  setQuality(q: RoomQuality, remember = true) {
-    if (remember) try { localStorage.setItem(QUALITY_KEY, q); } catch { /* private mode */ }
+  /** Switch the room build (rebuilds the room). Tiers call this; Settings uses setGraphics. */
+  private setQuality(q: RoomQuality) {
     if (q === this.quality) return;
     this.quality = q;
     void this.setRoom(this.roomName, false);
@@ -1272,6 +1380,10 @@ export class Stage {
       }
       this.scene.environment = this.envMap;
       this.scene.environmentIntensity = 0.12;
+    } else {
+      this.scene.environment = null;
+    }
+    if (hi && this.bloom) {
       const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
@@ -1281,8 +1393,6 @@ export class Stage {
       composer.setPixelRatio(this.pixelRatio);
       composer.setSize(w, h);
       this.composer = composer;
-    } else {
-      this.scene.environment = null;
     }
     // every material changed: recompile with/without shadows
     this.scene.traverse((o) => {
@@ -1312,4 +1422,24 @@ export class Stage {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/** The GPU's name as WebGL reports it ("" when the driver hides it). */
+function gpuName(r: THREE.WebGLRenderer): string {
+  try {
+    const gl = r.getContext();
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    return typeof name === "string" ? name : "";
+  } catch { return ""; }
+}
+
+/** Laptop on battery (Battery Status API; WebView2/Chromium have it, other browsers may not). */
+function watchBattery(cb: (onBattery: boolean) => void) {
+  const nav = navigator as Navigator & { getBattery?: () => Promise<EventTarget & { charging: boolean }> };
+  nav.getBattery?.().then((b) => {
+    const update = () => cb(!b.charging);
+    update();
+    b.addEventListener("chargingchange", update);
+  }).catch(() => { /* not available */ });
 }

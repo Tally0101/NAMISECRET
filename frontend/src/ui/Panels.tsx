@@ -5,6 +5,7 @@ import { placesOf } from "../avatar/locomotion";
 import { api, type MemoryRecord, type SpendTotals, type TtsVoice } from "../lib/api";
 import type { BackendConfig, CallPhase, CharacterState, Turn } from "../lib/types";
 import type { Stage, StageStats } from "../avatar/stage";
+import { TIERS, type GraphicsChoice } from "../avatar/perfPolicy";
 import { BODY_GESTURES, IDLE_CLIPS } from "../avatar/body";
 import type { ChatLine, DebugInfo } from "./useNami";
 import { PlanSection } from "./PlanSection";
@@ -111,8 +112,8 @@ export function SettingsPanel(props: {
   voice: string;
   onVoice: (id: string) => void;
   onPreviewVoice: (id: string) => void;
-  quality: "high" | "low";
-  onQuality: (q: "high" | "low") => void;
+  graphics: GraphicsChoice;
+  onGraphics: (g: GraphicsChoice) => void;
   stats: StageStats | null;
   room: string;
   onRoom: (name: string) => void;
@@ -197,12 +198,15 @@ export function SettingsPanel(props: {
           {rooms.map((r) => <option key={r} value={r}>{r.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</option>)}
         </select>
         {placesOf(roomSpots(props.room, "neon")).length < 2 && <p className="hint">She can't walk around in this room yet; webcam face, full body and room shots work.</p>}
-        <h3>Room graphics</h3>
-        <select value={props.quality} onChange={(e) => props.onQuality(e.target.value as "high" | "low")}>
-          <option value="high">High: soft shadows + neon glow</option>
-          <option value="low">Low: fastest, for weak graphics</option>
+        <h3>Graphics</h3>
+        <select value={props.graphics} onChange={(e) => props.onGraphics(e.target.value as GraphicsChoice)}>
+          <option value="auto">Auto: picks for your PC and adjusts while you play</option>
+          <option value="high">High: soft shadows + neon glow, 60 fps</option>
+          <option value="balanced">Balanced: shadows, no glow, 45 fps</option>
+          <option value="low">Low: fastest, for weak graphics, 30 fps</option>
+          <option value="battery">Battery: lowest, 15 fps when idle</option>
         </select>
-        <p className="hint">{props.stats ? `${props.stats.fps} fps right now.` : ""}{props.stats?.autoLowered ? " Switched to Low automatically because High was too slow." : ""}</p>
+        <p className="hint">{props.stats ? `${TIERS[props.stats.tier].label} · ${props.stats.fps} fps right now. ` : ""}{props.stats?.tierReason ? `Why: ${props.stats.tierReason}.` : ""}</p>
       </section>
       <section>
         <h3>Personality</h3>
@@ -265,7 +269,8 @@ export function DebugPanel(props: { debug: DebugInfo; phase: CallPhase; state: C
         <tr><th>est. cost</th><td>${d.sessionCost.toFixed(4)} this session</td></tr>
         <tr><th>animation</th><td>{props.phase} · {d.expression ? `${d.expression.emotion} ${d.expression.intensity.toFixed(2)} ${d.expression.gesture} (${d.expression.source})` : "—"}</td></tr>
         <tr><th>interruptions</th><td>{d.interruptions}</td></tr>
-        <tr><th>render</th><td>{props.stats ? `${props.stats.fps} fps · px ${props.stats.pixelRatio} · ${props.stats.avatar}` : "—"}</td></tr>
+        <tr><th>render</th><td>{props.stats ? `${props.stats.fps} fps (cap ${props.stats.cap || "none"}) · px ${props.stats.pixelRatio} · ${props.stats.avatar}` : "—"}</td></tr>
+        <tr><th>graphics</th><td>{props.stats ? `${TIERS[props.stats.tier].label} (${props.stats.graphics === "auto" ? "auto" : "manual"}) · ${props.stats.tierReason || "—"} · GPU ${props.stats.gpu || "hidden"}` : "—"}</td></tr>
         <tr><th>retrieved memories</th><td>{d.memoriesUsed.length ? d.memoriesUsed.join(" · ") : "none for the last reply"}</td></tr>
       </tbody></table>
       <WorldDebug stage={props.stage} />

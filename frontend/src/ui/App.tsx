@@ -1,6 +1,7 @@
 import { CoachCard } from "../coach/CoachCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { savedQuality, savedRoom, Stage, type StageStats } from "../avatar/stage";
+import { savedGraphics, savedRoom, Stage, type StageStats } from "../avatar/stage";
+import type { GraphicsChoice } from "../avatar/perfPolicy";
 import { api } from "../lib/api";
 import { ChatPanel, DebugPanel, Drawer, MemoryPanel, SettingsPanel } from "./Panels";
 import { StylePanel } from "./StylePanel";
@@ -47,7 +48,7 @@ export function App() {
   const [showDebug, setShowDebug] = useState(false);
   const [stats, setStats] = useState<StageStats | null>(null);
   const [avatarStatus, setAvatarStatus] = useState("built-in placeholder");
-  const [quality, setQuality] = useState<"high" | "low">(savedQuality());
+  const [graphics, setGraphics] = useState<GraphicsChoice>(savedGraphics());
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
   const [photo, setPhoto] = useState(false);   // 📸 photo mode (src/photo)
@@ -324,8 +325,8 @@ export function App() {
             onProcedural={() => { stage.current?.useProcedural(); setAvatarStatus("built-in placeholder"); }}
             avatarStatus={avatarStatus}
             voice={nami.voice} onVoice={nami.setVoice} onPreviewVoice={nami.previewVoice}
-            quality={quality} stats={stats}
-            onQuality={(q) => { stage.current?.setQuality(q); setQuality(q); }}
+            graphics={graphics} stats={stats}
+            onGraphics={(g) => { stage.current?.setGraphics(g); setGraphics(g); }}
             room={room}
             onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
