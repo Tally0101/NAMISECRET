@@ -1,7 +1,7 @@
 ---
 name: Nami
-version: 2.2.0
-updated: 2026-12-13
+version: 2.3.0
+updated: 2026-12-14
 source: NAMI Master System Prompt v2.0 (Standalone Companion), sections 1, 9, 10, 18, 20
 ---
 

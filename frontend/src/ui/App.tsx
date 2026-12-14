@@ -25,6 +25,12 @@ import { Onboarding } from "../onboarding/Onboarding";
 import { ONBOARDED_KEY, ONBOARDING_VERSION, shouldAutoOpen } from "../onboarding/steps";
 import { PhotoMode } from "../photo/PhotoMode";
 import { PresenceSettings, usePresence } from "../play/PresenceSettings";
+import { AgeGate } from "../safety/AgeGate";
+import { CrisisCard } from "../safety/CrisisCard";
+import { PrivacySettings } from "../safety/PrivacySettings";
+import { AI_BADGE_TITLE, AiReminder } from "../safety/aiReminder";
+import { fpsBucket, safetyApi, track, type AgeStatus } from "../safety/safetyApi";
+import "../safety/safety.css";
 
 type Panel = "chat" | "settings" | "memory" | "play" | "everyday" | "style" | "life" | "companions" | "phone" | "discord" | null;
 
@@ -51,14 +57,19 @@ export function App() {
   const [room, setRoom] = useState(savedRoom());
   const nami = useNami(stage);
   const [photo, setPhoto] = useState(false);   // 📸 photo mode (src/photo)
+  // safety (src/safety): 18+ gate first, then an "AI" reminder every 3 hours of use
+  const [age, setAge] = useState<AgeStatus | null>(null);
+  useEffect(() => { safetyApi.age().then(setAge).catch(() => setAge(null)); }, [nami.config]);
+  const ageBlocked = !!age && age.required && !age.age_ok;
+  const [aiReminder, setAiReminder] = useState<string | null>(null);
   // first-launch welcome (src/onboarding): opens by itself once for a new player, again from Settings
   const [welcome, setWelcome] = useState(false);
   const welcomeChecked = useRef(false);
   useEffect(() => {
-    if (welcomeChecked.current || !nami.config) return;
+    if (welcomeChecked.current || !nami.config || !age || ageBlocked) return;
     welcomeChecked.current = true;
     if (shouldAutoOpen(nami.config, localStorage)) setWelcome(true);
-  }, [nami.config]);
+  }, [nami.config, age, ageBlocked]);
   const closeWelcome = useCallback(() => {
     localStorage.setItem(ONBOARDED_KEY, String(ONBOARDING_VERSION));   // finished or skipped: don't nag
     setWelcome(false);
@@ -183,7 +194,43 @@ export function App() {
   usePresence({ photo, game: nami.game, mcPlaying, consoleTitle: gameView ? nami.gamer?.game?.title ?? null : null,
                 sharing: nami.sharing, screenGame: nami.screenGame,
                 focus: everyday.focus.phase === "focus" || everyday.focus.phase === "break", music: !!everyday.now, inCall });
-  const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
+  const toggle = (p: Panel) => setPanel((cur) => {
+    if (cur !== p && p) track({ name: "feature_opened", props: { panel: p } });
+    return cur === p ? null : p;
+  });
+
+  // "Nami is an AI" every 3 hours of continuous use (typing, clicking, or a live call counts)
+  const reminder = useRef(new AiReminder(Date.now()));
+  const inCallRef = useRef(false);
+  inCallRef.current = inCall;
+  useEffect(() => {
+    const mark = () => reminder.current.activity(Date.now());
+    window.addEventListener("keydown", mark);
+    window.addEventListener("pointerdown", mark);
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (inCallRef.current) reminder.current.activity(now);
+      if (reminder.current.tick(now)) {
+        const h = Math.round(reminder.current.minutes(now) / 60);
+        setAiReminder(`Quick reminder: Nami is an AI, not a real person. You've been here about ${h} hours, maybe take a short break?`);
+        nami.inCallNote("[app] Three hours in. In one short line, remind the user you're an AI and suggest a quick stretch break. Don't make it a big deal.");
+      }
+    }, 60_000);
+    return () => { window.removeEventListener("keydown", mark); window.removeEventListener("pointerdown", mark); window.clearInterval(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // one anonymous "app started" count (only sent if the player opted in), once fps has settled
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !nami.config || !stats || stats.fps <= 0) return;
+    started.current = true;
+    const p = nami.config.chat_provider;
+    track({ name: "app_started", props: {
+      quality: quality === "low" ? "low" : "high", fps: fpsBucket(stats.fps),
+      brain: p === "mock" ? "none" : p === "nvidia" ? "free" : p === "local" ? "offline" : p === "nami-cloud" ? "plan" : "own",
+    } });
+  }, [nami.config, stats, quality]);
   const statusText =
     nami.backendError ? "backend offline"
     : nami.status === "connecting" ? "connecting…"
@@ -210,7 +257,8 @@ export function App() {
       )}
 
       <header className="topbar">
-        <div className="title"><span className="logo">NAMI</span><span className="sparkle">✦</span></div>
+        <div className="title"><span className="logo">NAMI</span><span className="sparkle">✦</span>
+          <span className="ai-badge" title={AI_BADGE_TITLE} aria-label={AI_BADGE_TITLE}>AI</span></div>
         <div className={`status ${live ? "live" : nami.backendError ? "bad" : ""}`}>
           <i className="dot" />{statusText}
         </div>
@@ -245,6 +293,13 @@ export function App() {
         <div className="banner">
           Can’t reach the NAMI backend ({nami.backendError}). Start it with <code>scripts\run.ps1</code> and
           <button className="pill-btn small" onClick={() => void nami.refreshConfig()}>retry</button>
+        </div>
+      )}
+
+      {aiReminder && (
+        <div className="ai-reminder" role="status">
+          <span>{aiReminder}</span>
+          <button className="pill-btn small" onClick={() => setAiReminder(null)}>got it</button>
         </div>
       )}
 
@@ -330,6 +385,7 @@ export function App() {
             onRoom={(r) => { setRoom(r); void stage.current?.setRoom(r).then((ok) => { if (!ok) setRoom(stage.current?.currentRoom ?? "neon"); }); }}
           />
           <PresenceSettings />
+          <PrivacySettings quality={quality} fps={stats?.fps ?? null} brain={nami.config?.chat_provider ?? "none"} />
           <button className="pill-btn ghost" onClick={() => { setPanel(null); setWelcome(true); }}>welcome tour</button>
           <button className="pill-btn ghost" onClick={() => setShowDebug((v) => !v)}>developer panel (Ctrl+Shift+D)</button>
         </Drawer>
@@ -349,6 +405,8 @@ export function App() {
       {photo && stage.current && (
         <PhotoMode stage={stage.current} name={nami.config?.personality?.name ?? "Nami"} onClose={() => setPhoto(false)} />
       )}
+      {nami.crisis && <CrisisCard text={nami.crisis} onClose={nami.closeCrisis} />}
+      {age && ageBlocked && <AgeGate status={age} onStatus={setAge} />}
       {welcome && <Onboarding nami={nami} onFace={() => stage.current?.setShot("face")} onClose={closeWelcome} />}
       {showDebug && (
         <Drawer title="debug" side="left" onClose={() => setShowDebug(false)}>

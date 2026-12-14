@@ -181,3 +181,14 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
 - P-1 (P0, with D-4) Measure on target hardware; budget: 30+ fps, < 15% CPU
   idle in a call, < 600 MB RAM total.
 - P-5 (P2) Code-split three-vrm so the placeholder path loads faster.
+
+## Safety must-haves + crash reporting (improvements 1-2 of the build plan, 2026-12-14) 🟡
+- ✅ Crisis protocol (phrases + OpenAI moderation, fixed 988 card, monthly count), AI badge and
+  3-hourly reminder (app, phone, Discord), 18+ gate, persona rules. docs/SAFETY_PROTOCOL.md.
+- ✅ Local log + copy diagnostics; opt-in Sentry crash reports and Aptabase usage counts via the backend.
+- ⬜ Lawyer review of the protocol and age gate (checklist §5, [R]).
+- ⬜ With PR 9: /moderations route on the plan proxy, website safety.html, "I am 18+" at checkout,
+  Tauri shell restarts a crashed backend and reports it.
+- ⬜ Create the Sentry + Aptabase projects and put NAMI_SENTRY_DSN / NAMI_APTABASE_KEY in release builds.
+- ⬜ Tune moderation thresholds and the phrase list on real (anonymous) false-alarm reports.
+

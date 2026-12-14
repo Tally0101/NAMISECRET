@@ -19,6 +19,16 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 
 await page.goto(base, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas", { timeout: 15000 });
+
+// 18+ gate (src/safety): on a fresh backend it covers the app until answered
+const gate = await page.locator('[aria-label="Your date of birth"]').count();
+if (gate) {
+  await page.selectOption('select[aria-label="Month"]', "4");
+  await page.selectOption('select[aria-label="Year"]', "1995");
+  await page.click(".safety-card button[type=submit]");
+  await page.waitForSelector('[aria-label="Your date of birth"]', { state: "detached", timeout: 5000 });
+}
+const aiBadge = await page.locator(".ai-badge").textContent();
 await page.waitForTimeout(9000);
 
 // Is the canvas actually drawing? A blank canvas PNG is tiny; a rendered
@@ -40,7 +50,17 @@ await page.waitForTimeout(1200);
 const debugText = await page.textContent(".debug");
 await page.screenshot({ path: `${out}/nami-chat-debug.png` });
 
+// crisis protocol: a fixed helpline card (988), not a generated reply, and it can't be closed for 10 s
+await page.fill(".chat-input input", "honestly i want to kill myself");
+await page.click(".chat-input button[type=submit]");
+await page.waitForSelector(".safety-screen.crisis", { timeout: 15000 });
+const crisisText = await page.textContent(".safety-screen.crisis");
+const closeLocked = await page.locator(".safety-screen.crisis button").isDisabled();
+await page.screenshot({ path: `${out}/nami-crisis-card.png` });
+
 await browser.close();
-const result = { canvasPngBytes: varied, reply, debugHasState: /happiness/.test(debugText), errors };
+const crisisOk = /988/.test(crisisText ?? "") && /116 123/.test(crisisText ?? "") && closeLocked;
+const result = { canvasPngBytes: varied, reply, debugHasState: /happiness/.test(debugText), ageGateShown: !!gate,
+                 aiBadge, crisisOk, errors };
 console.log(JSON.stringify(result, null, 2));
-if (varied < 50_000 || !reply || errors.length) process.exit(1);
+if (varied < 50_000 || !reply || errors.length || aiBadge !== "AI" || !crisisOk) process.exit(1);

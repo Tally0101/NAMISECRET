@@ -495,3 +495,37 @@ stays one-on-one; the partner follows her in a straight line (no path-finding) a
   part of DISCORD_BOT_TOKEN (that part is the bot's user ID, which equals the application ID for
   current apps). The token itself is never stored or returned.
 - Cosmetic "packs" on filters and frames are labels only; the tag is always drawn.
+
+## ADR-041: Safety must-haves: fixed crisis reply, AI notices, 18+ gate (2026-12-14)
+- One module, `backend/nami/safety/`, used by every way to talk to her: text chat and the phone
+  (run_chat), live voice transcripts (/api/turns and /api/safety/check), Minecraft chat and
+  Discord calls. The crisis reply is a constant, never model output, and the model isn't called.
+- Two-layer detection. A local phrase list (strong/soft, with game titles like "Suicide Squad"
+  stripped first) works offline. With an OpenAI key, omni-moderation-latest runs on every user
+  message (awaited before the model call, a few hundred ms) and decides; if it fails, the local
+  list decides. Soft hits never show the card without moderation, to keep gamer talk working.
+- Only a monthly counter is stored. The triggering message is not stored in the chat history,
+  so it can't resurface as a memory; the fixed reply is, so the next turn has context. The next
+  10 prompts carry a "calm and gentle" rule.
+- AI disclosure: badge always on, a line at the start of every call, the phone's first message
+  of a conversation (30 min gap = new), a reminder every 3 h for everyone (simplest way to meet
+  NY + CA), in the app (pure timer, src/safety/aiReminder.ts), phone and Discord.
+- 18+ gate as its own screen before the welcome (not a welcome step), because the welcome never
+  opens for players who set NAMI up by hand. Month + year; this month 18 years ago doesn't pass
+  (day unknown). One answer; under 18 stores only `refused`. `NAMI_AGE_GATE=off` for developers.
+- The default "gamer girlfriend" framing in identity.md is unchanged: renaming her role is a
+  product decision (business plan proposes "gaming buddy"); the new behaviour rules forbid
+  claiming to be human, guilt, secrets and dependency regardless.
+
+## ADR-042: Crash reports and usage counts are opt-in and go through the backend (2026-12-14)
+- Local rotating log (data/logs/nami.log) for everyone; "copy diagnostics" for support. Nothing
+  leaves the PC unless the player ticks a box AND the build has a destination configured.
+- One Sentry client, in the backend. App-window errors (React crash, window errors, WebGL
+  context lost) are POSTed to the backend, which reports them, instead of bundling @sentry/react:
+  one scrubber (Python, tested), no DSN in the page, no CSP change, no extra JS.
+- Aptabase via its documented HTTP API with httpx instead of tauri-plugin-aptabase, so it works
+  in the browser dev setup too and the event allow-list lives in one tested place. The Tauri
+  shell crash/restart hook waits for PR 9's shell (it starts the backend).
+- sentry-sdk is a vendor SDK outside intelligence/providers: allowed because it handles no model
+  calls; auto-enabled integrations (incl. OpenAI/Anthropic) are off so prompts can't be attached.
+

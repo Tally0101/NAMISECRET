@@ -1,0 +1,42 @@
+import { CLOSED } from "../audio/lipsync";
+/** How often the app sends her mouth while she talks (per second). */
+export const MOUTH_HZ = 20;
+/** Overlay: a mouth older than this eases shut (lost packets, she stopped talking). */
+export const MOUTH_STALE_MS = 260;
+export function packMouth(m) {
+    const r = (v) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
+    return [r(m.open), r(m.aa), r(m.oh), r(m.ee)];
+}
+export function unpackMouth(a) {
+    if (!Array.isArray(a))
+        return CLOSED;
+    const v = (i) => { const x = Number(a[i]); return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0; };
+    return { open: v(0), aa: v(1), oh: v(2), ee: v(3) };
+}
+/** Send a mouth sample only when it's open or just closed (one closing frame), not while silent. */
+export class MouthGate {
+    wasOpen = false;
+    shouldSend(m) {
+        const open = m.open > 0.01;
+        const send = open || this.wasOpen;
+        this.wasOpen = open;
+        return send;
+    }
+}
+/** Overlay side: follow the latest mouth sample smoothly; close it if samples stop coming. */
+export class MouthFollower {
+    target = CLOSED;
+    at = -Infinity;
+    current = { ...CLOSED };
+    set(m, now) { this.target = m; this.at = now; }
+    sample(dt, now) {
+        const t = now - this.at > MOUTH_STALE_MS ? CLOSED : this.target;
+        const k = 1 - Math.exp(-dt * 30); // ~33 ms to catch up: hides the 50 ms packet steps
+        const c = this.current;
+        c.open += (t.open - c.open) * k;
+        c.aa += (t.aa - c.aa) * k;
+        c.oh += (t.oh - c.oh) * k;
+        c.ee += (t.ee - c.ee) * k;
+        return c;
+    }
+}

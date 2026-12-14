@@ -142,6 +142,8 @@ export interface ChatReply {
   refused_action?: SceneAction | null;
   /** Duo mode: both companions' lines, in the order they speak. */
   duo?: { order: DuoRole[]; lead: DuoLine | null; partner: DuoLine | null };
+  /** Safety: the player said something that sounded like a crisis; `reply` is the fixed helpline text. */
+  crisis?: boolean;
 }
 
 // ---- duo mode: two companions in the room, taking turns --------------------------
@@ -215,7 +217,8 @@ export const api = {
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
   turn: (session_id: string, role: "user" | "assistant", text: string, channel: "voice" | "text") =>
-    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null }>("/api/turns", {
+    post<{ expression: ExpressionEvent; state: CharacterState; reminder?: { text: string; due_local: string; repeat: string } | null;
+      crisis?: boolean; reply?: string }>("/api/turns", {
       session_id, role, text, channel,
     }),
   usage: (session_id: string, model: string, usage: unknown) =>
@@ -232,7 +235,7 @@ export const api = {
   mcInstall: () => post<McView>("/api/minecraft/install", {}),
   mcConnect: (s: McSettings) => post<McView>("/api/minecraft/connect", s),
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
-  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
+  mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string; crisis?: boolean; reply?: string }>("/api/minecraft/talk", { text }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
   mcChallenge: (op: "start" | "end" | "tally_done" | "split" | "finished" | "found",
     opts: { kind?: McChallengeKind; blueprint?: string; role?: "nami_hides" | "nami_seeks" } = {}) =>
