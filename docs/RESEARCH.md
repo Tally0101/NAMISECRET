@@ -267,3 +267,18 @@ Sprint 4.
 - Python licences of the frozen backend listed from package metadata: all permissive except
   piper-tts (GPL-3.0, excluded) and PyAV's bundled FFmpeg (libx264/libx265 in `av.libs`, GPL;
   replaced by a stub, faster-whisper only uses it for files).
+
+## 2026-12-14: plan voice relay and caps
+- OpenAI Realtime client secrets (developers.openai.com API reference, read 2026-12-14):
+  `POST /v1/realtime/client_secrets` body `{expires_after: {anchor: "created_at", seconds 10–7200},
+  session}`, answers `{value, expires_at, session}`; realtime sessions accept `max_output_tokens`
+  (1–4096 or "inf"). The website mints these and keeps `value` server-side.
+- `POST /v1/realtime/calls/{call_id}/hangup` (API reference, 2026-12-14) ends a SIP or WebRTC call;
+  for WebRTC the call id comes from the `Location` header of `POST /v1/realtime/calls`. That's why
+  the site relays the SDP offer: it learns the id without trusting the app.
+- Realtime guide ("Realtime conversations", 2026-12-14): "The maximum duration of a Realtime
+  session is 60 minutes." The site caps billing per call at 60 minutes.
+- Voice cost per minute ($0.03 for gpt-realtime-2.1-mini incl. transcription) is an estimate from
+  the AI-usage plan, not measured; LAUNCH.md asks to check it against the first bill.
+- website e2e: 16 checks (screen look with a picture, plan voice mint/relay/tick/hang-up, rate
+  limit, chargeback revoke) on the local Cloudflare runtime.

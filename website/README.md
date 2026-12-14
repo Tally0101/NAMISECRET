@@ -14,7 +14,13 @@ calls the REST API and verifies webhook signatures by hand (docs.stripe.com, che
 3. The success page shows the key and a download button (`/api/download`, buyers only).
 4. Plus/Gamer: the player pastes the key in NAMI → Settings → NAMI plan. The app then sends chat
    to `/api/ai/v1/chat/completions` with the key. The server uses the plan's model (Gamer =
-   stronger), the AI key from its secrets, and stops at the plan's monthly budget.
+   stronger), the AI key from its secrets, and stops at the plan's monthly budget. Screen looks,
+   game play and Minecraft use the same endpoint, tagged with `X-NAMI-Purpose`; screenshots are
+   small `data:` URLs only. Live voice: `/api/ai/v1/realtime/client_secrets` starts a call (the
+   provider's secret stays here), `/api/ai/v1/realtime/calls` relays the WebRTC offer, and
+   `/api/ai/v1/realtime/minutes` is the app's once-a-minute tick (billing, goodbye warning,
+   hang-up). `/api/ai/v1/me` shows what's left in messages and minutes. All limits live in
+   `functions/_lib/allowance.ts` (daily share, voice share, requests per minute, shared-key pause).
 5. `account.html`: plan status, download, Stripe billing portal (cancel, card, invoices).
 
 6. Rooms and invites (docs/ROOMS.md): `POST /api/rooms` / `GET /api/rooms/<short>` turn a long
@@ -22,8 +28,10 @@ calls the REST API and verifies webhook signatures by hand (docs.stripe.com, che
    `/api/invites/rewards` run friend invites (licence key required, cosmetic reward only);
    `/i/<code>` links open `invite.html`.
 
-Plans: edit `TIERS` in `wrangler.toml` (model, monthly AI budget per player in USD, the message
-estimate shown, model prices). Budgets leave room for Stripe's fee: Plus $4.99 → $2.50 AI budget,
+Plans: edit `TIERS` in `wrangler.toml` (model, monthly AI budget per player in USD, the Steam
+budget, the message estimate shown, model prices, daily share, voice model/cost/share).
+Migrations: run `npx wrangler d1 migrations apply nami --remote` after pulling new ones.
+Budgets leave room for Stripe's fee: Plus $4.99 → $2.50 AI budget,
 Gamer $9.99 → $5.50.
 
 ## Run locally

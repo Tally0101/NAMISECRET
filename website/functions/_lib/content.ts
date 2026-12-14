@@ -4,8 +4,8 @@
 export const MAX_MESSAGES = 80;
 export const MAX_CHARS = 200_000;
 export const MAX_IMAGES = 2;
-export const MAX_IMAGE_CHARS = 1_500_000;          // base64 length, ~1.1 MB image
-export const MAX_BODY_BYTES = 3_400_000;
+export const MAX_IMAGE_CHARS = 2_100_000;          // base64 length: the app sends pictures up to 1.5 MB
+export const MAX_BODY_BYTES = 4_500_000;
 const IMAGE_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const DETAILS = new Set(["low", "high", "auto"]);
 

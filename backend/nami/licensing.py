@@ -61,5 +61,7 @@ async def plan_status(cloud_url: str, key: str, client: httpx.AsyncClient | None
     if r.status_code != 200:
         return {"ok": False, "error": f"NAMI website answered {r.status_code}."}
     body = r.json()
-    allowed = ("tier", "status", "messages_used", "messages_cap", "period", "renews_at", "owns_app")
+    allowed = ("tier", "status", "messages_used", "messages_cap", "period", "renews_at", "owns_app",
+               "allowance_used_pct", "today_used_pct", "chat_messages_left", "voice_minutes_left",
+               "resets_on", "warning")
     return {"ok": True, **{k: body.get(k) for k in allowed}}

@@ -524,3 +524,4 @@ label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color
 .vote-bars { list-style: none; padding: 0; margin: 6px 0; }
 .vote-bars li { position: relative; padding: 2px 4px; }
 .vote-bars .bar { display: inline-block; height: 8px; margin: 0 6px; border-radius: 4px; background: #ff4fd8; vertical-align: middle; }
+.hint.warn { color: var(--gold, #ffd36b); }

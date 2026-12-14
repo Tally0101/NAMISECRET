@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BackendConfig } from "../lib/types";
 import {
-  brainSummary, keyHint, looksLikeLicence, nextStep, ONBOARDED_KEY, ONBOARDING_VERSION, prevStep,
+  brainSummary, defaultBrainChoice, keyHint, planShopUrl, looksLikeLicence, nextStep, ONBOARDED_KEY, ONBOARDING_VERSION, prevStep,
   shouldAutoOpen, STEPS, tourStops,
 } from "./steps";
 
@@ -33,6 +33,15 @@ describe("welcome steps", () => {
     expect(brainSummary(cfg())).toBeNull();
     expect(brainSummary(cfg({ chat_provider: "nvidia" }))).toBe("free NVIDIA brain");
     expect(brainSummary(cfg({ chat_provider: "openai", realtime_available: true }))).toBe("your OpenAI key, with live voice calls");
+  });
+
+  it("puts the plan first for new players and keeps an existing brain", () => {
+    expect(defaultBrainChoice(cfg())).toBe("plan");
+    expect(defaultBrainChoice(cfg({ chat_provider: "local" }))).toBeNull();
+    expect(brainSummary(cfg({ chat_provider: "local" }))).toBe("the free offline brain on this PC");
+    expect(planShopUrl("https://nami.example/")).toBe("https://nami.example/#pricing");
+    expect(planShopUrl(null)).toBeNull();
+    expect(planShopUrl("javascript:alert(1)")).toBeNull();
   });
 
   it("hints at pasted-key typos without blocking", () => {

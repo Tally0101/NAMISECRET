@@ -174,6 +174,9 @@ finger curls for fists and pointing; better palms-up shrug; VRMA clip loader.
   (packaging/, ADR-041). ✅ R-4a NSIS installer built by the "Windows installer" workflow.
 - ✅ Sales site (website/): Stripe Checkout, licence keys, gated download, account page,
   Plus/Gamer cloud brain with monthly budgets. ✅ Licence gate (docs/LICENSING.md).
+- ✅ Plans cover voice, screen looks, game play and Minecraft, with daily/voice shares, rate and
+  sharing limits, balance + warnings, free-brain fallback, plan-first welcome (ADR-041 update).
+  Phase 2: top-up packs after a month of real usage.
 - Open: test the installer on Windows (mic permission, first start); code signing; original
   default avatar; tally's account steps (docs/LAUNCH.md); legal pages filled in.
 - R-3 Store keys in Windows Credential Manager instead of .env. R-4b auto-updater.

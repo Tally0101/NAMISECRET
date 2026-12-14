@@ -152,8 +152,13 @@ class Settings(BaseModel):
         return out
 
     @property
+    def plan_voice_available(self) -> bool:
+        """Live voice through the NAMI plan (the website holds the voice key)."""
+        return bool(self.nami_license_key and self.cloud_url)
+
+    @property
     def realtime_available(self) -> bool:
-        return bool(self.openai_api_key)
+        return bool(self.openai_api_key) or self.plan_voice_available
 
 
 def _env(name: str, default: str | None = None) -> str | None:

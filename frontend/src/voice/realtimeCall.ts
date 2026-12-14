@@ -6,7 +6,7 @@
  * flows both ways over WebRTC, events over the "oai-events" data channel.
  * The real API key never reaches the client.
  */
-import { api } from "../lib/api";
+import { api, BASE, type PlanTick } from "../lib/api";
 import { StreamLipSync } from "../audio/lipsync";
 import { RealtimeEventTracker, type RtAction } from "./realtimeEvents";
 
@@ -16,7 +16,11 @@ export interface CallOptions {
   outputDeviceId?: string;
   onAction: (a: RtAction) => void;
   onLog?: (msg: string) => void;
+  /** Plan calls: the website's answer to each minute tick (minutes left, goodbye warning, ended). */
+  onPlanTick?: (t: PlanTick) => void;
 }
+
+export const PLAN_TICK_MS = 60_000;
 
 type SinkAudio = HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
 
@@ -29,6 +33,10 @@ export class RealtimeCall {
   lipSync: StreamLipSync | null = null;
   model = "";
   private closed = false;
+  /** Set for calls on the NAMI plan (vc_...): ticked once a minute, closed on stop. */
+  planCall: string | null = null;
+  minutesLeft: number | null = null;
+  private tickTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private opts: CallOptions) {
     this.audioEl = document.createElement("audio") as SinkAudio;
@@ -51,7 +59,11 @@ export class RealtimeCall {
     // 2) ephemeral session from our backend
     const session = await api.realtimeSession(this.opts.sessionId);
     this.model = session.model;
-    log(`session minted for ${session.model} (${session.voice})`);
+    if (session.plan) {
+      this.planCall = session.client_secret;
+      this.minutesLeft = session.minutes_left ?? null;
+    }
+    log(`session minted for ${session.model} (${session.voice})${session.plan ? `, plan: ${session.minutes_left} min left` : ""}`);
     if (this.closed) return this.stop();
 
     // 3) peer connection
@@ -85,7 +97,7 @@ export class RealtimeCall {
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    const res = await fetch(session.calls_url, {
+    const res = await fetch(session.plan ? BASE + session.calls_url : session.calls_url, {
       method: "POST",
       body: offer.sdp,
       headers: { Authorization: `Bearer ${session.client_secret}`, "Content-Type": "application/sdp" },
@@ -97,6 +109,19 @@ export class RealtimeCall {
     const answer = await res.text();
     if (this.closed) return this.stop();
     await pc.setRemoteDescription({ type: "answer", sdp: answer });
+    if (this.planCall) this.tickTimer = setInterval(() => void this.tick(), PLAN_TICK_MS);
+  }
+
+  /** Plan calls: tell the website we're still talking; it bills the minute and may end the call. */
+  private async tick() {
+    if (!this.planCall || this.closed) return;
+    try {
+      const t = await api.planTick(this.planCall);
+      this.minutesLeft = t.minutes_left;
+      this.opts.onPlanTick?.(t);
+    } catch (e) {
+      this.opts.onLog?.(`plan tick failed: ${(e as Error).message}`);
+    }
   }
 
   private send(evt: object): boolean {
@@ -148,6 +173,13 @@ export class RealtimeCall {
 
   stop() {
     this.closed = true;
+    if (this.tickTimer) clearInterval(this.tickTimer);
+    this.tickTimer = null;
+    if (this.planCall) {
+      const id = this.planCall;
+      this.planCall = null;
+      api.planTick(id, true).catch(() => { /* the website closes stale calls itself */ });
+    }
     try { this.dc?.close(); } catch { /* ignore */ }
     try { this.pc?.close(); } catch { /* ignore */ }
     this.mic?.getTracks().forEach((t) => t.stop());

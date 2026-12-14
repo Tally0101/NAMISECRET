@@ -527,3 +527,26 @@ redistribution, and piper-tts is GPL-3.0.
 fees; kept as an owner decision (docs/LAUNCH.md). Supabase accounts: one more service and
 passwords to protect; licence keys cover v1. Sidecar via externalBin: needs a one-file
 PyInstaller build that unpacks on every start; a resource folder starts faster.
+
+**Update (2026-12-14): every paid AI feature runs on the plan.** tally chose "buy AI through the
+site" as the default, with your own key kept as an Advanced option (AI-usage plan doc).
+- One gate (`website/functions/_lib/allowance.ts`) for chat, screen looks, Minecraft and game
+  talk (tagged with `X-NAMI-Purpose`) and live voice: licence → plan → requests per minute →
+  shared-key pause (more than 4 networks a day) → monthly budget → daily share (25%) → voice share
+  (60%). Steam-sold keys (`licenses.channel`) get the smaller `steam_budget_usd`.
+- Live voice: the site mints the provider's client secret and never hands it out; the app's
+  WebRTC offer is relayed (app → local backend → site → provider), so the site learns the call id
+  and can hang up. Minutes are billed by the site's clock, a minute ahead; the app ticks once a
+  minute; a minute before the end Nami is asked to say goodbye. Calls that stop ticking are hung
+  up when the next voice request arrives (no scheduler). One call per key, 20 call starts a day.
+- Screenshots go to the plan as small inline `data:` URLs only (2 per request).
+- Running out never blocks or charges: chat switches to the player's own key or the offline
+  brain (said once), voice switches to the free call, and the website/Settings show what's left in
+  messages and minutes, never dollars. Warnings at 80% and 100%, once per month each.
+- A chargeback (`charge.dispute.created`) revokes the key; refunds are logged for the owner.
+- The welcome screen offers the plan first, the offline brain as the free option, and pasting
+  your own key (NVIDIA free, OpenAI, Anthropic) under Advanced.
+- Top-up packs: not now. The plan puts them in phase 2, after real usage numbers.
+
+Residual risk: a modified app could keep a call open between sweeps; it's bounded by the 60-minute
+provider session limit, one open call per key, the daily call cap and the daily dollar share.

@@ -34,14 +34,31 @@ export function shouldAutoOpen(config: BackendConfig | null, storage: Storage): 
   return !config.personality?.user_profile_loaded;
 }
 
-/** The AI choices on the "brain" step. */
-export type BrainChoice = "free" | "own" | "plan" | "later";
+/**
+ * The AI choices on the "brain" step. A NAMI plan comes first (no AI account, everything works,
+ * spending capped by the plan); the offline brain is the free option; pasting your own key
+ * (NVIDIA's free one, OpenAI, Anthropic) lives under Advanced.
+ */
+export type BrainChoice = "plan" | "offline" | "own" | "later";
+export type OwnProvider = "nvidia" | "openai" | "anthropic";
+
+/** Pre-select the plan for new players; someone already set up keeps what they have. */
+export function defaultBrainChoice(config: BackendConfig | null): BrainChoice | null {
+  return brainSummary(config) ? null : "plan";
+}
+
+/** Where "Get a plan" goes: the website's pricing, or null when this copy has no website set. */
+export function planShopUrl(cloudUrl: string | null | undefined): string | null {
+  if (!cloudUrl || !/^https?:\/\//.test(cloudUrl)) return null;
+  return `${cloudUrl.replace(/\/+$/, "")}/#pricing`;
+}
 
 /** What's already set up, in words, or null when Nami has no AI yet (offline replies only). */
 export function brainSummary(config: BackendConfig | null): string | null {
   if (!config || config.chat_provider === "mock") return null;
   const names: Record<string, string> = {
     nvidia: "free NVIDIA brain", openai: "your OpenAI key", anthropic: "your Anthropic key", "nami-cloud": "your NAMI plan",
+    local: "the free offline brain on this PC",
   };
   const brain = names[config.chat_provider] ?? config.chat_provider;
   return config.realtime_available ? `${brain}, with live voice calls` : brain;

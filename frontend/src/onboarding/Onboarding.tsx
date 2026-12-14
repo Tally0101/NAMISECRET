@@ -8,8 +8,8 @@ import type { BackendConfig, ExpressionEvent } from "../lib/types";
 import { ReplyVoicePicker } from "../ui/Panels";
 import { onboardingApi } from "./api";
 import {
-  brainSummary, keyHint, looksLikeLicence, nextStep, prevStep, STEPS, tourStops,
-  type BrainChoice, type StepId, type ToolbarButton, type TourStop,
+  brainSummary, defaultBrainChoice, keyHint, looksLikeLicence, nextStep, planShopUrl, prevStep, STEPS, tourStops,
+  type BrainChoice, type OwnProvider, type StepId, type ToolbarButton, type TourStop,
 } from "./steps";
 import "./onboarding.css";
 
@@ -57,9 +57,12 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [choice, setChoice] = useState<BrainChoice | null>(null);
-  const [ownProvider, setOwnProvider] = useState<"openai" | "anthropic">("openai");
+  const [choice, setChoice] = useState<BrainChoice | null>(() => defaultBrainChoice(nami.config));
+  const [ownProvider, setOwnProvider] = useState<OwnProvider>("nvidia");
   const [key, setKey] = useState("");
+  const [shop, setShop] = useState<string | null>(null);
+  const [offlineMissing, setOfflineMissing] = useState(false);
+  useEffect(() => { void onboardingApi.shop().then((u) => setShop(planShopUrl(u))); }, []);
 
   const [stopIdx, setStopIdx] = useState(0);
   const [toolbar, setToolbar] = useState<{ stops: TourStop[]; els: HTMLElement[] }>({ stops: [], els: [] });
@@ -115,8 +118,8 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   const saveBrain = async () => {
     setBusy(true); setError(null);
     try {
-      if (choice === "free" || choice === "own") {
-        await onboardingApi.saveKey(choice === "free" ? "nvidia" : ownProvider, key);
+      if (choice === "own") {
+        await onboardingApi.saveKey(ownProvider, key);
         await nami.refreshConfig();
         nami.express({ emotion: "excited", intensity: 0.6, gesture: "victory" });
         nami.sayLine("Ooh, I can think now. Thank you!");
@@ -126,6 +129,12 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
         await nami.refreshConfig();
         nami.express({ emotion: "excited", intensity: 0.6, gesture: "victory" });
         nami.sayLine("Your plan is on. Let's go!");
+      } else if (choice === "offline") {
+        const r = await onboardingApi.tryOffline();
+        if (!r.ok) { setOfflineMissing(true); setBusy(false); return; }
+        await nami.refreshConfig();
+        nami.express({ emotion: "happy", intensity: 0.6, gesture: "nod" });
+        nami.sayLine("Running on your PC now. Free, and private too!");
       }
       setKey("");
       next();
@@ -134,9 +143,8 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
   };
 
   const already = brainSummary(nami.config);
-  const keyProvider = choice === "free" ? "nvidia" : ownProvider;
-  const hint = (choice === "free" || choice === "own") ? keyHint(keyProvider, key) : null;
-  const canSave = choice === "later" || (choice === "plan" ? looksLikeLicence(key) : key.trim().length >= 16);
+  const hint = choice === "own" ? keyHint(ownProvider, key) : null;
+  const canSave = choice === "later" || choice === "offline" || (choice === "plan" ? looksLikeLicence(key) : key.trim().length >= 16);
 
   const dots = useMemo(() => STEPS.filter((s) => s !== "done"), []);
   const cardStyle = step === "tour" && rect ? tourCardPosition(rect) : undefined;
@@ -197,46 +205,56 @@ export function Onboarding(props: { nami: OnboardingNami; onFace?: () => void; o
               ? <p>I'm already set up with <b>{already}</b>. You can keep it, or switch below.</p>
               : <p>I need an AI to think and talk. Pick one; you can change it any time in Settings.</p>}
             <div className="onboard-choices" role="radiogroup">
-              <Choice id="free" cur={choice} set={setChoice} title="Free" text="NVIDIA's free AI. Make a free account, copy a key, paste it here." />
-              <Choice id="own" cur={choice} set={setChoice} title="My own AI key" text="Already pay for OpenAI or Anthropic? Use your key. OpenAI also unlocks live voice calls." />
-              <Choice id="plan" cur={choice} set={setChoice} title="NAMI plan" text="Bought Plus or Gamer? Paste the licence key you got after buying. No AI account needed." />
-              <Choice id="later" cur={choice} set={setChoice} title={already ? "Keep what I have" : "Later"} text={already ? "Nothing changes." : "I'll give simple offline replies until you add one."} />
+              <Choice id="plan" cur={choice} set={setChoice} title="NAMI plan ✦" text="Plus or Gamer. Chat, live voice calls, watching your games and Minecraft. No AI account, no surprise bills." />
+              <Choice id="offline" cur={choice} set={setChoice} title="Free (offline)" text="A smaller brain that runs on this PC with the free Ollama app. Private, no account. Slower on modest PCs." />
+              <Choice id="later" cur={choice} set={setChoice} title={already ? "Keep what I have" : "Later"} text={already ? "Nothing changes." : "I'll give simple offline replies until you pick one."} />
             </div>
 
-            {choice === "free" && (
-              <div className="onboard-key">
-                <ol>
-                  <li>Open <a href="https://build.nvidia.com" target="_blank" rel="noreferrer">build.nvidia.com</a> and sign in (free).</li>
-                  <li>Press <b>Get API Key</b> and copy it (it starts with <code>nvapi-</code>).</li>
-                  <li>Paste it here.</li>
-                </ol>
-                <KeyInput value={key} onChange={setKey} placeholder="nvapi-…" />
-              </div>
-            )}
-            {choice === "own" && (
-              <div className="onboard-key">
-                <select value={ownProvider} onChange={(e) => setOwnProvider(e.target.value as "openai" | "anthropic")}>
-                  <option value="openai">OpenAI (chat + live voice calls)</option>
-                  <option value="anthropic">Anthropic (chat)</option>
-                </select>
-                <KeyInput value={key} onChange={setKey} placeholder={ownProvider === "openai" ? "sk-…" : "sk-ant-…"} />
-                <p className="hint">Your AI account bills you for what I use. Set a spending limit in Settings.</p>
-              </div>
-            )}
             {choice === "plan" && (
               <div className="onboard-key">
+                <ol>
+                  <li>{shop
+                    ? <><a href={shop} target="_blank" rel="noreferrer">Get a plan on the NAMI website</a> (cancel any time).</>
+                    : <>Get a plan on the NAMI website (cancel any time).</>}</li>
+                  <li>Copy the licence key from the page you see after paying.</li>
+                  <li>Paste it here.</li>
+                </ol>
                 <input type="text" value={key} placeholder="NAMI-XXXX-XXXX-XXXX-XXXX" onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
-                <p className="hint">It's on the page you saw after buying, and on your account page on the NAMI website.</p>
+                <p className="hint">Each plan has a monthly allowance; Settings shows what's left. If it runs out, I switch to the free brain until it resets. Never an extra charge.</p>
               </div>
             )}
-            {(choice === "free" || choice === "own") && (
-              <p className="hint">{hint ?? "Your key is saved only on this PC (in NAMI's .env file) and sent only to that AI company."}</p>
+            {choice === "offline" && (
+              <div className="onboard-key">
+                {offlineMissing ? (
+                  <ol>
+                    <li>Install the free <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> app and start it.</li>
+                    <li>Open ⚙ Settings → <b>Offline brain</b>: I'll download my model (a few GB, once).</li>
+                    <li>Come back here, or just pick it in Settings.</li>
+                  </ol>
+                ) : <p className="hint">I'll check whether the offline brain is ready on this PC.</p>}
+              </div>
             )}
+
+            <details className="onboard-advanced" open={choice === "own"}>
+              <summary>Advanced: use my own AI key</summary>
+              <Choice id="own" cur={choice} set={setChoice} title="My own AI key" text="NVIDIA's free key, or your OpenAI / Anthropic account. That company bills you for what I use." />
+              {choice === "own" && (
+                <div className="onboard-key">
+                  <select value={ownProvider} onChange={(e) => setOwnProvider(e.target.value as OwnProvider)}>
+                    <option value="nvidia">NVIDIA (free key from build.nvidia.com)</option>
+                    <option value="openai">OpenAI (chat + live voice calls)</option>
+                    <option value="anthropic">Anthropic (chat)</option>
+                  </select>
+                  <KeyInput value={key} onChange={setKey} placeholder={ownProvider === "nvidia" ? "nvapi-…" : ownProvider === "openai" ? "sk-…" : "sk-ant-…"} />
+                  <p className="hint">{hint ?? "Your key is saved only on this PC (in NAMI's .env file) and sent only to that AI company. Set a spending limit in Settings."}</p>
+                </div>
+              )}
+            </details>
 
             <div className="onboard-actions">
               <button className="pill-btn ghost" onClick={() => go(prevStep(step))}>back</button>
               {choice && choice !== "later"
-                ? <button className="pill-btn" disabled={busy || !canSave} onClick={() => void saveBrain()}>{busy ? "checking…" : "use this"}</button>
+                ? <button className="pill-btn" disabled={busy || !canSave} onClick={() => void saveBrain()}>{busy ? "checking…" : choice === "offline" && offlineMissing ? "check again" : "use this"}</button>
                 : <button className="pill-btn" onClick={next}>{choice === "later" ? "continue" : "skip"}</button>}
             </div>
           </>

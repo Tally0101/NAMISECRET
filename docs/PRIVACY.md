@@ -124,6 +124,13 @@ Your voice is cut into turns in the app and turned into text by faster-whisper o
   the licence, plan status and a monthly message count and cost per key; it doesn't log message
   content. The app sends the key only to `NAMI_CLOUD_URL`; no API endpoint returns it (Settings
   shows the last four characters).
+- Since 2026-12-14 the plan also carries live voice, screen looks, game play and Minecraft. Screen
+  pictures (only while you share a window, with the 🖥 indicator on) go to the site and on to the
+  plan's AI provider, like text; the site doesn't keep them. Voice audio still flows directly
+  between the app and the provider over WebRTC; only the call setup passes through the site.
+  For fair use the site also keeps, per key: cost per day and per feature, requests per minute,
+  voice call start/end times and the provider's call id, and salted SHA-256 hashes of the
+  networks (IP addresses) a key was used from that day. Chargebacks and refunds are logged.
 - Packaged app: everything personal (settings, memories, history, licence, the player's avatars
   and rooms) lives in the app-data folder; the installer and updates never include or overwrite it.
 - Website: no analytics or ad cookies; the account page remembers the key in the browser's local

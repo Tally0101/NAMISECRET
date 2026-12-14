@@ -12,14 +12,19 @@ but the official sites and the Cloudflare/Stripe dashboards. Prices change: chec
 2. **Cloudflare** (dash.cloudflare.com → Sign up), free plan. Hosts the website (Pages), the
    database (D1) and the installer download (R2). R2 asks for a payment card even on its free tier.
 3. **A domain**, e.g. via Cloudflare → Domain Registration (about $10–15 a year for a .com).
-4. **AI provider for Plus/Gamer**: an OpenAI API account (platform.openai.com) with billing,
-   a **monthly spending limit** set there, and one API key made only for the website.
+4. **AI provider for Plus/Gamer**: an OpenAI API account (platform.openai.com) with billing.
+   Make a separate **project** just for the website, give it a **monthly budget** with an email
+   alert at 80%, and make one API key in that project. The plans use it for chat, screen looks,
+   Minecraft and live voice (gpt-6.2-sol, gpt-6.3-astra, gpt-realtime-2.1-mini, gpt-transcribe):
+   check the project's model access allows those.
 5. **Support email** on your domain: Cloudflare → Email Routing forwards it to your inbox for free.
 
 ## 2. Decisions
 
 - **Prices**: the site says App $9.99 one-time, Plus $4.99/month, Gamer $9.99/month.
-  The AI budgets per player are $2.50 (Plus) and $5.50 (Gamer); see `TIERS` in website/wrangler.toml.
+  The AI budgets per player are $2.50 (Plus) and $5.50 (Gamer); Steam-sold keys $2.00 / $4.50.
+  At most 25% of a month in one day, and at most 60% of it on live voice (about $0.03 a minute,
+  an estimate to check against your first OpenAI bill). All in `TIERS` in website/wrangler.toml.
 - **Sales tax / VAT**: either turn on Stripe Tax (Stripe charges per transaction for it) and
   register where required, or sell through a "merchant of record" (Paddle, Lemon Squeezy) that
   handles tax for you for a higher fee. That would change the checkout code; ask first.
@@ -36,13 +41,15 @@ but the official sites and the Cloudflare/Stripe dashboards. Prices change: chec
 2. Follow website/README.md "Go live" with the **test** keys (`sk_test_...`).
 3. Stripe → Developers → Webhooks → Add endpoint `https://<your domain>/api/stripe-webhook`
    with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-   `customer.subscription.updated`, `customer.subscription.deleted`. Copy its `whsec_...`
+   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.dispute.created`,
+   `charge.refunded`. Copy its `whsec_...`
    secret into the `STRIPE_WEBHOOK_SECRET` secret.
 4. Stripe → Settings → Billing → Customer portal: turn it on (cancel + update card).
 5. GitHub → Actions → "Windows installer" → Run workflow; download the installer artifact and
    upload it to R2 (README command).
 6. Buy each product with Stripe's test card `4242 4242 4242 4242`, install NAMI on your PC, paste
-   the key in Settings → NAMI plan, chat, then cancel from the account page.
+   the key in Settings → NAMI plan, chat, make a short voice call, share a window so she watches,
+   then cancel from the account page.
 
 ## 4. Go live
 
@@ -55,4 +62,6 @@ purchase yourself. Then share the site.
   (packaging/README.md).
 - **Steam**: Steamworks account + per-app fee; the Steam build must sell plans through Steam's
   own checkout. Separate project once the site is selling.
+- **Top-up packs** (extra voice minutes for a one-time price): phase 2 of the AI-usage plan, once
+  a month of real usage shows how much players actually use.
 - **Email delivery of keys / lost-key recovery** (an email service such as Resend or Postmark).

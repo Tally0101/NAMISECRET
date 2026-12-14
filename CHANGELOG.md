@@ -14,6 +14,15 @@
   code per player, invite links with their own page, and the best friends poster for both
   friends (decoration only). The licence key entered in Settings is used for invites right away.
 - Release gate: builds fail if an avatar/room model, personal file, Piper or GPL FFmpeg is inside.
+- Plans cover everything: live voice calls, watching your screen, playing games and Minecraft run
+  on the plan with no AI key of your own. Settings and the account page show what's left (messages
+  and voice minutes, never dollars); a note at 80% and when it's used up. When it runs out, chat
+  switches to your own key or the offline brain and calls switch to the free voice call; nothing
+  is ever charged extra. A minute before plan voice time ends, Nami says goodbye.
+- Fair-use limits on plans: a daily share, requests per minute, one voice call at a time, and a
+  pause for keys used from many places in one day. Steam-sold keys get a smaller allowance.
+- Welcome screen: the NAMI plan comes first, the offline brain is the free option, and pasting
+  your own AI key moved under Advanced.
 
 ### Changed
 - Piper voice is now an optional extra (`uv sync --extra piper`; the start scripts include it).
