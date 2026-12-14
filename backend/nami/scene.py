@@ -54,6 +54,7 @@ class DecorKind(str, Enum):
     pet_bed = "pet_bed"
     mini_arcade = "mini_arcade"
     holiday_tree = "holiday_tree"
+    friend_poster = "friend_poster"  # invite reward (cosmetic only)
 
 
 DECOR_LABELS = {DecorKind.beanbag: "a beanbag (you can sit on it)", DecorKind.cushion: "a floor cushion (you can sit on it)",
@@ -61,7 +62,8 @@ DECOR_LABELS = {DecorKind.beanbag: "a beanbag (you can sit on it)", DecorKind.cu
                 DecorKind.plush_bear: "a big plush bear", DecorKind.side_table: "a side table",
                 DecorKind.bookshelf: "a bookshelf", DecorKind.wardrobe: "a wardrobe for your outfits",
                 DecorKind.pet_bed: "a pet bed", DecorKind.mini_arcade: "a mini arcade cabinet",
-                DecorKind.holiday_tree: "a holiday tree with lights"}
+                DecorKind.holiday_tree: "a holiday tree with lights",
+                DecorKind.friend_poster: "a 'best friends' poster on an easel (an invite gift)"}
 
 
 class Shot(str, Enum):

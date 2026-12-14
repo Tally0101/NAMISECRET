@@ -2,6 +2,95 @@
 
 ## Unreleased
 
+### Fixed (study sessions)
+- A focus session that ends just after midnight now counts on the day it finished, so it shows in
+  today's total (it was filed under yesterday, and a test failed after midnight).
+
+### Added (post-game coach)
+- After you share a game with 🖥 and stop, Nami gives a recap card: two things you did well and one
+  friendly tip, and says a line. Short sessions (under 90 s) get none.
+- "How do I beat this?" gets a small hint first; ask again or say "just tell me" for the full answer.
+- ✨ → 🎓 coach: switch recaps off, or turn on No spoilers (no story, twists, endings or secret areas).
+- Her notes of the session stay in memory only and are deleted once the recap is made.
+
+### Added (Creator Workshop, first version)
+- 👗 → 🧰 Share: make a `.namipack` of your outfits, moves, room layouts, room models and
+  companions, or open one a friend sent. Every file is safety-checked and every model's licence is
+  checked; personal-only models can't be shared. Installed packs show credit and can be removed.
+- No online gallery or Steam Workshop yet: the plan is in docs/WORKSHOP.md.
+
+### Added (room codes, friend invites, weekly recap)
+- 👗 → Decorate: **room codes**. Share a room's decorations as a code; a friend pastes it to
+  visit a copy with their own Nami. Items they don't have show as gift boxes with "get this
+  look". Nothing is saved while visiting; "use this layout in my room" copies it. docs/ROOMS.md.
+- **Friend invites**: both people get the new best friends poster (decor item, cosmetic only).
+  Short codes and invites call the NAMI website, which isn't live yet: they explain that for now.
+- ✨ → Clips: **Our week**, a 30-60 s recap video of the week's clips, stats, trophies and a diary
+  line, narrated by her Piper voice, made locally with ffmpeg. Offered once a week with a
+  dismissable card; never posted, no streaks.
+
+### Added (offline mode)
+- Nami can think on your own PC with Ollama: no key, no internet, no cost per message.
+  Settings → Offline mode shows whether Ollama is running, downloads a model with a progress bar
+  (qwen3.5:2b light, qwen3.5:4b balanced, qwen3.5:9b), and switches her brain to it (saved in `.env`).
+- "Test speed" times two real replies with her full prompt on your PC (the first includes loading
+  the model) and says plainly whether it's comfortable, usable or too slow, with what to try.
+- Works with llama.cpp's `llama-server` or LM Studio too (`NAMI_LOCAL_API=openai`).
+- Free voice calls are fully offline with it (local speech-to-text + this model + Piper).
+- The old no-AI placeholder is now called "placeholder (no AI)" so it isn't confused with this.
+
+### Added (duo mode)
+- 👤 Companions → Duo mode: bring a second companion into the room (Nami or one you made).
+  Both answer each message: whoever you name goes first, the other adds a short line.
+- The second companion stands beside her (her right, or her left near a wall or furniture),
+  follows her when she walks, and the webcam frames both of them. Whoever listens looks at whoever talks.
+- Each speaks with their own reply voice; if both use the same voice, the second one is pitched up.
+- Chat bubbles show who said what. Only the main companion walks to places or changes the room.
+- Two on stage at most, to keep integrated graphics smooth. Voice calls on OpenAI Realtime stay
+  one-on-one; free calls get both.
+
+### Added (photo mode + "Playing with Nami" status, ideas 3 and 5)
+- 📸 Photo mode (toolbar): pause Nami (Space), pick a held pose (idol pose, cheer, hi!, hands on
+  hips, arms crossed, shy, victory) or play a move and pause mid-move, pick a face (smile, laugh,
+  playful, smug, sweet, flustered, surprised, pout, sleepy), drag to turn around her, scroll to
+  zoom, sliders for angle/aim/tilt, face/half/full presets.
+- Filters (soft glow, dreamy, retro, mono, neon pop, night) and frames (instant photo, neon sign,
+  sparkles, hearts, film strip, magazine cover), previewed live exactly as saved.
+- Save as a picture (window shape, 1920 long side), phone wallpaper (1080 × 2340), PC wallpaper
+  (1920 × 1080) or square post (1080 × 1080) into Pictures/NAMI (`NAMI_PHOTOS_DIR`). Rendered at
+  full size, not a screenshot. Copy the picture, copy share text, open the folder, and on Windows
+  set a PC-wallpaper picture as the desktop background. A small "made with NAMI ✦" tag is always
+  drawn. New trophy "Say Cheese!".
+- Discord status: friends see "Playing Minecraft with Nami" (or Neon Rally, the game she's
+  watching, a watch party, study time, music, a voice chat, photo mode, hanging out) with a timer
+  and a "Get NAMI" button when `NAMI_SITE_URL` is set. Settings → Discord status: off switch and
+  "include the game's name". Talks to the Discord app on the PC over its local RPC pipe; uses
+  `NAMI_DISCORD_APP_ID` or the 🎧 bot's application.
+- Share links: "copy share text" on photos and clips adds a link to the NAMI site (`?ref=photo` /
+  `?ref=clip`) when `NAMI_SITE_URL` is set.
+
+### Added (Minecraft challenges)
+- 🏆 Challenges in the Minecraft panel, one click each: **Build-off** (pick a blueprint from the
+  new set: hut, tower, heart, arch, pyramid, well, lighthouse; you build the same, first done
+  wins), **Hide and seek** (Nami hides and you find her, or she counts to 30 and looks for you,
+  only "finding" you when she can really see you), **Protect Nami** (she stays put and can't
+  fight; keep her alive until sunrise), **Speedrun buddy** (timer, automatic splits from her
+  inventory and the Nether/End, your own split button, best time kept) and **Nami hardcore**
+  (one life for her, longest run kept). She reacts to every start, split and result.
+- New bot actions `hide`, `seek`, `stay`; new events `found`, `spotted`, `dimension`.
+- New build shapes: arch, pyramid, well, lighthouse (also work as normal build commands).
+
+### Added (Chat vs Nami)
+- 🗳 In ✨ → Stream: viewers vote on what Nami does next (`!1` `!2` `!3`, a vote timer, auto
+  votes every N minutes or on a button), or ask with `!nami build a heart`. Only the moves you
+  tick can ever run; mean asks (hurting you or other players, griefing, insults, making her
+  say things) get a playful no. One command at a time with a cooldown, one vote per viewer.
+- 💜 Twitch channel points: paste your own Twitch app's Client ID, sign in with a code on
+  twitch.tv/activate (no secret anywhere), press "create Nami's rewards". Redemptions run the
+  move; refused or failed ones are refunded.
+- The OBS overlay shows a live vote box while a vote runs.
+
+
 ### Changed (Minecraft polish)
 - Following: resumes after every job, re-targets Tally after respawn/teleport, reports when she
   loses them, keeps following through her own death.

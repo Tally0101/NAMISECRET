@@ -43,6 +43,8 @@ class Turn:
     model: str | None
     personality_version: str | None
     expression: dict | None
+    # duo mode: which companion said an assistant line ("nami" or a companion id; None = the active one)
+    speaker: str | None = None
 
 
 class ConversationStore:
@@ -51,18 +53,21 @@ class ConversationStore:
         self._lock = threading.Lock()
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.executescript(SCHEMA)
+        cols = {r[1] for r in self._db.execute("PRAGMA table_info(turns)").fetchall()}
+        if "speaker" not in cols:  # added for duo mode; older logs just have no speaker
+            self._db.execute("ALTER TABLE turns ADD COLUMN speaker TEXT")
         self._db.commit()
 
     def add(self, *, session_id: str, role: str, text: str, channel: str,
             provider: str | None = None, model: str | None = None,
             personality_version: str | None = None, expression: dict | None = None,
-            created_at: float | None = None) -> int:
+            created_at: float | None = None, speaker: str | None = None) -> int:
         with self._lock:
             cur = self._db.execute(
                 "INSERT INTO turns (session_id, created_at, role, text, channel, provider, model,"
-                " personality_version, expression) VALUES (?,?,?,?,?,?,?,?,?)",
+                " personality_version, expression, speaker) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (session_id, created_at or time.time(), role, text, channel, provider, model,
-                 personality_version, json.dumps(expression) if expression else None),
+                 personality_version, json.dumps(expression) if expression else None, speaker),
             )
             self._db.commit()
             return int(cur.lastrowid)
@@ -99,7 +104,8 @@ class ConversationStore:
     def _row(r: tuple) -> Turn:
         return Turn(id=r[0], session_id=r[1], created_at=r[2], role=r[3], text=r[4],
                     channel=r[5], provider=r[6], model=r[7], personality_version=r[8],
-                    expression=json.loads(r[9]) if r[9] else None)
+                    expression=json.loads(r[9]) if r[9] else None,
+                    speaker=r[10] if len(r) > 10 else None)
 
     def close(self) -> None:
         self._db.close()

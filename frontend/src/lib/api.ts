@@ -25,9 +25,22 @@ export interface McStatus {
   inventory?: string[]; players?: { name: string; distance: number | null }[];
   mobs?: { name: string; distance: number; hostile: boolean }[]; task?: string; mode?: string | null; version?: string;
 }
+export type McChallengeKind = "blueprint" | "hide_seek" | "protect" | "speedrun" | "hardcore";
+export interface McChallengeRun {
+  kind: McChallengeKind; title: string; phase: "running" | "done"; stage: string; outcome: string; result_text: string;
+  elapsed: number; opts: { blueprint?: string; role?: string }; blueprint_text: string;
+  splits: { key: string; label: string; t: number }[]; nami_done: boolean; tally_done: boolean;
+}
+export interface McChallengeView {
+  catalog: Record<McChallengeKind, { title: string; icon: string; blurb: string }>;
+  blueprints: Record<string, string>;
+  run: McChallengeRun | null;
+  records: { best: Record<string, number>; played: Record<string, number>; won: Record<string, number> };
+}
 export interface McView {
   phase: "off" | "starting" | "connecting" | "playing" | "ended" | "error"; reason: string; settings: McSettings;
   status: McStatus; installed: boolean; node: boolean; spent_usd: number; events: McEvent[];
+  challenge?: McChallengeView;
 }
 
 export interface ScreenState {
@@ -36,6 +49,15 @@ export interface ScreenState {
   game?: string; detected?: string | null; game_title?: string | null;
 }
 export interface ScreenGame { id: string; title: string }
+
+/** A visited room's item this player doesn't have (shown as a "get this look" box). */
+export interface MissingItem extends DecorItem { name: string; how: "invite" | "update" }
+
+export interface RecapStatus {
+  offer: { week: string; label: string; clips: number } | null;
+  this_week: { week: string; label: string; empty: boolean; clips: number };
+  mp4: boolean;
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryable = false) {
@@ -118,6 +140,33 @@ export interface ChatReply {
   action?: SceneAction | null;
   /** An action she picked that this room can't do (not performed). */
   refused_action?: SceneAction | null;
+  /** Duo mode: both companions' lines, in the order they speak. */
+  duo?: { order: DuoRole[]; lead: DuoLine | null; partner: DuoLine | null };
+}
+
+// ---- duo mode: two companions in the room, taking turns --------------------------
+export type DuoRole = "lead" | "partner";
+export interface DuoLine {
+  id: string; name: string; reply: string; expression: ExpressionEvent;
+  action: SceneAction | null; refused_action: SceneAction | null; provider: string; model: string;
+}
+export interface DuoSpeaker { id: string; name: string; builtin: boolean; voice: string | null; has_avatar: boolean; updated_at: number }
+export interface DuoState { on: boolean; max_on_stage: number; lead: DuoSpeaker; partner: DuoSpeaker | null; partner_id: string | null }
+
+// ---- offline mode: a model running on this PC (Ollama) ---------------------------
+export interface LocalStatsView {
+  load_ms: number; prompt_tokens: number; prompt_ms: number; output_tokens: number;
+  output_ms: number; total_ms: number; tokens_per_s: number;
+}
+export interface LocalBench {
+  model: string; first: LocalStatsView; warm: LocalStatsView;
+  advice: { verdict: "good" | "ok" | "slow" | "unknown"; message: string };
+}
+export interface LocalPull { state: "downloading" | "done" | "failed"; done: number; total: number; status: string; error: string | null }
+export interface LocalStatus {
+  active: boolean; model: string; url: string; api: string; running: boolean; models: string[]; has_model: boolean;
+  suggested: { id: string; label: string }[]; pulls: Record<string, LocalPull>;
+  last: LocalStatsView | null; bench: LocalBench | null;
 }
 
 export interface SceneAction { type: "walk_to" | "camera" | "tour" | "play" | "sit" | "stand" | "move" | "pet" | "none"; target: string }
@@ -156,6 +205,12 @@ export interface GamerView {
 export const api = {
   config: () => call<BackendConfig>("/api/config"),
   setProvider: (chat_provider: string) => post<BackendConfig>("/api/config", { chat_provider }),
+  duo: () => call<DuoState>("/api/duo"),
+  setDuo: (partner: string | null) => post<DuoState>("/api/duo", { partner }),
+  local: () => call<LocalStatus>("/api/local"),
+  useLocal: (model: string, use = true) => post<LocalStatus>("/api/local", { model, use }),
+  pullLocal: (model: string) => post<LocalPull>("/api/local/pull", { model }),
+  benchLocal: () => post<LocalBench>("/api/local/bench", {}),
   realtimeSession: (session_id: string) =>
     post<RealtimeSessionInfo>("/api/realtime/session", { session_id }),
   chat: (session_id: string, text: string) => post<ChatReply>("/api/chat", { session_id, text }),
@@ -179,6 +234,9 @@ export const api = {
   mcDisconnect: () => post<McView>("/api/minecraft/disconnect", {}),
   mcTalk: (text: string) => post<{ line: string | null; action: Record<string, unknown> | null; skipped?: string }>("/api/minecraft/talk", { text }),
   mcDo: (command: string) => post<{ ok: boolean; detail: string }>("/api/minecraft/do", { command }),
+  mcChallenge: (op: "start" | "end" | "tally_done" | "split" | "finished" | "found",
+    opts: { kind?: McChallengeKind; blueprint?: string; role?: "nami_hides" | "nami_seeks" } = {}) =>
+    post<McView>("/api/minecraft/challenge", { op, ...opts }),
   screen: () => call<ScreenState>("/api/screen"),
   screenStart: (mode: "game" | "watch" = "game", game?: string) => post<ScreenState>("/api/screen/start", game ? { mode, game } : { mode }),
   screenGames: () => call<{ games: ScreenGame[]; game: string }>("/api/screen/games"),
@@ -210,6 +268,17 @@ export const api = {
   decor: () => call<{ rooms: Record<string, DecorItem[]> }>("/api/decor"),
   saveDecor: (room: string, items: DecorItem[]) => put<{ room: string; items: DecorItem[] }>(`/api/decor/${encodeURIComponent(room)}`, { items }),
   rooms: () => call<{ rooms: string[] }>("/api/rooms"),
+  // room codes + friend invites (idea 6; backend/nami/rooms.py)
+  roomCode: (room: string) => call<{ room: string; code: string; items: number }>(`/api/rooms/code/${encodeURIComponent(room)}`),
+  roomShort: (room: string) => post<{ room: string; short: string }>("/api/rooms/short", { room }),
+  roomVisit: (code: string) => post<{ room: string; items: DecorItem[]; missing: MissingItem[] }>("/api/rooms/visit", { code }),
+  invites: () => call<{ earned: string[]; rewards: Record<string, string>; online: boolean; message: string | null }>("/api/invites"),
+  inviteCreate: () => post<{ code: string; link: string }>("/api/invites", {}),
+  inviteRedeem: (code: string) => post<{ earned: string[]; new: string[] }>("/api/invites/redeem", { code }),
+  // weekly "Our week" recap (idea 7; backend/nami/play/recap.py)
+  recap: () => call<RecapStatus>("/api/recap"),
+  recapMake: (week: "last" | "this") => post<{ file: string; seconds: number; folder: string; label: string }>("/api/recap/make", { week }),
+  recapDismiss: (week: string) => post<{ ok: boolean }>("/api/recap/dismiss", { week }),
   /** A big moment in a game (or a failed room action): her own line, or fallback=true. */
   gameMoment: (m: { game: "rally" | "console" | "room" | "notice" | "trivia" | "rhythm" | "cards" | "knowme" | "watch" | "garden"; kind: string; detail: string; important?: boolean; session_id?: string }) =>
     post<{ line: string | null; expression: ExpressionEvent | null; fallback: boolean; reason: string }>("/api/game/moment", m),

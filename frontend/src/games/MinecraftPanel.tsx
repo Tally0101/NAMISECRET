@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { api, type McSettings, type McView } from "../lib/api";
+import { McChallenges } from "./McChallenges";
 
 export const MC_KEY = "nami.minecraft";
 export const loadMcSettings = (): McSettings => {
@@ -110,6 +111,7 @@ export function MinecraftPanel({ view, onView, onClose, onSwitch }: {
             <p className="hint">Talk to her in Minecraft chat, in NAMI chat, or out loud on a call.</p>
           </section>
         )}
+        {view?.phase === "playing" && <McChallenges view={view} busy={busy} run={(f) => void run(f)} />}
 
         {view && view.events.length > 0 && (
           <ul className="feed">
